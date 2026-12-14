@@ -1,0 +1,27 @@
+name: Something looks wrong
+description: A glitch, a crash, or something that makes no sense on the island
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you see?
+      description: A screenshot or a phone photo helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: What time of day was it on the island, and what was the weather?
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It's listed under Installed apps in Windows Settings.
+      placeholder: 0.9.15
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Windows version, and how many monitors?

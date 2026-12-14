@@ -1,0 +1,896 @@
+'use strict';
+
+// Story clocks begin when the castaway reaches his mark. Coordinates are
+// anchored to his feet or the waterline and shared by both sides of a beat.
+const storyPoses = {
+  ready:['hands',0], reach:['hands',1], wave:['hands',2], windup:['hands',3],
+  release:['hands',4], scan:['hands',5], crouch:['ground',0], sit:['ground',1],
+  point:['ground',2], raise:['ground',3], strike:['ground',4], sleep:['ground',5],
+  offer:['play',4], listen:['play',5], wide:['play',1], high:['play',2],
+  // Hands on his knees: looking out, up, down, or with his eyes shut.
+  rest:['ground',6], gaze:['ground',7], ponder:['ground',8], meditate:['ground',9],
+  // "sit" is painted with both hands cupped around something, so with nothing in them it turns into
+  // "rest" by itself. "cupped" is for the times he really does hold them like that.
+  cupped:['ground',1],
+};
+
+// Top of the hair for each pose, for anything he wears or that lands on him.
+const storyHeads = {
+  ready:[-2,-82], reach:[14,-71], wave:[-2,-81], windup:[-10,-78], release:[13,-77], scan:[-2,-82],
+  crouch:[6,-59], sit:[-4,-61], point:[2,-61], raise:[11,-60], strike:[11,-58], sleep:[2,-59],
+  offer:[-5,-83], listen:[-2,-82], wide:[-4,-82], high:[-2,-81],
+  rest:[-2,-60], gaze:[-2,-60], ponder:[-2,-60], meditate:[-2,-60], cupped:[-4,-61],
+};
+
+// Whether there is anything in his hands for him to be looking at.
+function handsFull(kind,time,extra) {
+  // The rod and the straw hat in these four are drawn by the scene itself.
+  if(['fish_land','boot_land','crabline','hat_break'].includes(kind)) return true;
+  if(extra?.pose && gripActions.has(extra.action.name) && extra.props?.some(p=>!stationaryProps.has(p))) return true;
+  return (keyframedBeats.get(kind) ?? []).some(({hold,k})=>hold && time>=hold[0] && time<hold[1] ||
+    k?.some(([at,px],i)=>px==='hand' && time>=at-.05 && time<(k[i+1]?.[0] ?? at+.4)));
+}
+
+const stories = new Map([
+  ['Something on the line',['fish_land',[[0,'ready'],[5.7,'crouch'],[6.55,'offer'],[7.38,'high'],
+    [7.82,'wide'],[8.4,'scan'],[9.35,'crouch'],[10.35,'ready']]]],
+  ['The boot of the sea',['boot_land',[[0,'ready'],[5.7,'crouch'],[6.6,'reach'],[7.45,'offer'],
+    [8.05,'windup'],[8.6,'release'],[8.95,'scan'],[9.65,'crouch'],[10.45,'ready']]]],
+  ['Crab on the line',['crabline',[[0,'ready'],[5.7,'crouch'],[6.6,'point'],[7.35,'offer'],
+    [7.9,'high'],[8.43,'wide'],[8.9,'scan'],[9.65,'crouch'],[10.45,'ready']]]],
+  ['Shade break',['hat_break',[[0,'ready'],[1.0,'crouch'],[1.75,'sit'],[3.25,'sleep'],
+    [4.45,'high'],[5.2,'scan'],[6.1,'crouch'],[7.05,'reach'],[8.1,'offer'],[9.55,'ready']]]],
+  ['Dear mainland', ['bottle', [[0,'windup'],[1.25,'release'],[1.65,'scan'],[5,'wave'],[6.2,'ready']]]],
+  ['First contact', ['exchange', [[0,'scan'],[1.6,'reach'],[2.6,'offer'],[4.25,'scan'],[5.5,'wave'],[7.6,'ready']]]],
+  ['Shark chess', ['chess', [[0,'crouch'],[.6,'sit'],[2.5,'point'],[3.25,'sit'],[5.5,'point'],[6.1,'scan'],[7.7,'sit']]]],
+  ['Raft repairs', ['repair', [[0,'crouch'],[.55,'raise'],[1.2,'strike'],[1.45,'raise'],[2.05,'strike'],
+    [2.32,'raise'],[2.96,'strike'],[3.3,'crouch'],[4.3,'point'],[5.2,'scan'],[6.7,'ready']]]],
+  ['Supper for two', ['supper', [[0,'crouch'],[.6,'sit'],[2,'point'],[3.35,'crouch'],[4,'reach'],[5.7,'point'],[7,'sit']]]],
+  ['The page that got away', ['page', [[0,'crouch'],[.4,'sit'],[2.6,'point'],[3.15,'reach'],[4.2,'scan'],[6.4,'ready']]]],
+  ['A kite with opinions', ['kite', [[0,'crouch'],[.7,'reach'],[2,'wave'],[3.7,'reach'],[4.8,'wave'],[6.4,'scan']]]],
+  ['The shell that whistles', ['shell', [[0,'crouch'],[.72,'listen'],[2.4,'scan'],[3,'listen'],[4.7,'reach'],[6.1,'ready']]]],
+  ['Reef taxi', ['turtle', [[0,'scan'],[2.2,'crouch'],[3.2,'offer'],[5.5,'wave'],[7.8,'ready']]]],
+  ['A very small toll', ['toll', [[0,'crouch'],[1.3,'point'],[2.2,'offer'],[4.4,'point'],[6.6,'wave']]]],
+  ['Where the wind went', ['flag', [[0,'reach'],[1.2,'crouch'],[2.6,'raise'],[3.3,'scan'],[5.9,'wave']]]],
+  ['Midnight tea', ['tea', [[0,'crouch'],[.7,'sit'],[3,'listen'],[3.8,'offer'],[5.3,'scan'],[6.9,'sit']]]],
+  ['Weather report', ['radio', [[0,'reach'],[.9,'crouch'],[1.9,'listen'],[3.35,'scan'],[4.75,'point'],[6.1,'wave']]]],
+  ['Falling star, falling coconut', ['meteor', [[0,'scan'],[2.3,'point'],[3.1,'wide'],[3.8,'crouch'],[5.5,'offer'],[7,'ready']]]],
+  ['The missing sail', ['sail', [[0,'reach'],[1.25,'wave'],[2.75,'scan'],[4.5,'crouch'],[5.4,'reach'],[7.4,'ready']]]],
+  ['Keep off the castle', ['siege', [[0,'crouch'],[1.2,'point'],[2.6,'wave'],[4.6,'wide'],[5.4,'crouch'],[7,'ready']]]],
+  ['Tide-line inventory', ['tally', [[0,'crouch'],[.6,'reach'],[1.8,'point'],[3.2,'offer'],[5.2,'scan'],[6.6,'ready']]]],
+  ['A book with a bookmark', ['bookmark', [[0,'crouch'],[.45,'sit'],[2.2,'point'],[3.4,'listen'],[5.4,'scan'],[7,'sit']]]],
+  ['The raft shim', ['shim', [[0,'crouch'],[.6,'raise'],[1.3,'strike'],[1.7,'raise'],[2.4,'strike'],[3.1,'point'],[4.2,'scan'],[5.6,'ready']]]],
+  ['Coconut shade', ['shade', [[0,'crouch'],[.5,'sit'],[1.8,'sleep'],[3.4,'point'],[4.4,'scan'],[6.2,'ready']]]],
+  ['Radio static', ['static', [[0,'reach'],[.8,'crouch'],[1.8,'listen'],[3.2,'point'],[4.5,'wave'],[6,'ready']]]],
+  ['Gull convention', ['gulls', [[0,'scan'],[1,'point'],[2.2,'wide'],[3.4,'wave'],[5.2,'scan'],[6.8,'ready']]]],
+  ['The patient hermit', ['swap', [[0,'crouch'],[1,'offer'],[2.6,'point'],[4,'wave'],[5.8,'ready']]]],
+  ['Bioluminescent tide', ['glowtide', [[0,'scan'],[1.2,'crouch'],[2.4,'listen'],[4,'point'],[5.6,'offer'],[7,'ready']]]],
+  ['Coconut post', ['post', [[0,'windup'],[1,'release'],[1.6,'scan'],[3,'wave'],[5,'ready']]]],
+  ['Crab gambit', ['gambit', [[0,'ready'],[.6,'crouch'],[1.3,'sit'],[3.2,'crouch'],[4,'sit'],
+    [5.7,'scan'],[6.6,'crouch'],[7.6,'sit'],[9.5,'wide'],[10.3,'crouch'],[11.15,'ready']]]],
+  ['The heavy tug', ['heavy_tug', [[0,'reach'],[.55,'windup'],[1.35,'raise'],[1.8,'release'],[2.6,'crouch'],[3.5,'listen'],[5.3,'offer'],[5.9,'ready']]]],
+  ['Tide lamp', ['tide_lamp', [[0,'scan'],[1.6,'crouch'],[2.5,'offer'],[3.2,'high'],[4.5,'crouch'],[5.3,'scan'],[6.0,'ready']]]],
+  ['Three skips', ['skip_shell', [[0,'crouch'],[.85,'windup'],[1.75,'release'],[2.2,'scan'],[4.4,'high'],[5.3,'ready']]]],
+  ['Sun visor', ['sun_visor', [[0,'crouch'],[.45,'sit'],[1.65,'sleep'],[4.2,'sit'],[5.0,'crouch'],[5.5,'scan'],[6.1,'ready']]]],
+  ['Leak test', ['leak_test', [[0,'crouch'],[.65,'high'],[2.05,'wide'],[2.75,'raise'],[3.35,'strike'],[4.05,'point'],[4.95,'crouch'],[5.65,'ready']]]],
+  ['Crosswind supper', ['crosswind_supper', [[0,'crouch'],[.45,'sit'],[2.1,'wave'],[3.4,'reach'],[4.4,'offer'],[5.3,'crouch'],[5.9,'ready']]]],
+  ['The bookmark thief', ['bookmark_thief', [[0,'crouch'],[.4,'sit'],[2.0,'point'],[2.65,'reach'],[3.55,'scan'],[5.3,'ready']]]],
+  ['Slow courier', ['slow_courier', [[0,'scan'],[1.3,'crouch'],[2.4,'offer'],[3.35,'high'],[4.6,'wave'],[5.7,'ready']]]],
+  ['Paper tide', ['paper_tide', [[0,'crouch'],[1.1,'offer'],[2.2,'wide'],[3.4,'scan'],[4.9,'wave'],[5.9,'ready']]]],
+  ['Low brass', ['low_brass', [[0,'crouch'],[.75,'listen'],[1.9,'high'],[2.75,'wide'],[3.5,'high'],[4.5,'wave'],[5.7,'ready']]]],
+]);
+
+function storyPoseAt(poses,time) {
+  return storyPoses[poses.findLast(([start])=>time>=start)[1]];
+}
+
+function storyState(name,time) {
+  const plan=stories.get(name);
+  if(!plan || time<0) return null;
+  const elapsed=time;
+  const extra=typeof addedSceneAction==='function' ? addedSceneAction(plan[0],time) : null;
+  time=extra?.storyTime ?? time;
+  const step=plan[1].findLast(([start])=>time>=start);
+  let poseName=extra?.pose ?? step[1];
+  if(poseName==='sit' && !handsFull(plan[0],time,extra)) poseName='rest';
+  const pose=storyPoses[poseName];
+  const face=step[2] ?? 1;
+  const before=plan[1][plan[1].indexOf(step)-1];
+  // Swing through the front view when he looks back over his shoulder.
+  const turning=!extra?.pose && Boolean(before) && (before[2] ?? 1)!==face && time-step[0]<.11;
+  const [dx,dy]=bodyOffsetAt(plan[0],time);
+  const [book,frame]=pose;
+  const [handX,handY]=grips[book][frame];
+  const lean=plan[0]==='gambit' ? 7*Math.max(
+    Math.sin(Math.PI*ease((time-3.2)/.8)),Math.sin(Math.PI*ease((time-6.6)/1.0)),
+  ) : 0;
+  return {kind:plan[0],pose,grip:[(handX+lean)*face,handY],time,elapsed,lean,face,turning,dx,dy,extra,
+    sincePose:extra?.poseAge ?? time-step[0],head:storyHeads[turning ? 'ready' : poseName]};
+}
+
+function drawSandWriting(x,y,t,hand) {
+  const trail=[[15,3],[21,2],[29,7],[33,4],[34,1],[30,-1],[26,0],[27,5],[37,9],[49,4],[55,5]];
+  const progress=ease((t-.7)/1.95)*(trail.length-1);
+  const index=Math.min(trail.length-2,Math.floor(progress));
+  const edge=trail[index].map((value,axis)=>mix(value,trail[index+1][axis],progress-index));
+  const marks=[...trail.slice(0,index+1),edge].map(([dx,dy])=>[x+dx,y+dy]);
+  const wash=ease((t-6.19)/.55);
+  ctx.save();
+  ctx.globalAlpha=1-wash;
+  if(progress>0) stroke(marks,'#9d794e',1.3);
+  ctx.restore();
+  if(t>.7 && t<2.8) stroke([[hand.x,hand.y],marks.at(-1)],'#735541',2);
+  if(wash>0 && t<7.05) {
+    const foamY=y+18-ease(1-Math.abs(t-6.62)/.43)*17;
+    ctx.save();ctx.globalAlpha=Math.sin(ease((t-6.16)/.9)*Math.PI)*.72;
+    stroke([[x+4,foamY+4],[x+23,foamY-2],[x+52,foamY],[x+72,foamY+5]],'#edfff0',2.3);
+    ctx.restore();
+  }
+}
+
+function drawTangledLine(t,x,y,hand,opacity,tip) {
+  const pull=ease((t-2.5)/1.18)*(1-ease((t-4.1)/.8));
+  const angle=.48-pull*.88+(t>5.84?Math.sin(t*16)*.16*(1-ease((t-5.84)/2)):0);
+  if(!tip) drawProp(ctx,'rod',hand.x,hand.y,1.06,angle,opacity);
+  const tipX=tip?.x ?? hand.x+1.06*(29*Math.cos(angle)+23*Math.sin(angle));
+  const tipY=tip?.y ?? hand.y+1.06*(29*Math.sin(angle)-23*Math.cos(angle));
+  if(t<.95 || t>8.65) return;
+  const flight=ease((t-.95)/.74);
+  const release=ease((t-5.89)/.91), wind=Math.sin(t*16)*pull*4;
+  const snagX=mix(x+69,hand.x,release),snagY=mix(y-31,hand.y+13,release);
+  const endX=mix(tipX,snagX,flight),endY=mix(tipY,snagY,flight)-Math.sin(flight*Math.PI)*22;
+  ctx.save();ctx.globalAlpha=opacity;
+  stroke([[tipX,tipY],[(tipX+endX)/2,(tipY+endY)/2+wind+release*9],[endX,endY]],'#e1e7cf',.9);
+  ctx.restore();
+}
+
+const storySounds = {
+  fish_land:[[.95,'cast-line'],[1.65,'bobber'],[3.05,'bobber'],[4.65,'reel-line'],[5.2,'fish'],
+    [6.1,'rod-sand'],[7.5,'fish-wriggle'],[8.42,'fish']],
+  boot_land:[[.95,'cast-line'],[1.65,'bobber'],[4.65,'reel-line'],[6.1,'rod-sand'],[6.29,'boot'],
+    [7.31,'boot-drip'],[8.6,'cast-line'],[9.37,'boot-water']],
+  crabline:[[.95,'cast-line'],[1.65,'bobber'],[3.4,'bobber'],[4.65,'reel-line'],[6.1,'rod-sand'],
+    [6.3,'crab-walk'],[7.89,'crab-pinch'],[8.49,'crab-walk'],[9.24,'skip']],
+  hat_break:[[4.15,'hat-flutter'],[5.22,'hat-sand'],[7.15,'hat-flutter']],
+  bottle:[[1.25,'paper'],[2.17,'bottle']], exchange:[[.9,'ufo'],[3.22,'notes'],[5.3,'ufo']],
+  repair:[[1.2,'hammer'],[2.05,'hammer'],[2.96,'hammer'],[4.3,'boot']],
+  chess:[[1.2,'fin'],[2.8,'boot'],[5.7,'boot'],[6.3,'fin']],
+  supper:[[.3,'fire'],[2.7,'crab'],[4.9,'crab']], page:[[2.6,'paper']],
+  kite:[[1.3,'kite'],[5.9,'kite']], shell:[[1,'notes'],[3,'notes']],
+  turtle:[[.7,'bottle'],[5.1,'bottle']], toll:[[1,'crab'],[3.2,'boot']],
+  flag:[[1.3,'boot'],[3,'cloth']], tea:[[.3,'fire'],[3,'jelly']],
+  radio:[[2,'notes'],[3.5,'ship']], meteor:[[1,'star'],[3.7,'coconut']],
+  sail:[[1.25,'cloth'],[4.1,'bottle']], siege:[[1,'crab'],[3.4,'boot']],
+  tally:[[1,'crab'],[4.8,'crab']], bookmark:[[1.2,'bird'],[4.6,'paper']],
+  shim:[[1.3,'hammer'],[2.4,'hammer'],[3.1,'boot']], shade:[[2.6,'coconut']],
+  static:[[1.6,'notes'],[3.6,'crab']], gulls:[[.4,'bird'],[5.4,'bird']],
+  swap:[[1,'crab'],[5,'crab']], glowtide:[[2.2,'jelly'],[3.2,'notes']],
+  post:[[1.1,'coconut'],[3.8,'paper']],
+  gambit:[[1.15,'chess-wood'],[3.8,'chess-wood'],[5.4,'crab'],[6.05,'chess-shell'],
+    [7.5,'chess-wood'],[9.3,'chess-shell'],[9.85,'crab']],
+  heavy_tug:[[1.4,'fish'],[2.65,'boot'],[4.0,'notes']],
+  tide_lamp:[[.6,'bottle'],[3.2,'star'],[4.9,'bottle']],
+  skip_shell:[[1.75,'shell'],[2.55,'skip'],[3.25,'skip'],[3.85,'skip']],
+  sun_visor:[[.9,'paper'],[3.15,'bird'],[4.2,'paper']],
+  leak_test:[[1.65,'bottle'],[3.4,'boot'],[3.8,'crab']],
+  crosswind_supper:[[.35,'fire'],[2.0,'kite'],[3.65,'fish']],
+  bookmark_thief:[[1.35,'bird'],[2.15,'cloth'],[3.2,'bird']],
+  slow_courier:[[.5,'turtle'],[2.6,'paper'],[4.4,'bottle']],
+  paper_tide:[[1.7,'bottle'],[2.2,'jelly'],[3.5,'notes'],[4.8,'jelly']],
+  low_brass:[[1.05,'notes'],[1.75,'whale'],[2.55,'ship'],[3.8,'notes']],
+};
+
+function isFishingStory(kind) {
+  return kind==='fish_land' || kind==='boot_land' || kind==='crabline';
+}
+
+function fishingFrame(time) {
+  if(time<.52) return 0;
+  if(time<.95) return 1;
+  if(time<1.24 || (time>=4.55 && time<5.05)) return 2;
+  if(time>=9.4) return 0;
+  return 3;
+}
+
+function fishingAction(ctx,scene,x,y,opacity) {
+  const {kind,time:t,grip}=scene;
+  if(t>=5.7) {
+    fishingPayoff(ctx,kind,t,x,y,grip,opacity);
+    return;
+  }
+  if(t<.95) return;
+  const frame=fishingFrame(t);
+  const [tipX,tipY]=frame===2 ? [63,-90] : [45,-37];
+  const fly=ease((t-.95)/.7);
+  const pull=ease((t-4.62)/1.08);
+  const nibble=(Math.sin(t*23)*2.7)*(
+    Math.max(0,1-Math.abs(t-3.08)*3)+Math.max(0,1-Math.abs(t-4.31)*4)
+  );
+  const catchX=x+mix(mix(57,114,fly),49,pull);
+  const catchY=y+mix(mix(-90,27,fly)-Math.sin(fly*Math.PI)*21+nibble,-29,pull);
+
+  ctx.save();
+  ctx.globalAlpha*=opacity;
+  stroke([[x+tipX,y+tipY],[catchX,catchY]],'#d6e2c9',1.1);
+  if(t<4.62) {
+    ctx.fillStyle='#e98b5a';
+    ctx.beginPath();ctx.ellipse(catchX,catchY,3.4,4.3,0,0,Math.PI*2);ctx.fill();
+    if(t>=1.65) waterfallRipples(catchX,catchY,Math.max(0,t-1.65));
+  } else {
+    const prop=kind==='boot_land'?'boot':kind==='crabline'?'crab':'fish';
+    const twist=kind==='fish_land'?Math.sin(t*18)*.34:kind==='boot_land'?.38:0;
+    drawProp(ctx,prop,catchX,catchY,kind==='crabline'?.95:1.22,twist,1,t*11);
+  }
+  ctx.restore();
+}
+
+function fishingPayoff(ctx,kind,t,x,y,[hx,hy],opacity) {
+  const between=(start,end)=>ease((t-start)/(end-start));
+  const boot=kind==='boot_land', crab=kind==='crabline';
+  const back=between(9.91,10.47);
+  const lay=between(5.7,6.1);
+  const rodX=mix(x+6,x+hx,back), rodY=mix(y-4,y+hy,back);
+  drawProp(ctx,'rod',mix(x+34,rodX,lay),mix(y-46,rodY,lay),1.06,.48+1.08*lay*(1-back),opacity);
+
+  const catchType=boot?'boot':crab?'crab':'fish';
+  const catchScale=crab?.95:1.22;
+  const down=between(5.7,6.3);
+  const grab=between(crab?6.96:6.43,crab?7.65:7.04);
+  const leaveAt=boot?8.6:crab?7.9:7.64;
+  const waterAt=boot?9.37:crab?9.24:8.42;
+  const swim=between(waterAt,waterAt+.47);
+  if(swim>=1) return;
+  let objectX=mix(x+49,x+(crab?43:23),down);
+  let objectY=mix(y-29,y-7,down);
+  let angle=boot?.4:0;
+  if(t<leaveAt) {
+    objectX=mix(objectX,x+hx,grab);
+    objectY=mix(objectY,y+hy-5,grab);
+    if(t<6.45 && down>.8) castProp(ctx,catchType,objectX,objectY,catchScale,0,{level:y-2,opacity});
+    if(boot && t>=7.09) {
+      angle=.9+Math.sin(t*21)*.24*(1-between(7.62,8.0));
+      for(const shift of [0,.4,.75]) {
+        const drop=((t-7.05)*2.7+shift)%1;
+        ctx.fillStyle='rgba(164,222,223,'+((1-drop)*opacity)+')';
+        ctx.fillRect(objectX+4+shift*8,objectY+8+drop*36,1.3,3.1);
+      }
+    }
+    if(!boot && !crab) angle=Math.sin(t*25)*(.17+.35*between(7.12,7.56));
+  } else {
+    const start={x:x+(boot?42:crab?26:21),y:y-(boot?61:crab?59:81)};
+    const landing={x:x+(crab?124:141),y:y+27};
+    const crabLands=8.34;
+    const scurry=between(crabLands,waterAt);
+    const result=crab ? t<crabLands ? arcPoint(start,{x:x+52,y:y-4},(t-leaveAt)/(crabLands-leaveAt),7) :
+      {x:mix(x+52,landing.x,scurry),y:mix(y-4,landing.y,scurry)-2*Math.sin(scurry*Math.PI*6)**2} :
+      arcPoint(start,landing,(t-leaveAt)/(waterAt-leaveAt),31);
+    objectX=result.x+swim*(crab?23:16);
+    objectY=result.y+swim*6;
+    angle=(t-leaveAt)*(boot?5:crab?0:9);
+    if(t>=waterAt) waterfallRipples(objectX,landing.y,t-waterAt);
+  }
+  if(swim>0) {
+    ctx.save();ctx.beginPath();ctx.rect(0,0,width,y+29);ctx.clip();
+    objectY+=swim*22;
+  }
+  drawProp(ctx,catchType,objectX,objectY,catchScale,angle,opacity,t*11);
+  if(swim>0) ctx.restore();
+}
+
+function storyEvent(ctx,scene,x,y,opacity,glowing) {
+  if(scene.pastime) {scene.pastime.draw(ctx,scene,glowing);return;}
+  const {kind,time:t,grip:[hx,hy]}=scene;
+  const hand=scene.hand ?? {x:x+hx,y:y+hy};
+  x=scene.anchorX ?? x;
+  // shadow() says the next thing drawn stands on the sand at that height, and its own outline does the rest.
+  let sandBelow=null;
+  const prop=(name,a,b,scale=1,angle=0)=>{
+    if(sandBelow!==null) castProp(ctx,name,a,b,scale,angle,{level:sandBelow,opacity});
+    sandBelow=null;
+    drawProp(ctx,name,a,b,scale,angle,opacity,t*11);
+  };
+  const at=(start,end)=>ease((t-start)/(end-start));
+  const shadow=(a,b)=>{sandBelow=b;};
+  const water=(a,b)=>waterfallRipples(a,b,t);
+  if(kind==='hat_break') {
+    if(glowing) return;
+    if(t<4.15) {
+      const [book,index]=scene.pose;
+      const [dx,dy]=book==='hands'?[0,-83]:index===0?[13,-54]:index===1?[0,-59]:[19,-37];
+      prop('straw-hat',x+dx,y+dy,1.02,index===5?.38:.02);
+    } else if(t<7.05) {
+      const lift=at(4.15,5.22);
+      const hatX=x+mix(19,48,lift),hatY=y+mix(-37,-3,lift)-Math.sin(Math.PI*lift)*42;
+      if(t>=5.22) shadow(hatX,y,.54);
+      prop('straw-hat',hatX,hatY,1.02,.38+lift*3.05);
+    } else if(t<7.65) {
+      const lift=at(7.05,7.65);
+      prop('straw-hat',mix(x+48,hand.x,lift),mix(y-3,hand.y,lift),1.02,3.43*(1-lift));
+    } else {
+      const grip=scene.holdAt?.('straw-hat',1.02,.08) ?? hand;
+      prop('straw-hat',grip.x,grip.y,1.02,.08);
+      if(grip.cover) scene.drawFingers(ctx,grip.cover);
+    }
+    return;
+  }
+  if(isFishingStory(kind)) {
+    if(!glowing) {
+      if(scene.extra?.pose) {
+        if(scene.rodFrame===undefined) prop('rod',hand.x,hand.y,1.06*scene.face,
+          (.46+.22*Math.sin(scene.extra.phase*3))*scene.face);
+      } else fishingAction(ctx,scene,x,y,opacity);
+    }
+    return;
+  }
+  if (keyframedBeats.has(kind)) {
+    playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene});
+    if(scene.leftover) return;
+    if(kind==='crooked_mast' && !glowing) {
+      const p=at(2.4,5.2);
+      stroke([[x+43,y-64],[x+37+p*11,y-37],[x+57,y-25]],'#daccaa',1.25);
+    }
+    if(kind==='sand_reign' && !glowing && t>=4 && t<5.25) {
+      const reach=at(4,4.5)*(1-at(4.65,5.25));
+      ctx.save();ctx.globalAlpha=opacity*reach;
+      stroke([[x+4,y+18-reach*16],[x+34,y+14-reach*21],[x+62,y+18-reach*18]],'#e9fff0',2.5);
+      ctx.restore();
+    }
+    if(kind==='kite_retrieve' && !glowing && t<4.7) {
+      const flight=keyframedBeats.get(kind).find(sprite=>sprite.p==='kite');
+      const [baseX,baseY]=sampleBeatKeys(flight.k,t);
+      const [driftX,driftY]=catalogHover(scene,y+baseY,y);
+      const dx=baseX+driftX,dy=baseY+driftY;
+      const fray=at(3.35,3.9);
+      const midX=mix(hand.x,x+dx,.51),midY=mix(hand.y,y+dy,.51)+7;
+      if(t<4) stroke([[hand.x,hand.y],[midX,midY],[mix(x+dx,midX,fray),mix(y+dy,midY,fray)+fray*13]],'#e3e8c7',.85);
+      if(t>=3.35) stroke([[x+dx,y+dy],[midX+fray*24,midY+fray*18]],'#e3e8c7',.85);
+    }
+    if(kind==='sand_writing' && !glowing) drawSandWriting(x,y,t,hand);
+    if(kind==='tangled_line' && !glowing) drawTangledLine(t,x,y,hand,opacity,scene.rodTip);
+    return;
+  }
+  if (glowing) {
+    if(kind==='exchange' && t>2.4 && t<5.3) {
+      const alpha=at(2.4,2.8)*(1-at(4.8,5.3))*opacity;
+      const craftX=x+73;
+      ctx.fillStyle='rgba(185,255,193,'+(.27*alpha)+')';
+      ctx.beginPath();ctx.moveTo(craftX,y-146);ctx.lineTo(x+30,y+4);ctx.lineTo(x+99,y+4);ctx.fill();
+      glow(x+65,y,31,'rgba(174,255,179,'+(.36*alpha)+')');
+    }
+    if(kind==='meteor' && t>.2 && t<2.28) {
+      const px=x+120-170*at(.2,2.28),py=43+100*at(.2,2.28);
+      stroke([[px+45,py-25],[px,py]],'#e3ddaff0',2);
+      prop('star',px,py,.63);
+    }
+    if(kind==='tea' && t>2.6) glow(x+42,y-11,32,'#ffb36b80');
+    if(kind==='glowtide' && t>2.2) {
+      const alpha=at(2.2,3.2)*(1-at(6.8,8.2))*opacity;
+      glow(x+72,y-18,42,'rgba(150,255,210,'+(.32*alpha)+')');
+      glow(x+36,y-3,18,'rgba(255,220,145,'+(.25*alpha)+')');
+    }
+    if(kind==='tide_lamp') {
+      let bx, by;
+      if(t<2.5) {
+        const inP=at(.2,2.2);
+        bx=x+128-inP*92; by=y+26-inP*29+Math.sin(t*4)*(1-inP)*2.5;
+      } else if(t<4.7) {
+        bx=hand.x; by=hand.y;
+      } else {
+        const outP=at(4.7,6.5);
+        bx=x+36+outP*110; by=y-2+outP*28+Math.sin(t*4)*outP*2.5;
+      }
+      const pulse=.38+.14*Math.sin(t*6);
+      glow(bx,by-2,24+Math.sin(t*6)*4,'rgba(255,222,142,'+(pulse*opacity)+')');
+      prop('star',bx,by-1,.36,t*1.2);
+    }
+    if(kind==='crosswind_supper') {
+      const fireX=x+43;
+      const gustPush=Math.sin(Math.PI*at(1.7,4.1));
+      glow(fireX,y-8,28+gustPush*8,'rgba(255,179,107,'+(.42*opacity)+')');
+      if(gustPush>.05) {
+        ctx.save(); ctx.globalAlpha*=opacity*gustPush;
+        for(let i=0;i<5;i++) {
+          const ep=((t*1.1+i*.23)%1);
+          glow(fireX-ep*58,y-14-ep*26+Math.sin(t*7+i)*4,2.4,'#ffd87d');
+        }
+        ctx.restore();
+      }
+    }
+    if(kind==='paper_tide') {
+      const lx=t<1.75 ? hand.x : x+46+at(1.75,6.4)*125;
+      const ly=t<1.75 ? hand.y : y+14+Math.sin(t*3.5)*2;
+      glow(lx,ly-3,28,'rgba(255,204,126,'+(.52*opacity)+')');
+      for(let i=0;i<5;i++) {
+        const start=2.0+i*.45;
+        const jp=at(start,start+3.2);
+        if(jp<=0 || jp>=1) continue;
+        const jx=x+68+i*26+Math.sin(t*2.4+i)*9;
+        const jy=y+16-jp*(115+(i%2)*24);
+        const jAlpha=Math.sin(jp*Math.PI)*opacity;
+        glow(jx,jy,22,'rgba(176,244,232,'+(.42*jAlpha)+')');
+        drawProp(ctx,'jelly',jx,jy,.62+Math.sin(t*4+i)*.05,Math.sin(t*2+i)*.1,jAlpha,t*9+i);
+      }
+    }
+    if(kind==='low_brass') {
+      glow(x+32,y-4,12,'rgba(255,214,136,'+(.38*opacity)+')');
+      for(let i=0;i<3;i++) {
+        const np=at(2.55+i*.42,4.35+i*.42);
+        if(np<=0 || np>=1) continue;
+        const nx=x+124+i*14+Math.sin(t*4+i)*6;
+        const ny=270-np*48;
+        const nAlpha=Math.sin(np*Math.PI)*opacity;
+        glow(nx,ny,16,'rgba(255,232,162,'+(.38*nAlpha)+')');
+        drawProp(ctx,'notes',nx,ny,.82-np*.18,0,nAlpha,t*11);
+      }
+    }
+    return;
+  }
+  switch(kind) {
+    case 'bottle': {
+      if(t<1.25) {prop('bottle',hand.x,hand.y,.7);break;}
+      const toss=arcPoint({x:x+42,y:y-56},{x:x+75,y:y+28},(t-1.25)/.92,36);
+      const drift=at(2.17,7.8);
+      prop('bottle',toss.x+drift*115,toss.y+drift*15+Math.sin(t*5)*drift*2,.74,t*1.35);
+      if(t>=2.17) water(toss.x+drift*115,toss.y+drift*15+7);
+      break;
+    }
+    case 'exchange': {
+      const arrival=at(0,2.4), departure=at(5.3,8.1);
+      const craftX=x+73+187*(1-arrival)+233*departure;
+      const craftY=y-146-45*(1-arrival)-88*departure+Math.sin(t*4)*1.5;
+      prop('ufo',craftX,craftY,.62+arrival*.35-departure*.35,Math.sin(t*2)*.07);
+      if(t>=1.6 && t<3.22) prop('coconut',hand.x,hand.y-4,.83);
+      if(t>=3.22 && t<4.9) {
+        const p=at(3.22,4.9);
+        prop('coconut',mix(x+26,craftX,p),mix(y-54,craftY+6,p),.83-.37*p,p*5);
+      }
+      break;
+    }
+    case 'repair': {
+      const mark=x+24, impact=[1.2,2.05,2.96].findLast(v=>t>=v);
+      shadow(mark,y,1);
+      prop('plank',mark+at(3.3,4.3)*19,y-3,.95,-.16-at(3.3,4.3)*.08);
+      if(t<3.3) prop('hammer',hand.x,hand.y,.84,scene.pose[1]===4?1.06:-.42);
+      if(impact!==undefined && t-impact<.28) {
+        const p=(t-impact)/.28;
+        ctx.save(); ctx.globalAlpha*=opacity;
+        for(let i=0;i<5;i++) stroke([[mark+i*3,y-5-p*18],[mark+i*3+3,y-8-p*18]],'#eed19bb0');
+        ctx.restore();
+      }
+      break;
+    }
+    case 'chess': {
+      const boardX=x+31, boardY=y-7;
+      shadow(boardX,boardY,.8);
+      prop('chess',boardX,boardY,.85);
+      const moveA=at(2.5,3.12),moveB=at(5.5,6);
+      ctx.save(); ctx.globalAlpha*=opacity;
+      ctx.fillStyle='#e9bf78';ctx.fillRect(boardX-5+moveA*6,boardY-4-moveA*4,3,5);
+      ctx.fillStyle='#553c32';ctx.fillRect(boardX+6-moveB*7,boardY-8+moveB*5,3,5);
+      ctx.restore();
+      const finX=x+118-65*at(0,2)+110*at(6.2,9);
+      prop('fin',finX,y+22,.91-.24*at(6.2,9));
+      water(finX,y+23);
+      break;
+    }
+    case 'supper': case 'tea': {
+      const fireX=x+43;
+      shadow(fireX,y,.8);
+      prop('fire',fireX,y,.72+Math.sin(t*16)*.07);
+      prop(kind==='supper'?'pan':'coconut',kind==='tea'&&t>3.8?hand.x:fireX-1,
+        kind==='tea'&&t>3.8?hand.y:y-16,.83);
+      if(kind==='supper') {
+        const crab=fireX+94*(1-at(.9,3.4))+91*at(4.9,7.6);
+        shadow(crab,y-1,.55);prop('crab',crab,y-1,.73);
+      } else if(t>3) prop('jelly',x+103-at(3,5)*25,y-65-at(5,8)*25,.68);
+      break;
+    }
+    case 'page': {
+      if(t<3) prop('book',hand.x,hand.y,.82);
+      else prop('book',x+13,y-8,.82);
+      if(t>=2.6) {
+        const p=at(2.6,6.1);
+        prop('paper',x+29+p*125,y-33-78*p+Math.sin(t*8)*p*6,.75,p*4.6);
+      }
+      break;
+    }
+    case 'kite': case 'flag': {
+      const p=at(.7,3.6), pull=at(4.6,6);
+      if(kind==='flag') {
+        const planted=t>1.3;
+        prop('flag',planted?x+42:hand.x,planted?y:hand.y,1,Math.sin(t*7)*.12);
+        if(t>=2.8) {
+          const blow=at(2.8,6.2);
+          prop('cloth',x+48+blow*155,y-16-blow*72+Math.sin(t*7)*blow*8,.78,blow*3.8);
+        }
+      } else {
+        const kx=x+30+103*p+Math.sin(t*4)*p*18+57*pull;
+        const ky=y-15-112*p-Math.sin(t*3)*p*12-36*pull;
+        if(t<6.03) {
+          ctx.save(); ctx.globalAlpha*=opacity;
+          stroke([[hand.x,hand.y],[kx,ky]],'#eedfc0d0',.8);
+          ctx.restore();
+        }
+        prop('spool',hand.x,hand.y,.8);prop('kite',kx,ky,1,Math.sin(t*4)*.26);
+      }
+      break;
+    }
+    case 'shell':
+      prop('shell',hand.x,hand.y,.75);
+      for(let n=0;n<3;n++) {
+        const p=at(1+n*.6,3+n*.6);
+        if(p>0&&p<1) prop('notes',hand.x+22*p,hand.y-46*p,.8-p*.2);
+      }
+      break;
+    case 'turtle': {
+      const tx=x+111-65*at(0,3.4)+125*at(5.1,9);
+      const ty=y+30-29*at(0,3.4)+28*at(5.1,9);
+      if(ty>y+12) water(tx,ty);else shadow(tx,ty,.76);
+      prop('turtle',tx,ty,.85,Math.sin(t*3)*.08);
+      if(t>3.1 && t<5.1) prop('shell',hand.x,hand.y,.66);
+      break;
+    }
+    case 'toll': case 'siege': {
+      const tx=x+112-82*at(0,3.1)+91*at(4.7,7.9);
+      shadow(tx,y,.55);prop('crab',tx,y,.78);
+      if(kind==='toll') {
+        if(t<3.2) prop('shell',hand.x,hand.y,.57);
+        else prop('shell',tx+6,y-9,.57);
+      } else {
+        const collapse=at(3.4,4.5);
+        shadow(x+41,y,.9);
+        prop('castle',x+41,y,.88-collapse*.44,collapse*.69);
+      }
+      break;
+    }
+    case 'radio':
+      shadow(x+30,y,.75);prop('radio',x+30,y,.85);
+      if(t>2 && t<4.5) prop('notes',x+36+(t-2)*8,y-24-(t-2)*16,.78);
+      if(t>3) prop('ship',28+860*at(3,10),249,.58);
+      break;
+    case 'meteor':
+      if(t>2.8) {
+        if(t<5.5) prop('coconut',x+17,y-125*(1-at(2.8,3.7)),.89);
+        else prop('coconut',hand.x,hand.y,.89);
+      }
+      break;
+    case 'sail': {
+      const p=at(1.25,4.1), get=at(4.1,6.4);
+      prop('sail',mix(hand.x,x+54,p)-get*41,mix(hand.y,y-12,p)-Math.sin(p*Math.PI)*88,.9,p*1.22-get*.92);
+      break;
+    }
+    case 'heavy_tug': {
+      const rodAngle=t>1.35 && t<1.9 ? -.38 : .08;
+      if(t<2.7) prop('rod',hand.x,hand.y,.88,rodAngle);
+      else { shadow(x-16,y,.65); prop('rod',x-16,y-3,.82,.52); }
+      const tip={x:hand.x+20,y:hand.y-17};
+      if(t<1.8) {
+        const tugX=x+96+Math.sin(t*14)*4;
+        ctx.save(); ctx.globalAlpha*=opacity;
+        stroke([[tip.x,tip.y],[tugX,y+20]],'#e0e3c6b8',.85);
+        ctx.restore();
+        water(tugX,y+21);
+      } else if(t<2.7) {
+        const toss=arcPoint({x:x+96,y:y+18},{x:x+36,y:y-3},(t-1.8)/.9,54);
+        if(t<2.3) {
+          ctx.save(); ctx.globalAlpha*=opacity;
+          stroke([[tip.x,tip.y],[toss.x,toss.y]],'#e0e3c699',.75);
+          ctx.restore();
+        }
+        prop('shell',toss.x,toss.y,.92,(t-1.8)*4.2);
+      } else if(t<3.5) {
+        shadow(x+36,y,.62); prop('shell',x+36,y-3,.92,0);
+      } else if(t<6.1) {
+        prop('shell',hand.x,hand.y,.86,-.15);
+      }
+      if(t>=4.0 && t<5.6) {
+        const np=at(4.0,5.6);
+        drawProp(ctx,'notes',hand.x+14+np*18,hand.y-12-np*34,.75-np*.2,0,opacity*(1-np),t*11);
+      }
+      break;
+    }
+    case 'tide_lamp': {
+      if(t<2.5) {
+        const inP=at(.2,2.2);
+        const bx=x+128-inP*92, by=y+26-inP*29+Math.sin(t*4)*(1-inP)*2.5;
+        if(by>y+8) water(bx,by+5); else shadow(bx,y,.52);
+        prop('bottle',bx,by,.8,Math.sin(t*3)*.22);
+      } else if(t<4.7) {
+        prop('bottle',hand.x,hand.y,.82,-.12);
+      } else {
+        const outP=at(4.7,6.5);
+        const bx=x+36+outP*110, by=y-2+outP*28+Math.sin(t*4)*outP*2.5;
+        if(by>y+8) water(bx,by+5); else shadow(bx,y,.52);
+        prop('bottle',bx,by,.8,outP*.4);
+      }
+      break;
+    }
+    case 'skip_shell': {
+      if(t<1.75) {
+        prop('shell',hand.x,hand.y,.62);
+      } else if(t<4.2) {
+        let pt, fade=opacity;
+        if(t<2.55) pt=arcPoint({x:x+42,y:y-54},{x:x+102,y:y+18},(t-1.75)/.8,22);
+        else if(t<3.25) pt=arcPoint({x:x+102,y:y+18},{x:x+152,y:y+20},(t-2.55)/.7,15);
+        else if(t<3.85) pt=arcPoint({x:x+152,y:y+20},{x:x+188,y:y+22},(t-3.25)/.6,8);
+        else {
+          const sp=at(3.85,4.2);
+          pt={x:x+188+sp*8,y:y+22+sp*3}; fade=opacity*(1-sp);
+        }
+        drawProp(ctx,'shell',pt.x,pt.y,.58,t*8,fade,t*11);
+      }
+      if(t>=2.55 && t<3.45) water(x+102,y+20);
+      if(t>=3.25 && t<4.15) water(x+152,y+22);
+      if(t>=3.85 && t<4.75) water(x+188,y+24);
+      break;
+    }
+    case 'sun_visor': {
+      const breath=Math.sin(t*3.2)*1.2;
+      if(t<1.65) prop('book',hand.x,hand.y,.8);
+      else if(t<4.2) prop('book',x+12,y-22+breath,.84,.18);
+      else if(t<5.4) prop('book',hand.x,hand.y,.8,-.1);
+      else { shadow(x+22,y,.6); prop('book',x+22,y-3,.8); }
+      if(t>=1.9 && t<5.8) {
+        let bx, by, ba=0;
+        if(t<3.0) {
+          const ap=at(1.9,3.0);
+          bx=mix(x+190,x+14,ap); by=mix(y-140,y-34,ap)-Math.sin(ap*Math.PI)*18;
+        } else if(t<4.15) {
+          const hop=t>3.3 && t<3.65 ? Math.sin(((t-3.3)/.35)*Math.PI)*6 : 0;
+          bx=x+14; by=y-34+breath-hop;
+        } else {
+          const dp=at(4.15,5.8);
+          bx=mix(x+14,x-140,dp); by=mix(y-34,y-155,dp); ba=-.2;
+        }
+        prop('bird',bx,by,.66,ba);
+      }
+      break;
+    }
+    case 'leak_test': {
+      if(t<.65 || t>=5.0) {
+        shadow(x+26,y,.68); prop('bucket',x+26,y-4,.88);
+      } else {
+        const ba=t>=1.1 && t<2.2 ? Math.PI : t>=2.75 && t<4.0 ? 2.6 : 0;
+        prop('bucket',hand.x,hand.y,.88,ba);
+      }
+      if(t>=1.55 && t<2.45) {
+        ctx.save(); ctx.globalAlpha*=opacity*.85;
+        ctx.strokeStyle='#bfe7f2'; ctx.lineWidth=1.4;
+        for(let i=0;i<4;i++) {
+          const dp=((t-1.55)*2.4+i*.25)%1;
+          const dx=hand.x-4+i*2.5, dy=hand.y+8+dp*28;
+          ctx.beginPath(); ctx.moveTo(dx,dy); ctx.lineTo(dx,dy+5); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if(t>=3.45 && t<6.4) {
+        let cx, cy;
+        if(t<4.0) {
+          const fall=arcPoint({x:hand.x,y:hand.y},{x:x+46,y:y-1},(t-3.45)/.55,16);
+          cx=fall.x; cy=fall.y;
+        } else {
+          cx=x+46+at(4.0,6.4)*135; cy=y-1;
+        }
+        shadow(cx,y,.52); prop('crab',cx,cy,.68);
+      }
+      break;
+    }
+    case 'crosswind_supper': {
+      const fireX=x+43;
+      const gustPush=Math.sin(Math.PI*at(1.7,4.1));
+      shadow(fireX,y,.82);
+      prop('fire',fireX,y,.74+Math.sin(t*15)*.07,-gustPush*.48);
+      const holdingPan=t>=3.4 && t<4.8;
+      const panAngle=t>=3.5 && t<3.9 ? -.32 : 0;
+      prop('pan',holdingPan ? hand.x : fireX-1,holdingPan ? hand.y : y-16,.84,panAngle);
+      if(t>=3.55 && t<4.5) {
+        const fp=(t-3.55)/.95;
+        const fishPt=arcPoint({x:fireX,y:y-18},{x:fireX,y:y-18},fp,48);
+        prop('fish',fishPt.x,fishPt.y,.72,fp*Math.PI*2);
+      }
+      if(gustPush>.08) {
+        ctx.save(); ctx.globalAlpha*=opacity*gustPush*.38;
+        ctx.fillStyle='#cfd9de';
+        for(let i=0;i<4;i++) {
+          const sp=((t*.9+i*.25)%1);
+          ctx.beginPath();
+          ctx.ellipse(fireX-10-sp*52,y-22-sp*28+Math.sin(t*4+i)*4,6+sp*7,4+sp*4,0,0,Math.PI*2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      break;
+    }
+    case 'bookmark_thief': {
+      if(t<2.5) prop('book',hand.x,hand.y,.8);
+      else { shadow(x+16,y,.62); prop('book',x+16,y-6,.8); }
+      let bx=x+230, by=y-155;
+      if(t>=.8 && t<5.9) {
+        if(t<2.15) {
+          const inPt=arcPoint({x:x+230,y:y-155},{x:x+36,y:y-10},(t-.8)/1.35,-18);
+          bx=inPt.x; by=inPt.y;
+        } else {
+          const outP=at(2.15,5.9);
+          bx=x+36-outP*235; by=y-10-outP*155-Math.sin(outP*Math.PI)*24;
+        }
+        prop('bird',bx,by,.72,t>=2.15 ? -.18 : .14);
+      }
+      if(t<2.15) {
+        shadow(x+34,y,.45); prop('cloth',x+34,y-3,.62);
+      } else if(t<5.9) {
+        prop('cloth',bx-6,by+12,.58,Math.sin(t*14)*.28);
+      }
+      break;
+    }
+    case 'slow_courier': {
+      const arr=at(0,2.3), dep=at(4.1,6.4);
+      const tx=x+120-70*arr+92*dep;
+      const ty=y+28-27*arr+29*dep;
+      if(ty>y+10) water(tx,ty+4); else shadow(tx,y,.76);
+      prop('turtle',tx,ty,.84,Math.sin(t*3)*.07);
+      if(t<2.4) prop('bottle',tx-16,ty-2,.72,.28);
+      else if(t<4.5) prop('bottle',hand.x,hand.y,.74,-.1);
+      else { shadow(x+22,y,.45); prop('bottle',x+22,y-3,.72); }
+      if(t>=3.2 && t<5.5) prop('paper',hand.x+4,hand.y-14,.68,Math.sin(t*6)*.12);
+      break;
+    }
+    case 'paper_tide': {
+      if(t<1.75) {
+        prop('lamp',hand.x,hand.y,.66);
+      } else {
+        const lp=at(1.75,6.4);
+        const lx=x+46+lp*125, ly=y+14+Math.sin(t*3.5)*2;
+        water(lx,ly+6);
+        prop('lamp',lx,ly,.62,Math.sin(t*3)*.09);
+      }
+      break;
+    }
+    case 'low_brass': {
+      shadow(x+26,y,.72); prop('radio',x+26,y-2,.82);
+      if(t>=1.0 && t<2.3) {
+        const rp=at(1.0,2.3);
+        drawProp(ctx,'notes',x+32+rp*14,y-22-rp*26,.72,0,opacity*(1-rp),t*11);
+      }
+      if(t>=1.85 && t<5.2) prop('baton',hand.x,hand.y,.88,Math.sin(t*8)*.45);
+      if(t>=1.6 && t<4.7) {
+        const wp=at(1.6,4.7);
+        const wx=x+65+wp*120, wy=320-Math.sin(wp*Math.PI)*56;
+        const ws=1.2*stageSize(wy), wa=.42*Math.cos(wp*Math.PI);
+        if(t<2.3 || t>3.9) water(wx,326);
+        prop('whale',wx,wy,ws,wa);
+      } else if(t>=4.7 && t<5.2) {
+        water(x+185,326);
+      }
+      break;
+    }
+    case 'tally': {
+      const rowX=x+34, rowY=y-3;
+      for(let i=0;i<3;i++) {
+        shadow(rowX+i*17,rowY,.42);
+        prop('shell',rowX+i*17,rowY,.52);
+      }
+      if(t<2.2) prop('shell',hand.x,hand.y,.62);
+      const crabX=x+118-72*at(0,3.4)+96*at(4.8,7.6);
+      shadow(crabX,rowY,.55);
+      prop('crab',crabX,rowY,.72);
+      if(t>3.4 && t<5.1) prop('shell',crabX+5,rowY-8,.52);
+      break;
+    }
+    case 'bookmark': {
+      prop('book',x+13,y-8,.82);
+      if(t<3.2) prop('cloth',hand.x,hand.y,.55,Math.sin(t*4)*.12);
+      else prop('cloth',x+28,y-18,.55,.18);
+      const perch=at(1.2,3.4), leave=at(4.6,7.2);
+      const birdX=x+96-44*perch+88*leave;
+      const birdY=y-57-Math.sin(perch*Math.PI)*31-18*leave;
+      prop('bird',birdX,birdY,.68,0);
+      break;
+    }
+    case 'shim': {
+      const mark=x+26, impact=[1.3,2.4].findLast(v=>t>=v);
+      shadow(mark,y,1);
+      const slide=at(3.1,4.6);
+      prop('plank',mark+slide*23,y-3,.92,-.14-slide*.08);
+      if(t<3.1) prop('hammer',hand.x,hand.y,.8,scene.pose[1]===4?1.06:-.42);
+      if(impact!==undefined && t-impact<.28) {
+        const p=(t-impact)/.28;
+        for(let i=0;i<5;i++) stroke([[mark+i*3,y-5-p*16],[mark+i*3+3,y-8-p*16]],'#eed19bb0');
+      }
+      break;
+    }
+    case 'shade': {
+      if(t<2.8) {
+        const p=at(1.8,2.8);
+        prop('coconut',x+41,y-142*(1-p),.85,p*4);
+      } else {
+        prop('coconut',x+41,y-5,.85);
+        if(t<4.4) {
+          const p=at(2.8,4.4);
+          for(let i=0;i<4;i++) stroke([[x+30+i*5,y-18-p*12],[x+36+i*5,y-24-p*12]],'#eed19bb0');
+        }
+      }
+      break;
+    }
+    case 'static': {
+      shadow(x+30,y,.75); prop('radio',x+30,y,.85);
+      if(t>1.6 && t<3.6) prop('notes',x+38+(t-1.6)*9,y-24-(t-1.6)*13,.7);
+      const crabX=x+112-66*at(0,3.6)+82*at(5,7.6);
+      shadow(crabX,y,.55); prop('crab',crabX,y,.72);
+      if(t>3.6 && t<5.2) stroke([[crabX-10,y-20],[crabX-2,y-32],[crabX+7,y-22]],'#eed19bb0');
+      break;
+    }
+    case 'gulls': {
+      const birds=[[x+73,y-143],[x+98,y-151],[x+124,y-140]];
+      for(let i=0;i<birds.length;i++) {
+        const arrive=at(.4+i*.5,1.6+i*.5);
+        const leave=at(5.4+i*.3,6.8+i*.3);
+        const bx=mix(birds[i][0]+72,birds[i][0],arrive)+leave*92;
+        const by=birds[i][1]-Math.sin(arrive*Math.PI)*22+leave*20;
+        drawProp(ctx,'bird',bx,by,.62,0,opacity,t*9+i*.7);
+      }
+      break;
+    }
+    case 'swap': {
+      const crabX=x+110-80*at(0,3)+86*at(5,7.6);
+      shadow(crabX,y,.55); prop('crab',crabX,y,.75);
+      if(t<2.8) prop('shell',hand.x,hand.y,.6);
+      else if(t<4.8) prop('shell',crabX+8,y-9,.6);
+      else prop('shell',x+40,y-3,.6);
+      break;
+    }
+    case 'glowtide': {
+      prop('shell',x+36,y-3,.6);
+      const jellyY=y-42-at(2.2,5.2)*18;
+      prop('jelly',x+82+Math.sin(t*2)*8,jellyY,.8);
+      if(t>2.2) for(let i=0;i<5;i++) {
+        const p=at(2.2+i*.2,4.2+i*.2);
+        if(p>0&&p<1) prop('notes',x+52+i*9,y-28-p*24,.5-p*.12);
+      }
+      break;
+    }
+    case 'post': {
+      if(t<1.1) prop('coconut',hand.x,hand.y,.8);
+      else {
+        const p=at(1.1,3.8);
+        prop('coconut',x+42+p*95,y-8-Math.sin(p*Math.PI)*30,.8,p*4);
+      }
+      const bottleX=x+135+Math.sin(t*2)*4;
+      if(t>2.4) { shadow(bottleX,y-1,.45); prop('bottle',bottleX,y-3,.7); }
+      if(t>3.8) prop('paper',bottleX+3,y-13,.58,Math.sin(t*3)*.24);
+      break;
+    }
+    case 'gambit': {
+      const lower=at(.4,1.15);
+      const pack=at(10.25,11.3);
+      const bx=mix(x+16,x+32,lower)-pack*16;
+      const by=mix(y-43,y-9,lower)-pack*34;
+      shadow(x+36,y-3,.85*lower*(1-pack));
+      prop('chess',bx,by,1.08);
+      // The castaway moves first, the crab answers, then steals the piece the castaway just moved.
+      const extra=scene.extra;
+      const checking=extra?.action?.name==='chessReply';
+      const swap=checking ? Math.sin(Math.PI*ease((extra.phase-1.9)/2.9)) : 0;
+      const crabX=x+143-84*at(1.1,3.1)+113*at(9.9,11.9)-12*swap;
+      if(t>=1.1) {
+        shadow(crabX,y,.65);
+        prop('crab',crabX,y-1,.92);
+      }
+      if(t>=1.15 && t<10.3) {
+        const hisMove=at(3.25,3.8), crabMove=at(5.35,6.05), reply=at(6.8,7.5);
+        const stolen=at(9.05,9.3);
+        const test=extra?.action?.name==='chessMove' ? Math.sin(Math.PI*ease((extra.phase-1.25)/3.55)) : 0;
+        const paleX=mix(bx-10+5*hisMove+5*reply+test*8,crabX-13,stolen);
+        const paleY=by-5-Math.sin(Math.PI*hisMove)*6-Math.sin(Math.PI*reply)*7-5*stolen-test*6;
+        const darkY=by-9-Math.sin(Math.PI*crabMove)*5-swap*5;
+        ctx.save();
+        ctx.globalAlpha*=opacity;
+        ctx.fillStyle='#fff1bd';
+        ctx.fillRect(paleX-2,paleY-5,4,6);
+        ctx.fillStyle='#373142';
+        ctx.fillRect(bx+10-crabMove*8-swap*7,darkY-4,4,6);
+        ctx.restore();
+      }
+      break;
+    }
+  }
+}

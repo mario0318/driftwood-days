@@ -1,0 +1,7 @@
+node_modules/
+build/
+*.exe
+*.scr
+*.log
+.DS_Store
+Thumbs.db

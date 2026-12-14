@@ -1,0 +1,11 @@
+name: Scene idea
+description: Something he could get up to
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What happens, and how does it end?
+      description: No dialogue and no text on screen, so it has to work without words.
+    validations:
+      required: true

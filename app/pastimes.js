@@ -1,0 +1,1695 @@
+'use strict';
+
+// Long scenes. The short stories are fixed timelines. These are played live by a
+// script that walks him about, waits, and lets small things happen while he is
+// busy, so a twenty minute fishing trip never runs the same way twice.
+//
+// A script is a generator. It yields a number to wait that many seconds, or a
+// function to wait until that is true. scene.run() plays another script alongside.
+
+const pastimes = new Map();
+
+// How long a scene means to take, which some scripts pace themselves by.
+function minutesFor(title,pace) {
+  const {relaxed,lively,wild}=pastimes.get(title).length;
+  return pace>=1 ? relaxed : pace>=.55 ? lively : wild;
+}
+
+// What stays on the island from one scene to the next, and from one launch to the next.
+const emptyWorld = () => ({fish:0,treasure:null,tablet:0,vanity:false,trunk:false,drops:0,
+  // His collection (camp.js), the costumes he has been through, and when the next of each is due.
+  finds:['shells','coconuts'],nextFind:0,worn:[],nextCostume:0,party:false,
+  // What he was in the middle of when the screensaver closed, and what was lying about.
+  scene:null,left:[],
+  // How far his hut has got and when he works on it next, and the last thing he drew in the sand.
+  hut:0,nextHut:0,drawing:null});
+let islandWorld = emptyWorld();
+
+// Standing places at the back of the beach, behind everything he does.
+// The mirror is not one of them. It lives behind the palm until he wants it.
+const keepsakes = {treasure:[386,354],trunk:[438,351]};
+const keepsakeSize = {treasure:.92,trunk:.95,vanity:.96};
+
+function drawKeepsakes(ctx,world,except,visible=()=>true) {
+  for(const [name,[px,py]] of Object.entries(keepsakes)) {
+    if(!(world[name]===true || Number.isFinite(world[name])) || except?.has(name) || !visible(py)) continue;
+    const p=name==='trunk' && world.trunkOpen ? 'trunk-open' : name;
+    castProp(ctx,p,px,py,keepsakeSize[name]);
+    drawProp(ctx,p,px,py,keepsakeSize[name],0,1,0);
+  }
+}
+
+function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mark,palm,wear,leftovers=[]}) {
+  const threads=[], tweens=[], things=[], cues=[];
+  const scene={
+    title,world,pace,darkness,random,mark,
+    t:0,pose:'ready',poseAt:0,face:1,held:[],hat:null,lying:null,breathAt:null,hidden:false,walking:false,
+    dx:0,dy:0,lineOut:false,float:null,done:false,hiddenKeepsakes:new Set(),
+    things,cues,leftovers,costume:null,
+    heading:()=>rig.controller.facing,
+    // How far the raft has slid off the beach. A thing with `on` rides at that spot on the raft.
+    raft:{x:0},
+  };
+  let legStart=0, arrived=true, travel={arrivedAt:0,moving:false}, going=null;
+
+  Object.assign(scene,{
+    run(script) {
+      const thread={script,wake:0,until:null,done:false};
+      threads.push(thread);
+      return thread;
+    },
+    stop(thread) {if(thread) {thread.done=true;thread.script.return();}},
+    strike(name) {
+      if(name===scene.pose) return;
+      scene.pose=name;
+      scene.poseAt=scene.t;
+    },
+    play(cue) {if(cue) cues.push([scene.t,cue]);},
+    // [pose, seconds, sound] one after the other.
+    *act(...steps) {
+      for(const [name,seconds,cue] of steps) {
+        scene.strike(name);
+        scene.play(cue);
+        yield seconds;
+      }
+    },
+    chance:p=>random()<p,
+    between:(a,b)=>a+random()*(b-a),
+    choose:list=>list[Math.floor(random()*list.length)],
+    add(p,px,py,extra={}) {
+      const thing={p,x:px,y:py,s:1,a:0,o:1,born:scene.t,...extra};
+      things.push(thing);
+      return thing;
+    },
+    remove(thing) {
+      const at=things.indexOf(thing);
+      if(at>=0) things.splice(at,1);
+    },
+    // Glides a thing to new values and gives back how long that takes.
+    to(thing,values,seconds,{arc=0,smooth=true}={}) {
+      for(let i=tweens.length-1;i>=0;i--) if(tweens[i].thing===thing) tweens.splice(i,1);
+      const from={};
+      for(const key in values) from[key]=thing[key] ?? 0;
+      tweens.push({thing,from,values,start:scene.t,seconds,arc,smooth});
+      return seconds;
+    },
+    hold(...items) {scene.held=items.map(([p,s=1,a=0,o])=>({p,s,a,o}));},
+    release() {const held=scene.held;scene.held=[];return held;},
+    *go(px,py=ground,face=1,speed=1) {
+      scene.strike('ready');
+      scene.dx=scene.dy=0;
+      if(Math.hypot(rig.controller.x-px,rig.controller.y-py)<2) {scene.face=face;return;}
+      legStart=scene.t;
+      arrived=false;
+      going=face;
+      scene.walking=true;
+      rig.controller.facing=scene.face;
+      rig.begin(px,py,speed,face);
+      travel={arrivedAt:null,moving:true};
+      yield ()=>arrived;
+      scene.face=face;
+      scene.poseAt=scene.t;
+    },
+    // Round the back of the palm, where he keeps everything.
+    *stash(...items) {
+      yield* scene.go(palm.x,palm.y);
+      scene.hidden=true;
+      scene.hold();
+      scene.play('palm-rustle');
+      yield .7;
+      scene.hold(...items);
+      yield .45;
+      scene.hidden=false;
+    },
+    dress(name) {wear?.(name);},
+    ready:name=>wear?.(name,true),
+  });
+  Object.defineProperties(scene,{x:{get:()=>rig.controller.x},y:{get:()=>rig.controller.y}});
+
+  const main=scene.run(pastimes.get(title).play(scene));
+
+  function step(dt) {
+    scene.t+=dt;
+    if(!arrived) {
+      travel=rig.advance(scene.t-legStart);
+      if(travel.arrivedAt!==null) {
+        arrived=true;
+        scene.walking=false;
+        rig.controller.facing=1;
+        travel={arrivedAt:travel.arrivedAt,moving:false};
+        scene.face=going;
+      }
+    }
+    for(let i=tweens.length-1;i>=0;i--) {
+      const {thing,from,values,start,seconds,arc,smooth}=tweens[i];
+      const raw=Math.min(1,(scene.t-start)/Math.max(.001,seconds)), p=smooth ? ease(raw) : raw;
+      for(const key in values) thing[key]=mix(from[key],values[key],p);
+      if(arc) thing.y-=Math.sin(Math.PI*raw)*arc;
+      if(raw>=1) tweens.splice(i,1);
+    }
+    for(const thread of [...threads]) {
+      for(let turns=0;!thread.done && turns<50;turns++) {
+        if(scene.t<thread.wake || thread.until && !thread.until()) break;
+        thread.until=null;
+        const {value,done}=thread.script.next();
+        if(done) {thread.done=true;break;}
+        if(typeof value==='function') thread.until=value;
+        else thread.wake=scene.t+(value ?? 0);
+      }
+    }
+    for(let i=threads.length-1;i>=0;i--) if(threads[i].done) threads.splice(i,1);
+    if(main.done) scene.done=true;
+    daydream();
+  }
+
+  // Nobody sits and stares. If a script leaves him awake with empty hands and nothing to do, he looks
+  // about, sighs or hums until it wants him again. This goes by the clock and never throws the
+  // script's dice, so a scene that is picked up again still plays the same way.
+  let lastGlance=-1, lastSound=0;
+  function daydream() {
+    if(cues.length) lastSound=scene.t;
+    scene.glance=null;
+    const still=scene.t-scene.poseAt, upright=scene.pose==='ready';
+    if(scene.walking || scene.hidden || scene.lying || scene.breathAt!==null || scene.held.length || scene.lineOut || still<3.5 ||
+      !upright && !['sit','rest'].includes(scene.pose)) return;
+    const slot=Math.floor((still-3.5)/3.2), into=(still-3.5)%3.2;
+    const roll=n=>{const v=Math.sin(slot*12.9898+Math.floor(scene.poseAt*10)*.7183+n*78.233)*43758.5453;return v-Math.floor(v);};
+    if(!things.some(({rests})=>rests)) {
+      if(!upright) scene.glance=['gaze','ponder','rest'][(slot+Math.floor(roll(1)*2))%3];
+      else if(slot%2===0 && into<2.2) scene.glance=roll(1)<.7 ? 'scan' : 'offer';
+    }
+    const id=Math.floor(scene.poseAt*10)*1000+slot;
+    if(id!==lastGlance) {
+      lastGlance=id;
+      if(scene.t-lastSound>5.5) scene.play(['hum','sigh','huh','whistle','mutter'][Math.floor(roll(2)*5)]);
+    }
+  }
+
+  scene.advance=time=>{
+    while(scene.t+1e-6<time) step(Math.min(1/30,time-scene.t));
+    return travel;
+  };
+
+  // The same description of him that the short stories give the stage.
+  scene.story=()=>{
+    // The painting called "sit" has both hands cupped. With nothing in them he rests them on his knees.
+    const shown=scene.glance ?? (scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose);
+    const pose=storyPoses[shown], [book,frame]=pose, [handX,handY]=grips[book][frame];
+    return {kind:'pastime',pastime:scene,pose,grip:[handX*scene.face,handY],time:scene.t,elapsed:scene.t,
+      lean:0,face:scene.face,turning:false,dx:scene.dx,dy:scene.dy,extra:null,sincePose:scene.t-scene.poseAt,
+      head:storyHeads[shown],lying:scene.lying,riders:things.filter(({rests})=>rests),hasRod:scene.held.some(({p})=>p==='rod'),lineOut:scene.lineOut};
+  };
+
+  function paint(ctx,thing) {
+    const {p,x:px,y:py,s,a,o,flip=1,clip,ripple,flap,shadow,bob=0}=thing;
+    if(o<=.01) return;
+    // Half a piano: only the lower part of it is still standing.
+    const standing=thing.keep===undefined ? null : pen=>{pen.beginPath();pen.rect(-120,2-88*Math.abs(s)/1.1*thing.keep,240,200);pen.clip();};
+    const beat=scene.t-thing.born;
+    const sway=bob ? Math.sin(beat*2.1)*bob : 0;
+    if(thing.rests && !scene.lying) perchShadow(ctx,px,py+.6,s*thing.rests,o);
+    if(shadow && !(clip && clip<py)) {
+      const level=typeof shadow==='number' && shadow>10 ? shadow : undefined;
+      if(standing) castShadow(ctx,[p,s.toFixed(2),thing.keep].join('|'),pen=>{standing(pen);drawProp(pen,p,0,0,s,a,1,0);},px,py,{level,opacity:o});
+      else if(thing.draw) castShadow(ctx,[p,s.toFixed(2),a.toFixed(2),thing.count ?? ''].join('|'),pen=>thing.draw(pen,{...thing,x:0,y:0,o:1},0),px,py,{level,opacity:o});
+      else castProp(ctx,p,px,py,s*flip,a*flip,{level,opacity:o});
+    }
+    ctx.save();
+    if(clip) {ctx.beginPath();ctx.rect(0,0,width,clip);ctx.clip();}
+    if(standing) {ctx.translate(px,py);standing(ctx);ctx.translate(-px,-py);}
+    if(flap) {
+      const beatAt=Math.sin(beat*flap);
+      ctx.translate(px,py+sway-beatAt*2.5);
+      ctx.scale(1,1+beatAt*.2);
+      drawProp(ctx,p,0,0,s*flip,a*flip,o,beat*9);
+    } else if(thing.draw) {
+      ctx.globalAlpha*=o;
+      thing.draw(ctx,thing,beat);
+    } else drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11);
+    ctx.restore();
+    if(ripple) {ctx.save();ctx.globalAlpha*=o;waterfallRipples(px,clip ?? py,beat);ctx.restore();}
+  }
+
+  scene.drawBack=ctx=>{
+    for(const thing of things) if(thing.on) [thing.x,thing.y]=raftPoint(...thing.on);
+    for(const thing of things) if(thing.layer==='back') paint(ctx,thing);
+    drawCostumeBack(ctx,scene);
+  };
+  // While he is behind the palm it is drawn over him, so what stands in front of it goes on again.
+  scene.drawBeforePalm=ctx=>{
+    for(const thing of things) if(thing.layer==='back' && thing.x<380 && thing.y>352 && !thing.clip && !thing.behind) paint(ctx,thing);
+  };
+  scene.draw=(ctx,story,glowing)=>{
+    if(glowing) {
+      // Added light, so a lamp in full sun brightens the sand and never muddies it.
+      ctx.save();
+      ctx.globalCompositeOperation='screen';
+      for(const thing of things) if(thing.layer==='glow') paint(ctx,thing);
+      ctx.restore();
+      return;
+    }
+    const {flip}=story;
+    for(const thing of things) if(thing.layer==='behind-hands') paint(ctx,thing);
+    if(scene.hat && !scene.hidden && !story.lying) {
+      const {p,s=1,a=0,o:[ox,oy]=[0,0]}=scene.hat;
+      drawProp(ctx,p,story.headAt.x+ox*flip,story.headAt.y+oy,s*flip,a*flip,1,scene.t*11);
+    }
+    let tip=story.rodTip;
+    if(!scene.hidden && !story.lying) for(const {p,s,a,o} of scene.held) {
+      if(p==='rod' && story.rodFrame!==undefined) continue;
+      const first=scene.held.find(item=>!item.o) ?? scene.held[0];
+      const grip=o ? story.holdAt(first.p,first.s,first.a) : story.holdAt(p,s,a);
+      const px=grip.x+(o ? o[0]*flip : 0), py=grip.y+(o ? o[1] : 0), turn=o ? a : grip.angle;
+      if(p==='bucket' && scene.catch) drawCatch(ctx,px,py,s,scene.catch);
+      drawProp(ctx,p,px,py,s*flip,turn*flip,1,scene.t*11);
+      if(p.startsWith('tablet')) scene.screenAt={x:px,y:py};
+      if(p==='rod') {
+        const c=Math.cos(turn), sn=Math.sin(turn);
+        tip={x:px+s*(29*c+23*sn)*flip,y:py+s*(29*sn-23*c)};
+      }
+      if(!o && grip.cover) story.drawFingers(ctx,grip.cover);
+    }
+    if(scene.float && tip) {
+      const end=scene.float, sag=scene.taut ? 1 : 13;
+      brush.beginPath();
+      brush.moveTo(tip.x,tip.y);
+      brush.quadraticCurveTo((tip.x+end.x)/2,(tip.y+end.y)/2+sag,end.x,end.y-2);
+      brush.strokeStyle='#e0e6ccb8';
+      brush.lineWidth=.9;
+      brush.stroke();
+    }
+    for(const thing of things) if(!thing.layer) paint(ctx,thing);
+  };
+  return scene;
+}
+
+// Fish standing in the bucket, heads down. The bucket is drawn over them.
+function drawCatch(ctx,px,py,s,count) {
+  for(let i=0;i<Math.min(count,9);i++) {
+    const row=Math.floor(i/4), across=(i%4-1.5)*3.4+(row%2 ? 1.5 : 0);
+    const rise=Math.min(count,9)>4 ? 2.5+row*2.4 : 1+count*.5;
+    drawProp(ctx,'fish',px+across*s,py-(12+rise)*s,.5*s,1.45+Math.sin(i*5.1)*.28,1,0);
+  }
+}
+
+// Scripts shared by several scenes -------------------------------------------
+
+function* crabWalk(s,crab,px,seconds,py=crab.y) {
+  s.play('crab-walk');
+  crab.moving=true;
+  yield s.to(crab,{x:px,y:py},seconds,{smooth:false});
+  crab.moving=false;
+}
+
+const addCrab=(s,px,py=392,size=.85)=>s.add('crab',px,py,{s:size,shadow:true});
+
+// Something small to do while he sits still.
+function* fidget(s,seat='sit',busy=()=>false) {
+  const ideas=[
+    function*() {s.strike('point');yield 1.6;s.strike(seat);},
+    function*() {s.play('whistle');for(let i=0;i<3;i++) {note(s);yield .7;}},
+    function*() {s.play('hum');note(s);yield 1.4;note(s);yield 1;},
+    function*() {s.play('sigh');yield 1.5;},
+    function*() {s.play('yawn');s.strike('crouch');yield 1.2;s.strike(seat);},
+    function*() {for(let i=0;i<5;i++) {s.dy=-1.6;yield .16;s.dy=0;yield .22;}},
+  ];
+  while(true) {
+    yield s.between(9,21);
+    if(!busy()) yield* s.choose(ideas)();
+  }
+}
+
+// He keeps time to whatever he is humming.
+function note(s) {
+  s.run(function*() {s.dy=-1.7;yield .13;s.dy=0;}());
+}
+
+function* puff(s,px,py,size=1) {
+  const dust=s.add('dust',px,py,{s:size*.6});
+  yield s.to(dust,{s:size*1.6,o:0},.8);
+  s.remove(dust);
+}
+
+function* splashAt(s,px,py,size=1) {
+  const burst=s.add('splash',px,py,{s:size*.5});
+  yield s.to(burst,{s:size*1.5,o:0},.75);
+  s.remove(burst);
+}
+
+// He comes to admire the treasure and finds the hollow it stood in.
+function* missTheTreasure(s) {
+  if(s.world.treasure!=='gone') return;
+  const [tx]=keepsakes.treasure;
+  yield* s.go(tx-30,372);
+  yield* s.act(['scan',1.4],['crouch',1.1,'huh'],['wide',1.5,'gasp'],['scan',1.3]);
+  s.face=-1;
+  yield* s.act(['scan',1.3],['ready',.7]);
+  s.face=1;
+  // One coin was dropped on the way out.
+  const coin=s.add('coin',tx+14,379,{s:1,shadow:true});
+  s.play('coin');
+  yield 1;
+  s.strike('crouch');
+  yield .8;
+  s.remove(coin);
+  s.hold(['coin',1]);
+  yield* s.act(['offer',1.8,'huh'],['scan',1.4],['ready',1,'sigh'],['wave',1.1,'whistle']);
+  s.hold();
+  s.world.treasure=null;
+}
+
+// Fishing ---------------------------------------------------------------------
+
+const bucketSpot=[668,393], floatSpot=[812,421];
+
+function* castOut(s,spot=floatSpot) {
+  s.hold(['rod',1.06,.2]);
+  s.lineOut=false;
+  s.float=null;
+  yield* s.act(['ready',.5],['windup',s.between(.7,1.2)],['release',.12,'cast-line']);
+  const float=s.add('bobber',s.x+63,s.y-87,{s:1});
+  s.float=float;
+  s.lineOut=true;
+  s.taut=false;
+  yield s.to(float,{x:spot[0],y:spot[1]},.85,{arc:38,smooth:false});
+  s.play('bobber');
+  float.ripple=true;
+  float.bob=1.3;
+  float.clip=undefined;
+  yield .5;
+  return float;
+}
+
+// Sits with the rod until something happens.
+function* settle(s,seconds) {
+  yield* s.act(['ready',.6],['crouch',.5]);
+  s.hold(['rod',1.06,.12]);
+  s.strike('sit');
+  const idle=s.run(fidget(s));
+  yield seconds;
+  s.stop(idle);
+  s.dy=0;
+  s.strike('sit');
+}
+
+function* bite(s,float) {
+  for(let i=0;i<3;i++) {
+    s.play('bobber');
+    s.to(float,{y:floatSpot[1]+6},.14);
+    yield .2;
+    s.to(float,{y:floatSpot[1]},.25);
+    yield i ? .5 : 1.1;
+    if(!i) s.strike('point');
+  }
+  s.play('gasp');
+  yield* s.act(['ready',.35],['windup',.5,'strain']);
+  s.taut=true;
+}
+
+function* reel(s,float,rounds) {
+  let px=float.x;
+  for(let i=0;i<rounds;i++) {
+    s.strike('reach');
+    s.play('reel-line');
+    s.run(function*() {for(let k=0;k<5;k++) {s.dx+=1.6;yield .06;}}());
+    px-=(float.x-(s.x+95))/(rounds-i)*.6;
+    s.to(float,{x:px+s.between(-9,9),y:floatSpot[1]+s.between(1,5)},.7);
+    yield s.between(.6,1);
+    s.strike('windup');
+    s.play(i%2 ? 'strain' : 'line-twang');
+    s.run(function*() {for(let k=0;k<5;k++) {s.dx-=1.6;yield .06;}}());
+    yield s.between(.6,1);
+  }
+}
+
+function* landCatch(s,float,p,size=1,tilt=.4) {
+  s.play('splash-big');
+  s.run(splashAt(s,float.x,float.y+4,1.1));
+  s.remove(float);
+  const thing=s.add(p,float.x,float.y,{s:size,a:0});
+  s.float=thing;
+  s.strike('release');
+  yield s.to(thing,{x:s.x+30,y:s.y-58,a:tilt},.9,{arc:46,smooth:false});
+  s.float=null;
+  s.taut=s.lineOut=false;
+  s.remove(thing);
+  // The rod goes down on the sand while he looks at what he has.
+  s.rod=s.add('rod',s.x-14,s.y-3,{s:1.06,a:1.55});
+  s.play('rod-sand');
+  s.hold([p,size,0]);
+  s.strike('offer');
+}
+
+function* toBucket(s,p='fish',size=1) {
+  s.face=-1;
+  yield* s.act(['ready',.5],['offer',.45]);
+  s.hold();
+  const fish=s.add(p,s.x-22,s.y-55,{s:size});
+  s.strike('crouch');
+  yield s.to(fish,{x:bucketSpot[0],y:bucketSpot[1]-18,a:-1.4},.45,{arc:8});
+  s.remove(fish);
+  s.bucket.count++;
+  s.play('bucket');
+  s.run(function*() {s.play('fish-wriggle');for(let i=0;i<6;i++) {s.bucket.a=Math.sin(i*2)*.1;yield .1;}s.bucket.a=0;}());
+  yield .7;
+  s.strike('ready');
+  yield .5;
+  s.face=1;
+}
+
+function* pickUpRod(s) {
+  if(!s.rod) return;
+  yield* s.act(['crouch',.6]);
+  s.remove(s.rod);
+  s.rod=null;
+  s.hold(['rod',1.06,.2]);
+  yield* s.act(['ready',.5]);
+}
+
+function addBucket(s,count=0) {
+  return s.add('bucket',...bucketSpot,{s:1.15,count,shadow:true,draw(ctx,{x:px,y:py,s:size,a,count:n}) {
+    ctx.save();
+    ctx.translate(px,py);ctx.rotate(a);ctx.translate(-px,-py);
+    drawCatch(ctx,px,py-10*size,size,n);
+    drawProp(ctx,'bucket',px,py-10*size,size,0,1,0);
+    ctx.restore();
+  }});
+}
+
+const catches={
+  *fish(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait());
+    yield* bite(s,float);
+    yield* reel(s,float,2+Math.floor(s.random()*2));
+    const size=s.between(.75,1.1);
+    yield* landCatch(s,float,'fish',size);
+    s.play('fish-wriggle');
+    yield* s.act(['offer',1.3],[s.choose(['high','wave','offer']),1.3,s.choose(['laugh','hum','whistle'])]);
+    yield* toBucket(s,'fish',size);
+    yield* pickUpRod(s);
+  },
+  // The one he will be telling the crabs about.
+  *big(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait());
+    yield* bite(s,float);
+    yield* reel(s,float,3);
+    // It pulls back, and he plows a furrow down to the water.
+    s.play('gasp');
+    s.strike('reach');
+    s.to(float,{x:floatSpot[0]+55,y:floatSpot[1]+8},1.6);
+    for(let i=0;i<16;i++) {s.dx+=2.1;if(i%5===0) s.run(puff(s,s.x+s.dx-14,s.y-1,.6));yield .1;}
+    s.play('strain');
+    s.strike('windup');
+    yield 1;
+    yield* reel(s,float,5);
+    for(let i=0;i<12;i++) {s.dx-=s.dx/(12-i);yield .05;}
+    yield* landCatch(s,float,'fish',2,.2);
+    s.run(puff(s,s.x-12,s.y,1));
+    s.play('bonk');
+    yield* s.act(['offer',1.4,'gasp'],['high',1.6,'applause'],['offer',1.2,'laugh']);
+    s.run(function*() {for(let i=0;i<4;i++) {note(s);yield .5;}}());
+    yield* s.act(['high',1.3,'laugh'],['offer',.8]);
+    yield* toBucket(s,'fish',1.6);
+    s.bucket.count++;
+    yield* pickUpRod(s);
+  },
+  *boot(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait()*.7);
+    yield* bite(s,float);
+    yield* reel(s,float,3);
+    yield* landCatch(s,float,'boot',1.1,1);
+    s.play('boot-water');
+    yield* s.act(['offer',1.5,'huh'],['scan',1],['offer',1.1,'boot-drip'],['ready',.8,'grumble'],['windup',.8],['release',.2,'whoosh']);
+    s.hold();
+    const boot=s.add('boot',s.x+42,s.y-60,{s:1.1});
+    yield s.to(boot,{x:s.x+150,y:424,a:9},1,{arc:40,smooth:false});
+    s.remove(boot);
+    s.play('splash-big');
+    yield* splashAt(s,s.x+150,424,1);
+    yield* s.act(['scan',1.2,'sigh']);
+    yield* pickUpRod(s);
+  },
+  // Not a boot this time.
+  *tablet(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait()*.7);
+    yield* bite(s,float);
+    yield* reel(s,float,3);
+    yield* landCatch(s,float,'tablet',1,.5);
+    s.world.tablet=1;
+    s.play('boot-drip');
+    yield* s.act(['offer',1.6,'huh'],['scan',1]);
+    s.hold(['tablet',1,.5]);
+    yield* s.act(['listen',1.2],['offer',.5]);
+    s.hold(['tablet',1]);
+    for(let i=0;i<4;i++) {s.hold(['tablet',1,i%2 ? -.35 : .35]);s.play('boot-drip');yield .25;}
+    s.hold(['tablet',1]);
+    yield* s.act(['sit',1.2],['sit',.6,'tablet-tap'],['sit',.7,'tablet-tap'],['sit',1.1,'tablet-tap']);
+    yield* s.act(['offer',1.2,'huh'],['high',1.4],['ready',1,'hum']);
+    // It might dry out. He leans it on the bucket.
+    s.face=-1;
+    yield* s.act(['offer',.6],['crouch',.7]);
+    s.hold();
+    s.dryingTablet=s.add('tablet',bucketSpot[0]-20,381,{s:.95,a:-.2,shadow:true});
+    s.play('boot');
+    yield* s.act(['ready',.7]);
+    s.face=1;
+    yield* pickUpRod(s);
+  },
+  *treasure(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait());
+    yield* bite(s,float);
+    yield* reel(s,float,3);
+    // Far too heavy to lift, so he walks it in backwards.
+    s.play('rope-creak');
+    const sack=s.add('treasure',float.x-14,float.y+26,{s:.92,clip:428,ripple:true});
+    s.remove(float);
+    s.float={get x() {return sack.x;},get y() {return sack.y-30;}};
+    for(let i=0;i<5;i++) {
+      s.strike(i%2 ? 'reach' : 'windup');
+      s.play(i%2 ? 'strain' : 'rope-creak');
+      s.to(sack,{x:sack.x-11,y:sack.y-6},.8);
+      yield 1;
+    }
+    sack.clip=undefined;
+    sack.ripple=false;
+    s.play('splash-big');
+    s.strike('release');
+    yield s.to(sack,{x:s.x+52,y:396},.9,{arc:16});
+    sack.shadow=true;
+    s.float=null;
+    s.taut=s.lineOut=false;
+    s.run(puff(s,sack.x,396,1.2));
+    s.play('coin');
+    s.rod=s.add('rod',s.x-14,s.y-3,{s:1.06,a:1.55});
+    s.hold();
+    yield* s.act(['ready',.8,'huh'],['crouch',1.4],['crouch',.4,'coin']);
+    s.hold(['coin',1.1]);
+    s.play('star');
+    yield* s.act(['offer',1.6,'gasp'],['high',1.6,'laugh']);
+    s.run(function*() {
+      for(let i=0;i<7;i++) {
+        const coin=s.add('coin',sack.x+s.between(-6,6),sack.y-26,{s:.9});
+        s.play('coin');
+        s.run(function*() {yield s.to(coin,{x:coin.x+s.between(-34,24),y:394,a:8},.9,{arc:34,smooth:false});yield 5;s.to(coin,{o:0},.5);yield .5;s.remove(coin);}());
+        yield .28;
+      }
+    }());
+    for(let i=0;i<3;i++) {
+      s.face=i%2 ? 1 : -1;
+      yield* s.act(['high',.55,i ? '' : 'laugh'],['wide',.5],['high',.5]);
+    }
+    s.face=1;
+    yield* s.act(['wide',1.1,'laugh'],['scan',1.2],['ready',.5]);
+    // Nobody saw. Up the beach it goes.
+    s.hold();
+    const [tx,ty]=keepsakes.treasure;
+    yield* s.go(sack.x+26,ground,-1);
+    s.strike('reach');
+    s.play('strain');
+    yield .7;
+    const drag=s.run(function*() {
+      while(true) {sack.x=s.x-34;sack.y=mix(396,ty,ease((s.mark-s.x)/(s.mark-tx-60)));yield;}
+    }());
+    s.play('wood-drag');
+    yield* s.go(tx+62,372,-1,.62);
+    s.stop(drag);
+    yield* s.act(['reach',.8,'strain']);
+    yield s.to(sack,{x:tx,y:ty,s:keepsakeSize.treasure},.8);
+    s.remove(sack);
+    s.world.treasure=s.world.round ?? 0;
+    s.run(puff(s,tx,ty,1));
+    yield* s.act(['ready',.8,'coin'],['scan',1.2],['high',1.1,'laugh']);
+    yield* s.go(s.mark);
+    yield* pickUpRod(s);
+  },
+  // A bad cast, and the raft has it.
+  *tangle(s) {
+    s.hold(['rod',1.06,.2]);
+    yield* s.act(['ready',.4],['windup',1],['release',.12,'cast-line']);
+    const hook=s.add('bobber',s.x+63,s.y-87,{s:1});
+    s.float=hook;
+    s.lineOut=true;
+    yield s.to(hook,{x:838,y:300},.8,{arc:44,smooth:false});
+    s.play('cloth-catch');
+    s.taut=true;
+    hook.on=[838,300];
+    yield* s.act(['ready',.9,'huh'],['windup',.9,'line-twang'],['reach',.5],['windup',1,'rope-creak'],['ready',.8,'grumble']);
+    yield* s.go(752);
+    for(let i=0;i<3;i++) {
+      s.strike('windup');
+      s.play('rope-creak');
+      s.to(s.raft,{x:-1.6},.2);
+      yield .8;
+      s.strike('reach');
+      s.to(s.raft,{x:0},.4);
+      yield .5;
+    }
+    hook.on=null;
+    if(s.chance(.6)) {
+      // It comes free all at once, with supper on the end of it.
+      s.play('line-twang');
+      s.strike('windup');
+      hook.p='fish';
+      yield s.to(hook,{x:s.x-34,y:388,a:7},.8,{arc:70,smooth:false});
+      s.float=null;
+      s.lineOut=s.taut=false;
+      for(let i=0;i<6;i++) {s.dx-=4;yield .04;}
+      s.play('bonk');
+      s.hold(['rod',1.06,.2]);
+      yield* s.act(['sleep',1.5,'ouch'],['sit',1.2,'huh']);
+      s.dx=0;
+      s.face=-1;
+      yield* s.act(['ready',.4],['crouch',.7]);
+      s.remove(hook);
+      s.hold(['fish',.95]);
+      yield* s.act(['offer',1.3,'laugh'],['high',1.2]);
+      s.rod=null;
+      yield* s.go(s.mark);
+      yield* toBucket(s,'fish',.95);
+    } else {
+      // The raft wins this one, and he needs a new length of line.
+      s.play('line-twang');
+      s.float=null;
+      s.lineOut=s.taut=false;
+      for(let i=0;i<6;i++) {s.dx-=4;yield .04;}
+      s.play('bonk');
+      yield* s.act(['sit',1.8,'ouch'],['point',1.2,'grumble'],['ready',.7]);
+      s.dx=0;
+      yield* s.go(s.mark);
+      s.run(function*() {yield 20;yield s.to(hook,{y:395},1.2,{smooth:false});s.play('bobber');s.remove(hook);}());
+    }
+    s.hold(['rod',1.06,.2]);
+  },
+  // He nods off, and so does his supper's bad luck.
+  *doze(s) {
+    const float=yield* castOut(s);
+    yield* settle(s,s.wait()*.6);
+    s.play('yawn');
+    s.strike('crouch');
+    yield 1.4;
+    s.strike('sleep');
+    const z=s.run(snore(s));
+    yield s.between(16,26)*Math.max(.5,s.pace);
+    s.play('bobber');
+    s.to(float,{y:floatSpot[1]+9},.2);
+    yield 1;
+    s.to(float,{x:float.x+26,y:floatSpot[1]},.6);
+    yield 1.2;
+    s.stop(z);
+    s.play('gasp');
+    s.strike('ready');
+    yield .5;
+    yield* s.act(['windup',.6,'line-twang'],['scan',1.2],['ready',.8,'sigh']);
+    s.remove(float);
+    s.float=null;
+    s.lineOut=false;
+  },
+  *gulls(s) {yield* gullRaid(s);},
+};
+
+// How full his lungs are, from 0 to 1. In, a moment's rest, out, and a longer rest.
+function lungs(age) {
+  return ease(age/1.5)*(1-ease((age-1.8)/1.9));
+}
+
+// Asleep for as long as this runs. Each breath lifts his chest and lets go of one small z,
+// which shore.js draws, so it reads as sleep with the sound off too.
+function* snore(s) {
+  const breath={};
+  s.sleeper=breath;
+  try {
+    while(true) {
+      s.breathAt=s.t;
+      s.play('snore');
+      yield s.between(4.2,5.2);
+    }
+  } finally {
+    // He can turn over, which starts a new one of these before the old one is gone.
+    if(s.sleeper===breath) s.breathAt=null;
+  }
+}
+
+// Nods off where he is for a while.
+function* asleepFor(s,seconds) {
+  const z=s.run(snore(s));
+  yield seconds;
+  s.stop(z);
+}
+
+// Gulls want the fish. He has a fishing rod. It goes either way, but he wins more than he loses.
+function* gullRaid(s) {
+  const n=s.bucket.count;
+  if(n<1) {yield* catches.fish(s);return;}
+  const float=yield* castOut(s);
+  yield* settle(s,s.wait()*.5);
+  const [bx,by]=bucketSpot;
+  const gulls=[0,1].map(i=>s.add('bird',i ? -40 : 1000,70+i*26,{s:.85,flap:9-i,flip:i ? -1 : 1}));
+  s.play('bird');
+  gulls.forEach((g,i)=>s.to(g,{x:bx-40+i*96,y:235+i*14},3.2,{arc:-20}));
+  yield 2.4;
+  s.strike('point');
+  s.play('bird');
+  yield 1;
+  // First pass over the bucket.
+  const thief=gulls[0];
+  thief.flip=1;
+  s.to(thief,{x:bx+6,y:by-46},.9);
+  s.play('gull-alarm');
+  yield .6;
+  s.play('gasp');
+  s.remove(float);
+  s.float=null;
+  s.lineOut=false;
+  s.hold(['rod',1.06,.2]);
+  s.strike('ready');
+  yield .3;
+  s.face=-1;
+  const swat=function*(times,hit) {
+    for(let i=0;i<times;i++) {
+      s.strike('windup');
+      yield .32;
+      s.strike('release');
+      s.play('whoosh');
+      yield .12;
+      if(hit && i===times-1) return;
+      s.to(thief,{x:s.x-70+s.between(-34,8),y:by-s.between(88,128)},.35);
+      if(i%2) s.play('gull-alarm');
+      yield .3;
+    }
+  };
+  yield* swat(3,false);
+  const ending=s.raids++%2===0 ? s.choose(['beaten','dropped']) : s.choose(['stolen','beaten','spilled','hooked']);
+  if(ending==='beaten') {
+    s.to(thief,{x:s.x-62,y:s.y-88},.3);
+    yield* swat(2,true);
+    s.play('bonk');
+    s.run(puff(s,s.x-62,s.y-88,1.2));
+    thief.flap=22;
+    yield s.to(thief,{x:s.x-126,y:s.y-6,a:5},.7,{arc:22,smooth:false});
+    thief.p='gull-rest';thief.a=0;thief.flap=0;thief.shadow=true;thief.y=s.y;
+    s.play('gull-land');
+    s.to(gulls[1],{x:-60,y:90},3);
+    yield* s.act(['ready',.7],['wave',.8,'hey']);
+    thief.p='bird';thief.flap=13;thief.shadow=false;
+    s.play('gull-alarm');
+    s.to(thief,{x:-60,y:120},2.2);
+    yield* s.act(['high',1.4,'laugh'],['wave',.7],['high',.8,'applause'],['ready',.6]);
+  } else if(ending==='dropped') {
+    // It gets the fish, then the rod gets it.
+    s.to(thief,{x:bx+4,y:by-34},.35);
+    yield .4;
+    s.bucket.count--;
+    const fish=s.add('fish',bx+4,by-24,{s:.8});
+    s.play('fish-wriggle');
+    s.to(thief,{x:s.x-64,y:s.y-92},.7);
+    s.to(fish,{x:s.x-62,y:s.y-80},.7);
+    yield .45;
+    yield* swat(1,true);
+    s.play('bonk');
+    s.run(puff(s,thief.x,thief.y,1));
+    s.to(thief,{x:-60,y:70},2);
+    s.to(gulls[1],{x:-70,y:120},2.6);
+    s.hold();
+    s.rod=s.add('rod',s.x+14,s.y-3,{s:1.06,a:1.55});
+    s.strike('offer');
+    yield s.to(fish,{x:s.x-22,y:s.y-56,a:7},.6,{arc:24,smooth:false});
+    s.remove(fish);
+    s.hold(['fish',.8]);
+    yield* s.act(['offer',.9,'gasp'],['high',1.4,'laugh'],['offer',.5]);
+    yield* toBucket(s,'fish',.8);
+    yield* pickUpRod(s);
+  } else if(ending==='stolen') {
+    s.to(thief,{x:bx+4,y:by-34},.35);
+    yield .4;
+    s.bucket.count--;
+    const fish=s.add('fish',bx+4,by-24,{s:.8});
+    s.play('fish-wriggle');
+    s.to(thief,{x:-80,y:60},3);
+    s.to(fish,{x:-78,y:72},3);
+    yield* swat(1,true);
+    s.to(gulls[1],{x:-60,y:110},2.4);
+    yield* s.act(['ready',.5,'bird'],['wave',.9,'hey'],['wave',.8,'grumble'],['ready',.8,'sigh']);
+    s.remove(fish);
+  } else if(ending==='spilled') {
+    // His own backswing does more damage than the gulls.
+    yield* swat(1,true);
+    s.play('bucket-sand');
+    s.to(s.bucket,{a:-1.35},.25);
+    const lost=Math.min(2,s.bucket.count);
+    s.bucket.count-=lost;
+    for(let i=0;i<lost;i++) {
+      const fish=s.add('fish',bx-14,by-6,{s:.8});
+      s.run(function*() {
+        for(let hop=0;hop<3;hop++) {
+          s.play('fish-wriggle');
+          yield s.to(fish,{x:fish.x-22-i*9,y:by+4+hop*10,a:fish.a+1.4},.5,{arc:15,smooth:false});
+        }
+        s.play('splash-big');
+        s.run(splashAt(s,fish.x,fish.y,.7));
+        s.remove(fish);
+      }());
+    }
+    gulls.forEach((g,i)=>s.to(g,{x:i ? 1020 : -60,y:80},3));
+    s.play('laugh');
+    s.hold();
+    s.rod=s.add('rod',s.x+14,s.y-3,{s:1.06,a:1.55});
+    yield* s.act(['wide',1.1,'gasp'],['crouch',.8]);
+    s.to(s.bucket,{a:0},.35);
+    s.play('bucket');
+    yield* s.act(['crouch',.7],['ready',.8,'sigh']);
+    s.face=1;
+    yield* pickUpRod(s);
+  } else {
+    // The hook finds a feather, and the two of them have a tug of war.
+    s.strike('windup');
+    yield .4;
+    s.strike('release');
+    s.play('line-twang');
+    s.float=thief;
+    s.lineOut=s.taut=true;
+    s.play('gull-alarm');
+    for(let i=0;i<4;i++) {
+      s.to(thief,{x:s.x-110-i%2*36,y:s.y-128-i*6},.5);
+      s.strike(i%2 ? 'reach' : 'windup');
+      s.play(i%2 ? 'strain' : 'line-twang');
+      for(let k=0;k<5;k++) {s.dx+=i%2 ? 2.4 : -2.4;yield .1;}
+    }
+    s.float=null;
+    s.lineOut=s.taut=false;
+    s.dx=0;
+    gulls.forEach((g,i)=>s.to(g,{x:i ? 1020 : -60,y:60},2.4));
+    s.play('bonk');
+    yield* s.act(['sit',1.1,'ouch'],['scan',.1]);
+    // The bird left something behind on its way up.
+    s.hold(['rod',1.06,.2]);
+    yield* s.act(['ready',.6],['wave',1,'laugh'],['high',1]);
+  }
+  gulls.forEach(g=>s.remove(g));
+  s.face=1;
+  s.dx=0;
+  if(!s.rod) s.hold(['rod',1.06,.2]);
+}
+
+pastimes.set('The long cast',{
+  length:{relaxed:20,lively:12,wild:7},
+  *play(s) {
+    const started=s.t;
+    yield* missTheTreasure(s);
+    yield* s.stash(['bucket',1.1],['rod',1.06,.1,[2,-3]]);
+    yield* s.go(s.mark);
+    s.face=-1;
+    yield* s.act(['ready',.5],['crouch',.7]);
+    s.bucket=addBucket(s);
+    s.bucket.x=bucketSpot[0];
+    s.hold(['rod',1.06,.2]);
+    s.play('bucket-sand');
+    yield .5;
+    s.strike('ready');
+    s.face=1;
+    yield* s.act(['ready',.4],['scan',1.4],['ready',.5,'hum']);
+
+    const before=s.world.fish;
+    s.run(function*() {while(true) {s.world.fish=Math.min(12,before+s.bucket.count);yield 1;}}());
+    const count=Math.max(6,Math.round(13*s.pace));
+    const plan=Array(count).fill('fish');
+    const put=(share,name)=>{plan[Math.min(count-1,Math.round(count*share))]=name;};
+    put(.24,'gulls');
+    put(.4,s.choose(['tangle','doze','boot']));
+    put(.52,s.world.tablet===0 ? 'tablet' : s.choose(['boot','doze','tangle']));
+    put(.66,'gulls');
+    put(.78,s.world.treasure===null && s.world.tablet!==0 && s.chance(.5) ? 'treasure' : 'big');
+    s.raids=0;
+    const total=minutesFor(s.title,s.pace)*60-40;
+    // What is left of the time is spent waiting, shared between the catches still to come.
+    let left=count;
+    s.wait=()=>Math.max(6,(total-(s.t-started)-left*24)/left*s.between(.75,1.25));
+    for(const name of plan) {
+      yield* catches[name](s);
+      left--;
+    }
+
+    // Time to see what the day was worth.
+    s.face=-1;
+    s.hold();
+    s.rod=s.add('rod',s.x+16,s.y-3,{s:1.06,a:1.55});
+    yield* s.act(['ready',.5],['crouch',1.2]);
+    const n=s.bucket.count;
+    s.remove(s.bucket);
+    s.catch=n;
+    s.hold(['bucket',1.15]);
+    s.play('strain');
+    s.face=1;
+    yield* s.act(['ready',.8],['high',1.8,n>2 ? 'laugh' : 'sigh'],['offer',1.2]);
+    s.remove(s.rod);
+    s.hold(['bucket',1.15],['rod',1.06,.1,[2,-3]]);
+    if(s.dryingTablet) s.remove(s.dryingTablet);
+    s.play('whistle');
+    yield* s.stash();
+    yield* s.go(330);
+  },
+});
+
+// Reading ---------------------------------------------------------------------
+
+pastimes.set('Chapter after chapter',{
+  length:{relaxed:8.5,lively:5.5,wild:3.5},
+  *play(s) {
+    const began=s.t, total=minutesFor(s.title,s.pace)*60;
+    yield* missTheTreasure(s);
+    s.hat=null;
+    yield* s.stash(['book',.95]);
+    s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+    yield* s.go(s.mark);
+    yield* s.act(['ready',.6],['crouch',.6],['sit',1.2,'book-open']);
+    const crab=addCrab(s,-30,396);
+    let audience=false;
+    s.run(function*() {
+      yield Math.max(12,total*.16);
+      crab.x=s.mark+230;crab.y=420;
+      yield* crabWalk(s,crab,s.mark+60,5,393);
+      audience=true;
+    }());
+    const hop=()=>{if(audience) s.run(function*() {s.to(crab,{y:392},.3,{arc:13});yield .3;}());};
+    const turn=function*() {
+      s.play('page-turn');
+      const leaf=s.add('paper',s.x+14,s.y-40,{s:.6,a:.4});
+      yield s.to(leaf,{x:s.x+3,a:-.5,o:.2},.42,{arc:8});
+      s.remove(leaf);
+    };
+    const passages=[
+      function*() {yield* s.act(['sit',.2,'laugh']);for(let i=0;i<4;i++) {s.dy=-2;yield .12;s.dy=0;yield .16;}},
+      function*() {yield* s.act(['sit',.6,'gasp']);hop();yield 1.4;},
+      function*() {yield* s.act(['sit',1,'sigh'],['sit',1.4,'hum']);},
+      // A sad part. He needs a moment.
+      function*() {
+        yield* s.act(['sleep',1.2,'sigh'],['sleep',1.4]);
+        for(let i=0;i<2;i++) {
+          const tear=s.add('drop',s.x+12,s.y-50,{s:.7});
+          s.play('drip');
+          yield s.to(tear,{y:s.y-16},.6);
+          s.remove(tear);
+          yield .7;
+        }
+        s.strike('sit');
+      },
+      // A duel. He has to act it out.
+      function*() {
+        yield* s.act(['ready',.5,'book-close'],['windup',.5,'hey'],['release',.45,'whoosh'],['windup',.4],['release',.4,'whoosh'],
+          ['reach',.5],['high',1.2,'laugh'],['ready',.5],['crouch',.5],['sit',.6,'book-open']);
+        hop();
+      },
+      // He reads the good bit out to whoever is listening.
+      function*() {
+        yield* s.act(['point',1.1,'mutter'],['sit',1.2,'mutter'],['point',.9,'mutter'],['sit',.6]);
+        hop();
+        yield .4;
+      },
+      function*() {yield* s.act(['sit',.6,'huh']);yield* turn();yield* s.act(['sit',1.6,'huh'],['sit',.5]);yield* turn();},
+      function*() {
+        s.play('yawn');
+        yield* s.act(['crouch',1.2],['sleep',.5]);
+        const z=s.run(snore(s));
+        yield s.between(14,24)*Math.max(.5,s.pace);
+        s.stop(z);
+        if(audience) {s.play('crab-pinch');hop();}
+        yield .5;
+        yield* s.act(['sit',1.2,'gasp']);
+      },
+    ];
+    let last=-1;
+    while(s.t-began<total-40) {
+      yield s.between(13,30)*Math.max(.5,s.pace);
+      yield* turn();
+      if(s.chance(.5)) {
+        let next;
+        do next=Math.floor(s.random()*passages.length); while(next===last);
+        last=next;
+        yield s.between(2,5);
+        yield* passages[next]();
+      }
+    }
+    // The end.
+    yield* turn();
+    yield 4;
+    yield* s.act(['sit',1.5,'book-close'],['sit',1.6,'sigh']);
+    s.run(function*() {for(let i=0;i<3;i++) {s.play('crab-castanet');hop();yield .6;}}());
+    s.play('applause');
+    yield* s.act(['ready',.8],['wave',1.1],['offer',1.3,'laugh'],['high',1]);
+    s.run(function*() {yield 1;yield* crabWalk(s,crab,s.mark+240,5,430);s.remove(crab);}());
+    yield* s.stash();
+    s.hat=null;
+    yield* s.go(330);
+  },
+});
+
+// Sleeping --------------------------------------------------------------------
+
+function* lieDown(s) {
+  yield* s.act(['ready',.5,'yawn'],['high',1.6],['crouch',.8],['sit',1]);
+  s.lying={pose:'belly',hat:true};
+  s.play('cloth');
+  yield 1;
+}
+
+function* ghostTakesTheTreasure(s) {
+  const [tx,ty]=keepsakes.treasure;
+  const ghost=s.add('ghost-pirate',720,330,{s:1,o:0,bob:2.5,flip:-1});
+  s.play('ghost');
+  s.to(ghost,{o:.78},2.5);
+  yield 2.6;
+  yield s.to(ghost,{x:tx+130,y:346},7);
+  // It stops to make sure he is asleep.
+  ghost.flip=1;
+  yield 2.2;
+  ghost.flip=-1;
+  yield s.to(ghost,{x:tx+34,y:350},4);
+  yield 1.4;
+  s.play('coin');
+  s.hiddenKeepsakes.add('treasure');
+  s.world.treasure='gone';
+  const sack=s.add('treasure',tx,ty,{s:keepsakeSize.treasure});
+  ghost.flip=1;
+  s.to(sack,{x:tx+30,y:ty-22,o:.8},1.6);
+  yield 1.8;
+  s.play('ghost');
+  s.to(sack,{x:760,y:ty-40},9);
+  yield s.to(ghost,{x:730,y:340},9);
+  s.to(sack,{o:0},2.4);
+  yield s.to(ghost,{o:0},2.4);
+  s.remove(sack);
+  s.remove(ghost);
+}
+
+pastimes.set('Dead to the world',{
+  length:{relaxed:13,lively:8,wild:4.5},
+  *play(s) {
+    const total=minutesFor(s.title,s.pace)*60;
+    const began=s.t;
+    s.mat=null;
+    yield* s.stash(['mat-roll',.8],['straw-hat',.9,0,[2,-7]]);
+    yield* s.go(s.mark);
+    yield* s.act(['ready',.6],['crouch',.8]);
+    s.hold();
+    s.hat=null;
+    const mat=s.add('palm-mat',s.mark-10,392,{s:1,layer:'back'});
+    s.play('paper');
+    yield .8;
+    yield* lieDown(s);
+    let z=s.run(snore(s));
+
+    // All of this happens on tiptoe. None of it wakes him.
+    const quiet=[];
+    const night=s.darkness>.5;
+    if(Number.isFinite(s.world.treasure) && (s.world.round ?? 0)-s.world.treasure>=10) quiet.push(ghostTakesTheTreasure);
+    quiet.push(
+      // A crab climbs up and finds he is warm.
+      function*() {
+        const crab=addCrab(s,s.mark+230,424,.8);
+        yield* crabWalk(s,crab,s.mark+58,9,393);
+        yield 3;
+        crab.shadow=false;
+        s.play('crab-walk');
+        yield s.to(crab,{x:s.mark-18,y:367},1.8,{arc:6});
+        crab.rests=1;
+        const ride=s.run(function*() {while(true) {crab.y=367-(s.breathAt===null ? 0 : 3*lungs(s.t-s.breathAt));yield;}}());
+        yield s.between(45,75)*s.pace;
+        s.stop(ride);
+        crab.rests=0;
+        yield s.to(crab,{x:s.mark+62,y:393},1.4,{arc:8});
+        crab.shadow=true;
+        yield* crabWalk(s,crab,s.mark+240,9,428);
+        s.remove(crab);
+      },
+      // The ship he has been waiting for goes by.
+      function*() {
+        const ship=s.add('ship',1040,262,{s:.5,flip:-1,layer:'back'});
+        s.run(function*() {yield 22;s.play('ship');yield 14;s.play('ship');}());
+        yield s.to(ship,{x:-90},75,{smooth:false});
+        s.remove(ship);
+      },
+      function*() {
+        const turtle=s.add('turtle',960,432,{s:.9,ripple:true});
+        yield s.to(turtle,{x:s.mark+150,y:396},16,{smooth:false});
+        turtle.ripple=false;turtle.shadow=true;
+        yield 9;
+        s.play('turtle');
+        turtle.flip=-1;
+        yield s.to(turtle,{x:980,y:436},18,{smooth:false});
+        s.remove(turtle);
+      },
+      function*() {
+        const gull=s.add('bird',-40,120,{s:.8,flap:8,flip:-1});
+        yield s.to(gull,{x:s.mark+17,y:363.5},4);
+        gull.p='gull-rest';gull.flap=0;gull.rests=1;
+        s.play('gull-land');
+        yield s.between(30,55)*s.pace;
+        gull.p='bird';gull.flap=9;gull.rests=0;
+        yield s.to(gull,{x:1020,y:90},4.5);
+        s.remove(gull);
+      },
+      // He turns over.
+      function*() {
+        s.stop(z);
+        s.play('grumble');
+        s.lying={...s.lying,pose:s.lying.pose==='belly' ? 'pillow' : 'belly'};
+        yield 2;
+        z=s.run(snore(s));
+      },
+      function*() {s.play('laugh');yield 1;s.play('mutter');yield 2;},
+    );
+    if(night) quiet.push(function*() {
+      const glows=Array.from({length:6},(_,i)=>s.add('jelly',s.mark-150+i*74,470,{s:.5,o:0,layer:'glow',bob:4}));
+      s.play('jelly-chord');
+      glows.forEach((j,i)=>s.to(j,{y:330-i%3*38,o:.85,x:j.x+20},12+i));
+      yield 26;
+      glows.forEach((j,i)=>s.to(j,{y:120,o:0},14+i));
+      yield 20;
+      glows.forEach(j=>s.remove(j));
+    });
+    const ghostly=quiet[0]===ghostTakesTheTreasure ? [quiet.shift()] : [];
+    quiet.sort(()=>s.random()-.5);
+    if(ghostly.length) quiet.splice(Math.min(2,quiet.length),0,...ghostly);
+    const gap=()=>Math.max(8,(total-(s.t-began)-30)/(quiet.length+1)-28);
+    while(quiet.length) {
+      yield gap()*s.between(.7,1.2);
+      yield* quiet.shift()(s);
+    }
+    yield ()=>s.t-began>total-26;
+
+    // For once nobody wakes him. He just wakes up.
+    s.stop(z);
+    s.quietly=true;
+    yield* s.act(['sit',.2,'yawn']);
+    s.lying=null;
+    s.hold(['straw-hat',1]);
+    yield 1.6;
+    s.hold();
+    s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+    yield* s.act(['ready',.8],['high',2.2,'yawn'],['wide',1.4,'sigh'],['high',1.2,'hum'],['scan',1.4],['wave',1.1,'whistle'],['crouch',.8]);
+    s.remove(mat);
+    s.hold(['mat-roll',.8]);
+    yield* s.stash();
+    s.hat=null;
+    yield* s.go(330);
+  },
+});
+
+// Supper ----------------------------------------------------------------------
+
+pastimes.set('Catch of the day',{
+  length:{relaxed:5,lively:3.5,wild:2.5},
+  when:world=>world.fish>=2,
+  *play(s) {
+    const fires=()=>Math.max(.45,s.pace);
+    const gx=s.mark+64;
+    yield* s.stash(['grill',.8]);
+    yield* s.go(s.mark);
+    yield* s.act(['ready',.4],['crouch',.8]);
+    s.hold();
+    const grill=s.add('grill',gx,394,{s:1,shadow:true,layer:'back'});
+    s.play('wood-thump');
+    yield* s.act(['crouch',.8],['raise',.5],['strike',.35,'hammer'],['raise',.4],['strike',.3,'hammer'],['crouch',1.1,'blow'],['crouch',.9,'blow']);
+    const flames=s.add('fire',gx,384,{s:.8,o:0,layer:'back'});
+    const light=s.add('glow',gx,372,{layer:'glow',o:0,draw(ctx,{x:px,y:py},beat) {glow(px,py,46+Math.sin(beat*9)*4,'rgba(255,176,92,.42)');}});
+    s.play('fire');
+    s.to(light,{o:1},1);
+    yield s.to(flames,{o:1},1);
+    yield* s.act(['high',1,'laugh'],['ready',.5]);
+    yield* s.stash(['bucket',1.1]);
+    s.catch=s.world.fish;
+    yield* s.go(s.mark);
+    yield* s.act(['crouch',.7]);
+    const n=Math.min(3,s.world.fish);
+    const bucket=addBucket(s,s.world.fish);
+    bucket.x=s.mark-38;
+    s.catch=0;
+    s.hold();
+    s.play('bucket-sand');
+    const cooking=[];
+    for(let i=0;i<n;i++) {
+      s.face=-1;
+      yield* s.act(['crouch',.7]);
+      bucket.count--;
+      s.world.fish--;
+      s.hold(['fish',.8]);
+      s.play('fish-wriggle');
+      s.face=1;
+      yield* s.act(['ready',.5],['reach',.55]);
+      s.hold();
+      cooking.push(s.add('fish',gx-15+i*15,371,{s:.62,a:.04}));
+      s.play('pan-sizzle');
+      yield .6;
+    }
+    const smoke=s.run(function*() {
+      while(true) {
+        const puffed=s.add('puff',gx+s.between(-10,10),350,{s:.5,o:.55});
+        s.run(function*() {yield s.to(puffed,{x:puffed.x+s.between(-16,22),y:298,s:1.2,o:0},3.4);s.remove(puffed);}());
+        if(s.chance(.3)) s.play('pan-sizzle');
+        yield s.between(.9,1.8);
+      }
+    }());
+    // The tablet has found its calling as a tray.
+    if(s.world.tablet>0) {
+      s.play('paper');
+      s.hold(['tablet',1,1.4]);
+      yield* s.act(['offer',1.2],['ready',.5]);
+    } else yield* s.act(['sit',1]);
+    yield* s.act(['sit',12*fires(),'hum'],['ready',.5]);
+    for(const fish of cooking) {
+      s.strike('reach');
+      s.play('pan-flip');
+      yield s.to(fish,{a:fish.a+Math.PI*2},.6,{arc:24,smooth:false});
+      fish.p='grilled-fish';
+      fish.a=0;
+      yield .5;
+    }
+    yield* s.act(['offer',1.2,'whistle'],['sit',9*fires()]);
+
+    // A gull has smelled it from the next ocean over.
+    const gull=s.add('bird',1010,90,{s:.85,flap:9});
+    s.play('bird');
+    s.to(gull,{x:gx+50,y:300},2.6);
+    yield 1.6;
+    yield* s.act(['ready',.4,'hey']);
+    s.hold(['baton',1.1,.2]);
+    yield s.to(gull,{x:gx+26,y:338},.6);
+    yield* s.act(['windup',.4],['release',.15,'whoosh']);
+    if(s.chance(.75)) {
+      s.play('bonk');
+      s.run(puff(s,gull.x,gull.y,1));
+      s.play('gull-alarm');
+      s.to(gull,{x:1040,y:60,a:6},1.5,{smooth:false});
+      yield* s.act(['release',.6],['high',1.6,'laugh'],['wave',.9]);
+    } else {
+      // So be it. There is enough for two, as long as it asks nicely.
+      gull.flap=0;gull.p='gull-rest';
+      s.play('gull-land');
+      yield s.to(gull,{x:gx+62,y:392},.5);
+      yield* s.act(['ready',.8,'huh'],['scan',.8]);
+    }
+    s.hold();
+    s.stop(smoke);
+
+    // And nothing goes wrong.
+    yield* s.act(['ready',.4]);
+    for(const [i,fish] of cooking.entries()) {
+      yield* s.act(['reach',.55]);
+      s.remove(fish);
+      s.hold(['grilled-fish',.9]);
+      if(i===1 && gull.p==='gull-rest') {
+        yield* s.act(['offer',.7],['release',.1]);
+        s.hold();
+        const treat=s.add('grilled-fish',s.x+42,s.y-58,{s:.8});
+        yield s.to(treat,{x:gull.x-6,y:gull.y-16},.6,{arc:18});
+        s.remove(treat);
+        s.play('bird');
+        yield* s.act(['wave',1,'laugh']);
+        gull.p='bird';gull.flap=9;
+        s.to(gull,{x:1040,y:80},3);
+        continue;
+      }
+      s.strike('sit');
+      for(let bite=0;bite<4;bite++) {
+        yield 1.3*fires()+.5;
+        s.play(bite%2 ? 'slurp' : 'cake-sand');
+        s.dy=-1.5;yield .12;s.dy=0;
+        s.hold(['grilled-fish',.9-bite*.13]);
+      }
+      s.hold();
+      yield* s.act(['sit',1.4,s.choose(['hum','sigh','laugh'])],['ready',.4]);
+    }
+    for(let i=0;i<3;i++) {note(s);yield .4;}
+    yield* s.act(['sit',8*fires(),'sigh'],['sleep',.5]);
+    yield* asleepFor(s,9.5*Math.max(.6,fires()));
+    yield* s.act(['sit',1.2,'huh'],['ready',.6],['high',1.8,'yawn'],['ready',.4]);
+    s.play('fizz');
+    s.to(flames,{o:0},1.4);
+    s.to(light,{o:0},1.4);
+    yield* s.act(['reach',1.6],['crouch',.8]);
+    s.remove(grill);
+    s.remove(bucket);
+    s.catch=bucket.count;
+    s.hold(['bucket',1.1],['grill',.7,0,[6,-14]]);
+    yield* s.stash();
+    s.catch=0;
+    yield* s.go(330);
+  },
+});
+
+// The tablet ------------------------------------------------------------------
+
+pastimes.set('No service',{
+  length:{relaxed:4.5,lively:3.2,wild:2.4},
+  when:world=>world.tablet===1 || world.tablet===2 && world.round%3===0,
+  *play(s) {
+    const slow=Math.max(.5,s.pace);
+    yield* s.stash(['tablet',1]);
+    yield* s.go(s.mark);
+    const sit=function*() {yield* s.act(['crouch',.6],['sit',.8]);};
+    const shake=function*(times) {
+      for(let i=0;i<times;i++) {s.hold(['tablet',1,i%2 ? -.45 : .45]);s.play('boot-drip');yield .16;}
+      s.hold(['tablet',1]);
+    };
+    yield* sit();
+    for(let i=0;i<3;i++) yield* s.act(['sit',.8*slow+.3,'tablet-tap']);
+    yield* s.act(['sit',2*slow,'huh'],['offer',.6]);
+    yield* shake(7);
+    yield* s.act(['listen',1.5],['offer',.9,'blow']);
+    yield* sit();
+    for(let i=0;i<4;i++) yield* s.act(['sit',.5,'tablet-tap']);
+    yield* s.act(['sit',4*slow,'sigh'],['ready',.4]);
+    // The old method.
+    s.hold(['tablet',1]);
+    yield* s.act(['raise',.6],['strike',.4,'bonk'],['raise',.5],['strike',.4,'bonk'],['crouch',1.2]);
+    s.tabletLit=0;
+    const lit=s.add('glow',0,0,{layer:'glow',o:0,draw(ctx) {
+      const at=s.screenAt;
+      if(at) glow(at.x,at.y,34,'rgba(160,214,255,.42)');
+    }});
+    s.play('tablet-on');
+    s.hold(['tablet-on',1]);
+    s.to(lit,{o:1},1);
+    s.world.tablet=2;
+    yield* s.act(['offer',1.8,'gasp'],['high',1.8,'laugh'],['offer',1]);
+    // It works. It wants a SIM card.
+    s.hold(['tablet-nosim',1]);
+    s.play('tablet-error');
+    yield* s.act(['offer',2.4*slow+.6,'huh']);
+    yield* sit();
+    for(let i=0;i<3;i++) yield* s.act(['sit',.7,'tablet-tap'],['sit',.9,'tablet-error']);
+    yield* s.act(['point',1.2,'grumble'],['ready',.5]);
+    // Maybe it is better over here.
+    s.run(function*() {
+      const crab=s.add('crab',s.mark+250,424,{s:.8,shadow:true});
+      yield* crabWalk(s,crab,s.mark+64,7,393);
+      yield ()=>s.waved;
+      yield 1;
+      yield* crabWalk(s,crab,s.mark+260,6,430);
+      s.remove(crab);
+    }());
+    for(const [spot,face] of [[s.mark+90,1],[s.mark-70,-1],[s.mark+10,1]]) {
+      yield* s.go(spot,ground,face);
+      yield* s.act(['high',1.6*slow+.6],['wave',1.2*slow+.5,'tablet-error'],['offer',1,'sigh']);
+    }
+    // Up on one leg. Higher is better.
+    s.run(function*() {for(let i=0;i<20;i++) {s.dy=-Math.abs(Math.sin(i*.8))*5;yield .12;}s.dy=0;}());
+    yield* s.act(['high',2.4,'strain'],['offer',1.2,'tablet-error'],['ready',.8,'grumble']);
+    // Well, the crab would like to see.
+    yield* s.act(['crouch',1,'huh']);
+    s.hold(['tablet-on',1]);
+    s.play('tablet-on');
+    s.waved=true;
+    yield* s.act(['crouch',3*slow],['sit',1,'laugh'],['sit',5*slow,'hum']);
+    // It does make a very good mirror.
+    s.hold(['tablet',1]);
+    s.play('tablet-error');
+    s.to(lit,{o:0},.6);
+    yield* s.act(['offer',1.5,'huh'],['high',1.2],['offer',1.6,'whistle'],['wide',1.2,'sigh'],['ready',.5]);
+    yield* s.stash();
+    yield* s.go(330);
+  },
+});
+
+// From above ------------------------------------------------------------------
+
+const parcels=['vanity','trunk','pie'];
+pastimes.set('Special delivery',{
+  length:{relaxed:5,lively:4,wild:3.2},
+  *play(s) {
+    const what=!s.world.vanity ? 'vanity' : !s.world.trunk ? 'trunk' : 'pie';
+    const landing=s.mark+82;
+    yield* s.go(s.mark);
+    yield* s.act(['ready',1],['crouch',.6],['sit',7*s.pace,'hum']);
+    s.play('plane');
+    yield 1.4;
+    yield* s.act(['sit',.8,'huh'],['ready',.4],['scan',1.4]);
+    const plane=s.add('plane',-60,66,{s:.8});
+    s.run(function*() {yield s.to(plane,{x:1030,y:50},9,{smooth:false});s.remove(plane);}());
+    s.strike('wave');
+    s.play('hey');
+    yield 1.2;
+    yield* s.act(['high',1.2,'hey'],['wave',1]);
+    // It does not stop. Something else does.
+    yield ()=>plane.x>=landing-44;
+    const high=plane.y+9;
+    const crate=s.add('crate',landing-50,high,{s:.3});
+    const canopy=s.add('parachute',crate.x,high,{s:.05});
+    const fall=s.run(function*() {
+      const start=s.t;
+      while(true) {
+        const p=Math.min(1,(s.t-start)/8);
+        const swing=Math.sin((s.t-start)*1.5)*(1-p*.75);
+        // Small under the belly of the plane, full size once the canopy has filled.
+        crate.s=mix(.3,1,ease(Math.min(1,(s.t-start)/1.6)));
+        canopy.s=mix(.05,1,ease(Math.min(1,Math.max(0,(s.t-start-.3)/1.3))));
+        crate.x=landing-50*(1-p)+swing*20;
+        crate.y=mix(high,396,p);
+        crate.a=swing*.16;
+        canopy.x=crate.x-swing*10*crate.s;
+        canopy.y=crate.y-40*crate.s;
+        canopy.a=swing*.1;
+        yield;
+      }
+    }());
+    yield 1.5;
+    yield* s.act(['scan',1.5,'huh'],['wide',1.2,'gasp']);
+    yield* s.go(s.mark+70,ground,-1,1.5);
+    yield* s.act(['scan',.8]);
+    yield* s.go(s.mark-30,ground,1,1.7);
+    yield* s.act(['crouch',.4]);
+    yield ()=>crate.y>=395.5;
+    s.stop(fall);
+    crate.x=landing;crate.y=396;crate.a=0;crate.shadow=true;
+    s.play('crash');
+    s.run(puff(s,landing-18,396,1.6));
+    s.run(puff(s,landing+18,396,1.6));
+    s.run(function*() {yield s.to(canopy,{x:landing+74,y:392,a:.5,o:.95},1.7);yield 4;yield s.to(canopy,{x:1060,y:446},11);s.remove(canopy);}());
+    yield* s.act(['crouch',1.4,'gasp'],['ready',.7]);
+    yield* s.go(s.mark+22);
+    yield* s.act(['reach',.7,'huh'],['listen',1.2],['reach',.5,'wood-thump'],['ready',.6]);
+    yield* s.stash(['hammer',1]);
+    yield* s.go(s.mark+30);
+    for(let i=0;i<3;i++) {
+      yield* s.act(['raise',.4],['strike',.3,'hammer']);
+      crate.a=i%2 ? .04 : -.04;
+    }
+    s.play('crash');
+    crate.a=0;
+    crate.p='crate-open';
+    s.run(puff(s,landing,390,1.3));
+    s.hold();
+    yield* s.act(['ready',.7],['scan',1.2,'huh']);
+    if(what==='pie') {
+      // All that, for this.
+      yield* s.act(['reach',1.1]);
+      s.hold(['pie',1]);
+      yield* s.act(['offer',1.5,'gasp'],['high',1.6,'laugh'],['crouch',.5],['sit',.8]);
+      for(let i=0;i<5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.hold(['pie',1-i*.13]);yield 1.6*Math.max(.5,s.pace);}
+      s.hold();
+      yield* s.act(['sit',2,'sigh'],['ready',.5],['wide',1,'hum']);
+    } else {
+      const item=s.add(what,landing,372,{s:.5});
+      s.play('star');
+      yield s.to(item,{x:landing-4,y:396,s:keepsakeSize[what]},1,{arc:26});
+      item.shadow=true;
+      yield* s.act(['wide',1.5,'gasp'],['ready',.8],['scan',1.2,'huh']);
+      // The empty crate gets a shove out of the way.
+      s.to(crate,{x:landing+62},1.2);
+      s.play('wood-drag');
+      if(what==='vanity') {
+        s.vanityLights=s.add('glow',item.x,item.y-46,{layer:'glow',o:0,draw:vanityGlow});
+        yield* s.go(item.x-34);
+        s.play('antenna-click');
+        yield* s.act(['reach',.7]);
+        s.to(s.vanityLights,{o:1},.5);
+        s.play('star');
+        yield* s.act(['ready',1.1,'gasp'],['wide',1.2,'laugh'],['listen',1.1],['high',1.2],['scan',1.4,'huh'],['ready',1,'whistle']);
+      } else {
+        yield* s.go(item.x-32);
+        item.p='trunk-open';
+        s.play('wood-thump');
+        yield* s.act(['crouch',1.2]);
+        s.hold(['cloth',1]);
+        yield* s.act(['offer',1.2,'huh'],['high',1.4,'laugh']);
+        s.hold();
+        s.hat={p:'wizard-hat',s:1,a:.05,o:[0,5]};
+        yield* s.act(['ready',1,'cloth'],['wide',1.2]);
+        s.hat={p:'crown',s:1,a:0,o:[0,4]};
+        yield* s.act(['ready',1,'cloth'],['high',1.4,'laugh']);
+        s.hat=null;
+        item.p='trunk';
+        s.play('wood-thump');
+      }
+      if(what==='vanity') {
+        // Not out here, though. It goes behind the palm for when he needs it.
+        yield* s.act(['ready',2*Math.max(.5,s.pace)],['scan',1.6,'huh']);
+        yield s.to(s.vanityLights,{o:0},.6);
+        s.remove(s.vanityLights);
+        yield* stow(s,item);
+      } else {
+        // It belongs at the back, with a view.
+        const [kx,ky]=keepsakes.trunk;
+        yield* s.go(item.x+34,ground,-1);
+        yield* s.act(['reach',.7,'strain']);
+        const start=item.x, drag=s.run(function*() {
+          while(true) {
+            item.x=s.x-40;
+            item.y=mix(396,ky,ease((start-item.x)/Math.max(1,start-kx)));
+            yield;
+          }
+        }());
+        s.play('wood-drag');
+        yield* s.go(kx+42,374,-1,.6);
+        s.stop(drag);
+        yield* s.act(['ready',.7,'sigh']);
+        s.remove(item);
+      }
+      s.world[what]=true;
+      yield* s.act(['high',1.1,'laugh']);
+    }
+    // A good crate is a good crate.
+    yield* stow(s,crate);
+    s.world.drops++;
+    yield* s.go(330);
+  },
+});
+
+const vanityGlow=(ctx,{x:px,y:py})=>{
+  for(let i=0;i<9;i++) {
+    const turn=Math.PI*(1.12+i*.095*1);
+    glow(px+Math.cos(turn)*21,py+Math.sin(turn)*17,9,'rgba(255,232,170,.5)');
+  }
+  glow(px,py,52,'rgba(255,220,150,.26)');
+};
+
+// The raft --------------------------------------------------------------------
+
+const mastTop=[822,273], bowLashing=[776,349];
+
+pastimes.set('The raft has plans',{
+  length:{relaxed:2.8,lively:2.5,wild:2.2},
+  when:(world,darkness)=>darkness<.5,
+  *play(s) {
+    const slow=Math.max(.5,s.pace), {raft}=s;
+    const slide=(x,seconds)=>s.to(raft,{x},seconds);
+    yield* s.go(s.mark);
+    yield* s.act(['ready',.8],['crouch',.6],['sit',4*slow,'hum']);
+    const idle=s.run(fidget(s));
+    yield 16*slow;
+    s.stop(idle);
+    s.dy=0;
+    s.strike('sit');
+    // It tries the water. It stops when he looks.
+    s.play('rope-creak');
+    yield slide(6,1.8);
+    s.play('wood-drag');
+    yield* s.act(['point',1.6,'huh']);
+    yield slide(0,2.2);
+    yield* s.act(['sit',5*slow,'whistle']);
+    const gull=s.add('bird',1010,120,{s:.8,flap:9});
+    yield s.to(gull,{x:mastTop[0],y:mastTop[1]},4.5);
+    gull.p='gull-rest';gull.flap=0;gull.on=mastTop;
+    s.play('gull-land');
+    yield* s.act(['sit',1.4],['ready',.5],['wave',1.3,'hey'],['ready',.6],['crouch',.5]);
+    // He turns his back on it, which is all it was waiting for.
+    s.face=-1;
+    s.strike('sit');
+    s.play('hum');
+    yield 3*slow;
+    s.play('wood-water');
+    slide(36,11);
+    yield 5;
+    s.play('rope-creak');
+    yield 6;
+    s.play('bird');
+    yield* s.act(['ready',.7,'huh']);
+    s.face=1;
+    yield* s.act(['scan',1.3],['wide',1.2,'gasp']);
+    slide(50,7);
+    yield* s.go(744,378,1,1.9);
+    yield* s.act(['reach',1.2,'strain'],['ready',.5],['reach',1.3,'strain'],['high',1.2,'hey'],['scan',1.2,'grumble']);
+    // There is one thing on the island with a long enough reach.
+    yield* s.stash(['rod',1.06,.1]);
+    yield* s.go(716);
+    const cast=function*(to,seconds,arc) {
+      s.hold(['rod',1.06,.2]);
+      yield* s.act(['ready',.5],['windup',s.between(.8,1.2)],['release',.12,'cast-line']);
+      const hook=s.add('bobber',s.x+63,s.y-87,{s:1});
+      s.float=hook;
+      s.lineOut=true;
+      yield s.to(hook,{x:to[0],y:to[1]},seconds,{arc,smooth:false});
+      return hook;
+    };
+    const cut=hook=>{s.remove(hook);s.float=null;s.lineOut=s.taut=false;};
+    for(let misses=s.chance(.4) ? 2 : 1;misses>0;misses--) {
+      const short=yield* cast([s.between(790,802),396],.7,34);
+      s.play('bobber');
+      s.run(splashAt(s,short.x,short.y,.6));
+      short.ripple=true;
+      yield* s.act(['ready',1.1,'grumble'],['windup',.5,'reel-line']);
+      yield s.to(short,{x:s.x+50,y:s.y-40},.5,{arc:20,smooth:false});
+      cut(short);
+    }
+    const hook=yield* cast([bowLashing[0]+raft.x,bowLashing[1]],.8,44);
+    hook.on=bowLashing;
+    s.play('wood-thump');
+    s.taut=true;
+    yield* s.act(['ready',.8],['wide',.1,'laugh']);
+    const pull=function*(x,cue) {
+      s.strike('reach');
+      s.play('reel-line');
+      yield .7;
+      s.strike('windup');
+      s.play(cue);
+      s.run(splashAt(s,768+raft.x,360,.6));
+      for(let k=0;k<5;k++) {s.dx-=1.2;yield .05;}
+      yield slide(x,1.3);
+      for(let k=0;k<5;k++) {s.dx+=1.2;yield .05;}
+    };
+    yield* pull(42,'strain');
+    yield* pull(33,'line-twang');
+    // It has other ideas, and takes him along for a few steps.
+    s.strike('reach');
+    s.play('gasp');
+    slide(47,1.8);
+    for(let i=0;i<18;i++) {s.dx+=1.5;if(i%5===0) s.run(puff(s,s.x+s.dx-14,s.y-1,.6));yield .1;}
+    s.strike('windup');
+    s.play('strain');
+    yield 1.1;
+    for(let i=0;i<9;i++) {s.dx-=s.dx/(9-i);yield .08;}
+    yield* pull(34,'rope-creak');
+    yield* pull(22,'strain');
+    yield* pull(10,'line-twang');
+    s.strike('windup');
+    s.play('strain');
+    yield slide(0,.7);
+    s.play('wood-thump');
+    s.run(splashAt(s,772,360,1));
+    cut(hook);
+    gull.on=null;
+    gull.p='bird';gull.flap=12;
+    s.play('gull-alarm');
+    s.run(function*() {yield s.to(gull,{x:1020,y:90},3.4);s.remove(gull);}());
+    for(let i=0;i<6;i++) {s.dx-=3;yield .04;}
+    s.play('bonk');
+    yield* s.act(['sit',1.5,'ouch'],['point',1.1,'laugh']);
+    s.dx=0;
+    yield* s.act(['ready',.4],['high',1.2,'applause'],['ready',.5]);
+    // A word with the raft.
+    yield* s.go(740,384);
+    yield* s.act(['offer',.9,'grumble'],['ready',.4],['offer',.8,'grumble'],['ready',.8]);
+    yield* s.stash();
+    yield* s.go(664);
+    yield* s.act(['ready',.7],['crouch',.6],['sit',5*slow,'hum']);
+    s.play('rope-creak');
+    yield slide(4,1.4);
+    yield* s.act(['point',1.2,'hey']);
+    yield slide(0,.8);
+    yield* s.act(['sit',4*slow,'whistle'],['crouch',.5],['ready',.8]);
+  },
+});

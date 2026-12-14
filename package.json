@@ -1,0 +1,108 @@
+{
+  "name": "driftwood-days",
+  "productName": "Driftwood Days",
+  "version": "0.9.15",
+  "description": "A hand-tended island screen saver for Windows",
+  "license": "MIT",
+  "author": "mario0318",
+  "homepage": "https://github.com/mario0318/driftwood-days",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mario0318/driftwood-days.git"
+  },
+  "bugs": "https://github.com/mario0318/driftwood-days/issues",
+  "main": "app/saver.js",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "electron . /p",
+    "settings": "electron . /c",
+    "test": "node test/run.cjs",
+    "package": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
+    "installer": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+  },
+  "devDependencies": {
+    "electron": "^37.10.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.driftwooddays.screensaver",
+    "productName": "Driftwood Days",
+    "win": {
+      "target": "dir"
+    },
+    "compression": "normal",
+    "directories": {
+      "output": "build"
+    },
+    "files": [
+      "app/saver.js",
+      "app/preload.js",
+      "app/island.html",
+      "app/shore.js",
+      "app/settings.html",
+      "app/assets/turn-front.png",
+      "app/assets/raft.png",
+      "app/assets/island-clean-sand.png",
+      "app/assets/drifting-clouds.png",
+      "app/episodes.js",
+      "app/props.js",
+      "app/flipbook.js",
+      "app/assets/walk-cycle.png",
+      "app/assets/fishing.png",
+      "app/acting.js",
+      "app/assets/hands.png",
+      "app/assets/ground.png",
+      "app/assets/play.png",
+      "app/lighting.js",
+      "app/water.js",
+      "app/raft.js",
+      "app/soundscape.js",
+      "app/staging.js",
+      "app/atlas.js",
+      "app/assets/visitors.png",
+      "app/assets/props.png",
+      "app/assets/tools.png",
+      "app/assets/pilot-painted-props.png",
+      "app/assets/catalog-shoreline.png",
+      "app/assets/catalog-visitors.png",
+      "app/assets/catalog-holiday.png",
+      "app/assets/catalog-keepsakes.png",
+      "app/assets/catalog-poles.png",
+      "app/stories.js",
+      "app/story-beats.js",
+      "app/interactions.js",
+      "app/scene-polish.js",
+      "app/holidays.js",
+      "app/environment.js",
+      "app/castaway-controller.js",
+      "app/locomotion.js",
+      "app/castaway-landmarks.js",
+      "app/pastimes.js",
+      "app/wardrobe.js",
+      "app/keepsake-art.js",
+      "app/assets/keepsakes-large.png",
+      "app/assets/keepsakes-wide.png",
+      "app/assets/keepsakes-small.png",
+      "app/assets/island-no-palm.png",
+      "app/assets/sky-no-palm.png",
+      "app/assets/palm.png",
+      "app/camp.js",
+      "app/costumes.js",
+      "app/quiet-time.js",
+      "app/shadows.js"
+    ],
+    "extraResources": [
+      {
+        "from": "app/windows-preview.exe",
+        "to": "windows-preview.exe"
+      }
+    ]
+  },
+  "allowScripts": {
+    "electron@37.10.3": true,
+    "electron-winstaller@5.4.0": true
+  }
+}
