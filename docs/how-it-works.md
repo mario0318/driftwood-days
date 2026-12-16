@@ -30,6 +30,6 @@ Driftwood Days is an Electron app that Windows runs as a screen saver. Everythin
 
 ## The director
 
-`makeDirector` in `episodes.js` picks the next scene from the real clock and from when each scene was last shown. At the Relaxed pace, events are at least 35 to 70 minutes apart, a short story waits 5 days before it comes back, and a big surprise waits 30. Lively halves those waits and Wild takes them down to a fifth.
+`makeDirector` in `episodes.js` picks the next scene from the real clock and from when each scene was last shown. At the Relaxed pace, events are at least 35 to 70 minutes apart, a short story waits 5 days before it comes back, and a big surprise waits 30. Easy, the default, cuts those waits by about a quarter, Lively halves them and Wild takes them down to a fifth.
 
 `test/check-director-variety.cjs` plays weeks of simulated use against these rules.

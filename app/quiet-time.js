@@ -460,7 +460,7 @@ function drawSandArt(ctx,{kind,grown=Infinity,extras=Infinity}) {
 }
 
 // The last one he made. The wind takes it back, grain by grain, over most of a day.
-const drawingLeft=art=>1-ease(((Date.now()-art.at)/36e5-5)/13);
+const drawingLeft=(art,now=Date.now())=>1-ease(((now-art.at)/36e5-5)/13);
 function drawDrawing(ctx,world) {
   const art=world.drawing;
   if(!art || !sandArt[art.kind]) return;
@@ -577,7 +577,7 @@ pastimes.set('Lines in the sand',{
     yield* s.stash(['frond',1,.3]);
     let before=null;
     if(old && sandArt[old.kind]) {
-      before=s.add('sand-art',cx,cy,{layer:'back',kind:old.kind,o:drawingLeft(old),draw:drawSandArt});
+      before=s.add('sand-art',cx,cy,{layer:'back',kind:old.kind,o:drawingLeft(old,s.now()),draw:drawSandArt});
       s.world.drawing=null;
       yield* s.go(cx-58,374,1,.8);
       yield* s.act(['ready',2.5,'sigh'],['wave',1.5]);
@@ -607,7 +607,7 @@ pastimes.set('Lines in the sand',{
     s.run(function*() {yield* crabWalk(s,crab,cx+40,9,399);yield 2;s.play('crab-castanet');yield 1.5;yield* crabWalk(s,crab,1010,22,440);s.remove(crab);}());
     yield* s.act(['ready',4],['point',1.6,'hey'],['ready',5],['wave',1.8,'laugh']);
     yield* s.act(['crouch',.8],['rest',5*slow],['ponder',5*slow,'hum'],['rest',5*slow],['gaze',4*slow],['ponder',5*slow,'sigh'],['crouch',.8],['ready',1]);
-    s.world.drawing={kind,at:Date.now()};
+    s.world.drawing={kind,at:s.now()};
     s.remove(art);
     yield* s.stash();
     yield ()=>!s.things.includes(crab);
@@ -730,6 +730,26 @@ function drawHut(ctx,world,layer,site) {
     pen.translate(-hutAt[0],-hutAt[1]);
     drawHut(pen,world,layer,site && {placed:site.placed,fit:0,from:[0,0]});
   },...hutAt,{level:hutAt[1]+(layer==='rear' ? -7 : 2),opacity:1});
+  // A finished hut holds still apart from the shells that hang from the eaves. It is painted once and copied,
+  // which saves hundreds of small pictures in every frame, and the shells swing on top as before.
+  if(!site) {
+    drawStill(ctx,['hut',level,layer].join('|'),pen=>paintHut(pen,level,layer,null,false),[-100,-135,200,160]);
+    paintHut(ctx,level,layer,null,true);
+  } else paintHut(ctx,level,layer,site);
+  ctx.restore();
+}
+
+// "charms" picks out the hanging shells, true for only them and false for everything else.
+function paintHut(ctx,level,layer,site,charms) {
+  const wanted=([kind])=>charms===undefined || (kind==='charm')===charms;
+  if(charms) {
+    // The ropes before them leave the pen with round ends.
+    if(level>6) ctx.lineCap='round';
+    hutStages.forEach(({jobs},stage)=>jobs.forEach(job=>{
+      if(stage<level) for(const part of job[layer] ?? []) if(wanted(part)) drawHutPart(ctx,part);
+    }));
+    return;
+  }
   // Only a roof makes the floor dark.
   if(layer==='rear' && level>=5) {
     ctx.fillStyle=`rgba(49,46,75,${level>=6 ? .26 : .15})`;
@@ -755,7 +775,7 @@ function drawHut(ctx,world,layer,site) {
         const [px,py]=job.at;
         ctx.translate(px,py-14+site.sag*9);ctx.rotate(site.sag*.75);ctx.translate(-px,-py+14);
       }
-      for(const part of parts) drawHutPart(ctx,part);
+      for(const part of parts) if(wanted(part)) drawHutPart(ctx,part);
       ctx.restore();
     }
     // It is dim in there once it has a roof.
@@ -764,7 +784,6 @@ function drawHut(ctx,world,layer,site) {
       ctx.fillRect(-42,-66,84,60);
     }
   }));
-  ctx.restore();
 }
 // He is in the doorway, so the eaves and the front posts belong in front of him.
 const underHisRoof=(px,py)=>Math.abs(px-hutAt[0])<30 && py<hutAt[1]+10;
@@ -891,7 +910,7 @@ pastimes.set('A roof of his own',{
     // The stage is finished, so it belongs to the island now.
     s.world.hut++;
     s.hut.placed=0;
-    s.world.nextHut=Date.now()+hutGap(s.random);
+    s.world.nextHut=s.now()+hutGap(s.random);
     yield* s.go(hx-70,388,1,.7);
     yield* s.act(['ready',3*slow],['wide',2,'sigh'],['ready',1.5]);
     // A drink, and a long look at it.
@@ -952,7 +971,7 @@ function* mendTheRoof(s) {
   s.hold();
   // He gives it a shake, to be sure.
   yield* s.act(['reach',.6,'rope-creak'],['ready',.5],['reach',.6,'wood-thump'],['ready',2],['wide',1.6,'laugh']);
-  s.world.nextHut=Date.now()+hours(170+s.random()*160);
+  s.world.nextHut=s.now()+hours(170+s.random()*160);
   // And once round the rest of it while he is there.
   for(const px of [-44,44]) {
     yield* s.go(hx+px,hy+16,px<0 ? 1 : -1,.7);

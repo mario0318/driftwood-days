@@ -1,7 +1,7 @@
 {
   "name": "driftwood-days",
   "productName": "Driftwood Days",
-  "version": "0.9.15",
+  "version": "0.9.17",
   "description": "A hand-tended island screen saver for Windows",
   "license": "MIT",
   "author": "mario0318",
@@ -92,7 +92,11 @@
       "app/camp.js",
       "app/costumes.js",
       "app/quiet-time.js",
-      "app/shadows.js"
+      "app/shadows.js",
+      "app/scene-checkpoint.js",
+      "app/nightfall.js",
+      "app/assets/night-things.png",
+      "app/assets/island-low-rocks.png"
     ],
     "extraResources": [
       {

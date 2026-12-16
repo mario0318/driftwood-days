@@ -43,7 +43,8 @@ function drawStanding(ctx,{p,x:px,y:py,s=1,a=0}) {
 
 // Standing things go in from the back of the beach to the front.
 function drawCamp(ctx,world,visible=()=>true) {
-  const ids=(world.finds ?? []).filter(id=>camp[id]).sort((a,b)=>camp[a].at[1]-camp[b].at[1] || (camp[a].on ? 1 : -1));
+  // On a lantern night his own lamp is off the crate and over by the light (nightfall.js).
+  const ids=(world.finds ?? []).filter(id=>camp[id] && !(id==='lamp' && world.nightLight?.own)).sort((a,b)=>camp[a].at[1]-camp[b].at[1] || (camp[a].on ? 1 : -1));
   for(const id of ids) {
     const {at:[,base],on,how,parts}=camp[id], [px,py]=campSpot(id);
     if(!visible(how==='sky' ? 0 : base)) continue;
@@ -51,7 +52,10 @@ function drawCamp(ctx,world,visible=()=>true) {
     if(how!=='sky') castShadow(ctx,'camp '+id,pen=>{
       for(const [p,dx,dy,s,a] of parts) drawStanding(pen,{p,x:dx,y:dy,s,a});
     },px,py,{level:base});
-    for(const [p,dx,dy,s,a] of parts) drawStanding(ctx,{p,x:px+dx,y:py+dy,s,a});
+    // Painted once and copied, since none of it moves.
+    drawStill(ctx,'camp '+id,pen=>{
+      for(const [p,dx,dy,s,a] of parts) drawStanding(pen,{p,x:px+dx,y:py+dy,s,a});
+    },[px-80,py-130,160,160]);
   }
 }
 
@@ -60,7 +64,7 @@ function drawCampGlow(world,darkness,time) {
   const night=ease((darkness-.35)/.4);
   if(night<.02) return;
   const flicker=.9+.1*Math.sin(time*5.3)*Math.sin(time*1.9);
-  for(const [id,radius,color] of [['lamp',58,[255,196,112]],['star',30,[255,236,170]]]) if(world.finds?.includes(id)) {
+  for(const [id,radius,color] of [['lamp',58,[255,196,112]],['star',30,[255,236,170]]]) if(world.finds?.includes(id) && !(id==='lamp' && world.nightLight?.own)) {
     const [px,py]=campSpot(id);
     glow(px,py-9,radius,'rgba('+color+','+.5*night*flicker+')');
     glow(px,py-9,radius*.3,'rgba(255,244,214,'+.55*night*flicker+')');
@@ -190,7 +194,11 @@ function* putTogether(s,px,py,size) {
 const heavyThings=new Set(['piano','jet-engine','satellite']);
 const longThings=new Set(['plank','flagpole','flag','sign','rod','stool']);
 function* tidyUp(s) {
-  const things=(s.leftovers ?? []).map(({p,x:px,y:py,s:size,a})=>s.add(p,px,py,{s:size,a,shadow:true,layer:'back'}));
+  const source=new Map(s.leftovers.map(prop=>[
+    s.add(prop.p,prop.x,prop.y,{s:prop.s,a:prop.a,shadow:true,layer:'back'}),prop,
+  ]));
+  const things=[...source.keys()];
+  const putAway=thing=>s.leftovers.splice(s.leftovers.indexOf(source.get(thing)),1);
   if(!things.length) return;
   yield s.between(3,7)*Math.max(.5,s.pace);
   // A sandcastle belongs to the tide. He sits down and sees it off.
@@ -204,6 +212,7 @@ function* tidyUp(s) {
     const slide=s.to(castle,{y:castle.y+44,s:castle.s*.86},26*Math.max(.4,s.pace)+8);
     for(let i=0;i<3;i++) {yield slide/3;s.play(i<2 ? 'sand-crumble' : 'sigh');}
     s.remove(castle);
+    putAway(castle);
     yield* s.act(['ready',.7],['scan',2.4],['ready',1]);
   }
   for(const big of things.filter(({p})=>heavyThings.has(p))) {
@@ -211,6 +220,7 @@ function* tidyUp(s) {
       yield* lastSong(s,big);
       yield* takeApart(s,big);
     } else yield* stow(s,big);
+    putAway(big);
   }
   const loose=things.filter(({p})=>p!=='castle' && !heavyThings.has(p));
   while(loose.length) {
@@ -230,6 +240,7 @@ function* tidyUp(s) {
       yield* s.act(['offer',1.2,s.chance(.3) ? 'hum' : ''],['ready',.5]);
     }
     yield* s.stash();
+    for(const thing of armful) putAway(thing);
     yield 1;
   }
 }
@@ -245,19 +256,20 @@ function* lastSong(s,piano) {
 
 // Most of his life. The ways to spend it that keep his hands busy are in quiet-time.js.
 const idling={
-  // A nap, with his hat over his eyes. He never lies there bareheaded and staring at the sky,
-  // because from across the room that looks like something worse.
+  // A nap, with his hat, a book or a cloth over his eyes. He never lies there bareheaded and staring
+  // at the sky, because from across the room that looks like something worse.
   *lieDown(s,seconds) {
-    yield* s.stash(['straw-hat',1]);
+    const cover=sleepCover(s), size=cover==='straw-hat' ? 1 : sleepCovers[cover];
+    yield* s.stash([cover,size]);
     yield* s.go(s.between(430,640),s.between(376,388),1,.75);
     yield* s.act(['ready',1.5],['high',1.6,'yawn'],['crouch',.8],['sit',3]);
     s.hold();
-    s.lying={pose:s.choose(['belly','pillow']),hat:true};
+    s.lying={pose:s.choose(['belly','pillow']),cover};
     s.play('cloth');
     yield 1.5;
     yield* asleepFor(s,seconds);
     s.lying=null;
-    s.hold(['straw-hat',1]);
+    s.hold([cover,size]);
     yield* s.act(['sit',3,'yawn'],['crouch',.8],['ready',1.2]);
     yield* s.stash();
   },
@@ -311,6 +323,7 @@ pastimes.set('A quiet while',{
     const slow=Math.max(.35,s.pace), until=s.t+(s.rest ?? 1)*s.between(600,960)*s.pace;
     let before=null;
     do {
+      if(typeof eveningChore==='function') yield* eveningChore(s,360);
       const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','lieDown','walkTheBeach','shade','visitThings',
         ...(s.world.hut>=6 ? ['atHome','atHome'] : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave'].includes(way)));
       before=s.darkness>.55 && before!=='lieDown' && s.chance(.65) ? 'lieDown' : s.choose(ways);
@@ -393,7 +406,7 @@ function* arrange(s,id) {
 function ownIt(s,id,put) {
   for(const thing of put) s.remove(thing);
   s.world.finds.push(id);
-  s.world.nextFind=Date.now()+campGap(s.random);
+  s.world.nextFind=s.now()+campGap(s.random);
 }
 
 pastimes.set('Something for the collection',{
@@ -527,20 +540,28 @@ pastimes.set('Housewarming',{
   length:{relaxed:8,lively:6,wild:4.5},
   when:partyIsDue,
   *play(s) {
-    const slow=Math.max(.5,s.pace), fx=470;
+    // If his evening fire is already going, the party gathers round that one (nightfall.js).
+    const evening=s.world.nightLight, burning=typeof fireKinds!=='undefined' && fireKinds.includes(evening?.kind) && evening.lit;
+    const slow=Math.max(.5,s.pace), fx=burning ? nightSpot.x : 470;
     s.world.party=true;
     yield* s.go(430,384,1,.7);
     yield* s.act(['ready',3*slow],['scan',5*slow],['wide',2.4,'sigh'],['ready',2*slow]);
-    yield* s.stash(['plank',.9]);
-    yield* s.go(fx-34);
-    yield* s.act(['crouch',1.4,'wood-thump']);
-    s.hold();
-    const flames=s.add('fire',fx,391,{s:.95,o:0,layer:'back'});
-    const light=s.add('glow',fx,378,{layer:'glow',o:0,draw(ctx,{x:px,y:py},beat) {glow(px,py,64+Math.sin(beat*8)*5,'rgba(255,176,92,.4)');}});
-    yield* s.act(['raise',.7],['strike',.5,'hammer'],['crouch',2,'blow']);
-    s.play('fire');
-    s.to(light,{o:1},2);
-    yield s.to(flames,{o:1},1.6);
+    let flames=null, light=null;
+    if(burning) {
+      yield* s.go(fx-34);
+      yield* s.act(['crouch',1.2],['offer',2.4,'hum']);
+    } else {
+      yield* s.stash(['plank',.9]);
+      yield* s.go(fx-34);
+      yield* s.act(['crouch',1.4,'wood-thump']);
+      s.hold();
+      flames=s.add('fire',fx,391,{s:.95,o:0,layer:'back'});
+      light=s.add('glow',fx,378,{layer:'glow',o:0,draw(ctx,{x:px,y:py},beat) {glow(px,py,64+Math.sin(beat*8)*5,'rgba(255,176,92,.4)');}});
+      yield* s.act(['raise',.7],['strike',.5,'hammer'],['crouch',2,'blow']);
+      s.play('fire');
+      s.to(light,{o:1},2);
+      yield s.to(flames,{o:1},1.6);
+    }
     yield* s.act(['ready',1.5],['crouch',.8],['sit',8*slow,'hum']);
     // The first guest has brought a shell.
     const crab=addCrab(s,990,434,.95), shell=s.add('shell',990,420,{s:.6});
@@ -607,11 +628,14 @@ pastimes.set('Housewarming',{
     yield* s.act(['crouch',.8]);
     yield* passTime(s,20*slow,[siftSand,sing]);
     yield* s.act(['sit',1.5,'yawn'],['ready',.8]);
-    s.play('fizz');
-    s.to(light,{o:0},2);
-    yield s.to(flames,{o:0},2);
-    s.remove(flames);
-    s.remove(light);
+    // His own fire stays in for the night. The party one goes out.
+    if(!burning) {
+      s.play('fizz');
+      s.to(light,{o:0},2);
+      yield s.to(flames,{o:0},2);
+      s.remove(flames);
+      s.remove(light);
+    }
     yield* s.act(['ready',1.5]);
     yield* s.stash();
   },

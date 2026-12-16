@@ -10,9 +10,10 @@
 const pastimes = new Map();
 
 // How long a scene means to take, which some scripts pace themselves by.
+// Easy, the default, takes nine tenths of the length a little under three tenths of the way from relaxed to lively.
 function minutesFor(title,pace) {
   const {relaxed,lively,wild}=pastimes.get(title).length;
-  return pace>=1 ? relaxed : pace>=.55 ? lively : wild;
+  return pace>=1 ? relaxed : pace>=.7 ? .9*(relaxed+(lively-relaxed)*.28) : pace>=.55 ? lively : wild;
 }
 
 // What stays on the island from one scene to the next, and from one launch to the next.
@@ -22,7 +23,7 @@ const emptyWorld = () => ({fish:0,treasure:null,tablet:0,vanity:false,trunk:fals
   // What he was in the middle of when the screensaver closed, and what was lying about.
   scene:null,left:[],
   // How far his hut has got and when he works on it next, and the last thing he drew in the sand.
-  hut:0,nextHut:0,drawing:null});
+  hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,nextDisco:0});
 let islandWorld = emptyWorld();
 
 // Standing places at the back of the beach, behind everything he does.
@@ -39,18 +40,21 @@ function drawKeepsakes(ctx,world,except,visible=()=>true) {
   }
 }
 
-function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mark,palm,wear,leftovers=[]}) {
+function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,rain=0,moon=.5,random=Math.random,mark,palm,wear,leftovers=[],startedAt=Date.now()}) {
   const threads=[], tweens=[], things=[], cues=[];
   const scene={
-    title,world,pace,darkness,random,mark,
-    t:0,pose:'ready',poseAt:0,face:1,held:[],hat:null,lying:null,breathAt:null,hidden:false,walking:false,
+    title,world,pace,darkness,skyHour,evenings,rain,moon,random,mark,
+    t:0,tick:0,pose:'ready',poseAt:0,face:1,held:[],hat:null,lying:null,breathAt:null,hidden:false,walking:false,
     dx:0,dy:0,lineOut:false,float:null,done:false,hiddenKeepsakes:new Set(),
     things,cues,leftovers,costume:null,
     heading:()=>rig.controller.facing,
     // How far the raft has slid off the beach. A thing with `on` rides at that spot on the raft.
     raft:{x:0},
   };
+  const {ticksPerSecond,tickAt}=sceneCheckpoint;
+  scene.now=()=>Math.floor(startedAt+scene.tick*1000/ticksPerSecond);
   let legStart=0, arrived=true, travel={arrivedAt:0,moving:false}, going=null;
+  let lastSound=0;
 
   Object.assign(scene,{
     run(script) {
@@ -64,7 +68,12 @@ function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mar
       scene.pose=name;
       scene.poseAt=scene.t;
     },
-    play(cue) {if(cue) cues.push([scene.t,cue]);},
+    play(cue) {
+      if(cue) {
+        cues.push([scene.t,cue]);
+        lastSound=scene.t;
+      }
+    },
     // [pose, seconds, sound] one after the other.
     *act(...steps) {
       for(const [name,seconds,cue] of steps) {
@@ -128,8 +137,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mar
 
   const main=scene.run(pastimes.get(title).play(scene));
 
-  function step(dt) {
-    scene.t+=dt;
+  function step() {
     if(!arrived) {
       travel=rig.advance(scene.t-legStart);
       if(travel.arrivedAt!==null) {
@@ -147,9 +155,11 @@ function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mar
       if(arc) thing.y-=Math.sin(Math.PI*raw)*arc;
       if(raw>=1) tweens.splice(i,1);
     }
-    for(const thread of [...threads]) {
+    const activeThreads=threads.length;
+    for(let i=0;i<activeThreads;i++) {
+      const thread=threads[i];
       for(let turns=0;!thread.done && turns<50;turns++) {
-        if(scene.t<thread.wake || thread.until && !thread.until()) break;
+        if(scene.t+1e-9<thread.wake || thread.until && !thread.until()) break;
         thread.until=null;
         const {value,done}=thread.script.next();
         if(done) {thread.done=true;break;}
@@ -165,9 +175,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mar
   // Nobody sits and stares. If a script leaves him awake with empty hands and nothing to do, he looks
   // about, sighs or hums until it wants him again. This goes by the clock and never throws the
   // script's dice, so a scene that is picked up again still plays the same way.
-  let lastGlance=-1, lastSound=0;
+  let lastGlance=-1;
   function daydream() {
-    if(cues.length) lastSound=scene.t;
     scene.glance=null;
     const still=scene.t-scene.poseAt, upright=scene.pose==='ready';
     if(scene.walking || scene.hidden || scene.lying || scene.breathAt!==null || scene.held.length || scene.lineOut || still<3.5 ||
@@ -185,8 +194,15 @@ function createPastime(title,{rig,world,pace=1,darkness=0,random=Math.random,mar
     }
   }
 
+  let started=false;
   scene.advance=time=>{
-    while(scene.t+1e-6<time) step(Math.min(1/30,time-scene.t));
+    if(!started) {started=true;step();}
+    const target=tickAt(time);
+    while(!scene.done && scene.tick<target) {
+      scene.t=++scene.tick/ticksPerSecond;
+      rig.carry?.(scene.held.length>0);
+      step();
+    }
     return travel;
   };
 
@@ -1049,9 +1065,14 @@ pastimes.set('Chapter after chapter',{
 
 // Sleeping --------------------------------------------------------------------
 
-function* lieDown(s) {
+// Something always goes over his face while he sleeps. Flat on his back with his eyes open, from
+// across the room, he would look like something worse. Mostly it is his hat, but not every time.
+const sleepCovers={'straw-hat':.9,book:.95,cloth:1};
+function sleepCover(s) {return s.chance(.45) ? 'straw-hat' : s.chance(.55) ? 'book' : 'cloth';}
+
+function* lieDown(s,cover) {
   yield* s.act(['ready',.5,'yawn'],['high',1.6],['crouch',.8],['sit',1]);
-  s.lying={pose:'belly',hat:true};
+  s.lying={pose:'belly',cover};
   s.play('cloth');
   yield 1;
 }
@@ -1091,7 +1112,8 @@ pastimes.set('Dead to the world',{
     const total=minutesFor(s.title,s.pace)*60;
     const began=s.t;
     s.mat=null;
-    yield* s.stash(['mat-roll',.8],['straw-hat',.9,0,[2,-7]]);
+    const cover=sleepCover(s), hat=cover==='straw-hat';
+    yield* s.stash(['mat-roll',.8],[cover,sleepCovers[cover],0,hat ? [2,-7] : [3,-4]]);
     yield* s.go(s.mark);
     yield* s.act(['ready',.6],['crouch',.8]);
     s.hold();
@@ -1099,7 +1121,7 @@ pastimes.set('Dead to the world',{
     const mat=s.add('palm-mat',s.mark-10,392,{s:1,layer:'back'});
     s.play('paper');
     yield .8;
-    yield* lieDown(s);
+    yield* lieDown(s,cover);
     let z=s.run(snore(s));
 
     // All of this happens on tiptoe. None of it wakes him.
@@ -1172,7 +1194,10 @@ pastimes.set('Dead to the world',{
       glows.forEach(j=>s.remove(j));
     });
     const ghostly=quiet[0]===ghostTakesTheTreasure ? [quiet.shift()] : [];
-    quiet.sort(()=>s.random()-.5);
+    for(let i=quiet.length-1;i>0;i--) {
+      const j=Math.floor(s.random()*(i+1));
+      [quiet[i],quiet[j]]=[quiet[j],quiet[i]];
+    }
     if(ghostly.length) quiet.splice(Math.min(2,quiet.length),0,...ghostly);
     const gap=()=>Math.max(8,(total-(s.t-began)-30)/(quiet.length+1)-28);
     while(quiet.length) {
@@ -1186,13 +1211,15 @@ pastimes.set('Dead to the world',{
     s.quietly=true;
     yield* s.act(['sit',.2,'yawn']);
     s.lying=null;
-    s.hold(['straw-hat',1]);
+    s.hold([cover,hat ? 1 : sleepCovers[cover]]);
     yield 1.6;
-    s.hold();
-    s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+    if(hat) {
+      s.hold();
+      s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+    }
     yield* s.act(['ready',.8],['high',2.2,'yawn'],['wide',1.4,'sigh'],['high',1.2,'hum'],['scan',1.4],['wave',1.1,'whistle'],['crouch',.8]);
     s.remove(mat);
-    s.hold(['mat-roll',.8]);
+    s.hold(['mat-roll',.8],...hat ? [] : [[cover,sleepCovers[cover],0,[3,-4]]]);
     yield* s.stash();
     s.hat=null;
     yield* s.go(330);

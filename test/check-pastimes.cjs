@@ -9,7 +9,7 @@ const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf
 const cases=name=>new Set([...source(name).matchAll(/case '([^']+)':/g)].map(match=>match[1]));
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor}=vm.runInContext(
-  ['episodes','acting','stories','wardrobe','keepsake-art','pastimes','camp','costumes','quiet-time'].map(source).join('\n')+
+  ['episodes','acting','stories','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','quiet-time','lighting','nightfall'].map(source).join('\n')+
   '\n({pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor})',context);
 const sounds=cases('soundscape'), props=new Set([...cases('props'),...Object.keys(keepsakeArt)]);
 const listed=episodes.filter(event=>['long','camp'].includes(event[6])).map(event=>event[0]);
@@ -36,7 +36,7 @@ for(const title of listed) {
   const [,mark]=episodes.find(event=>event[0]===title), [low,high]=[Infinity,0];
   let shortest=low, longest=high;
   for(let run=0;run<(title==='Something to wear' || title==='Something for the collection' ? 90 : 60);run++) {
-    const pace=[1,.6,.35][run%3], random=rng(run*7919+title.length);
+    const pace=[1,.765,.6,.35][(run+Math.floor(run/4))%4], random=rng(run*7919+title.length);
     const world={...emptyWorld(),round:20,fish:2+run%9,tablet:Math.floor(run/3)%3,vanity:run%2===0,trunk:run%4<2 || title==='Something to wear',
       treasure:[null,0,'gone',19][run%4]};
     // Every costume and every find gets its turn.

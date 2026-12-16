@@ -18,7 +18,7 @@ body:
     attributes:
       label: Version
       description: It's listed under Installed apps in Windows Settings.
-      placeholder: 0.9.15
+      placeholder: 0.9.17
     validations:
       required: true
   - type: input

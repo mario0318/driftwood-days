@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.17
+
+- He lights something every night, and in a different way each time: sticks, matches, a lantern, a jar of glowing seawater and more.
+- The rocks by the raft are repainted.
+- He sleeps under his hat, a book or a cloth, not always the hat.
+- A new default pace, Easy, sits a little quicker than Relaxed. Relaxed, Lively and Wild are unchanged.
+- A long scene picks up where it left off after the screen saver is woken.
+
 ## 0.9.15
 
 First public release.

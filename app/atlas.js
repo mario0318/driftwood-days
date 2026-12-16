@@ -69,6 +69,11 @@ function renderPaintedObject(ctx, name, phase) {
 }
 
 const worldArtwork = () => Promise.all([
+  loadObjectAtlas('assets/night-things.png',[
+    ['fire-ring',42,1],['fuel-can',16,1],['flashlight',25,1],
+    ['batteries',11,1],['disco-ball',25,1],['light-jar',17,1],
+    ['fire-drill',24,1],['matchbox',13,1],['kindling',26,1],
+  ]),
   loadObjectAtlas('assets/visitors.png',[
     ['crab',29,.88],['bird',34,.5],['ship',90,.88],
     ['fin',37,.91],['whale',97,.72],['ufo',49,.62],

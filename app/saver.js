@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const {episodes,historyLimit}=require('./episodes');
+const {captureStart,captureCheckpoint,restoreCheckpoint,ticksPerSecond}=require('./scene-checkpoint');
 // Keep the existing profile across the product rename.
 const profilePath = path.join(app.getPath('appData'), 'driftwood-days');
 fs.mkdirSync(profilePath, { recursive: true });
@@ -16,7 +17,7 @@ const embedded = mode === 'p' && previewArg !== undefined && !previewArg.startsW
 const capture = process.env.DRIFTWOOD_CAPTURE;
 const soak = mode==='p' && !embedded && process.env.DRIFTWOOD_SOAK==='1';
 const recordReview = soak && process.env.DRIFTWOOD_REVIEW_RECORD==='1';
-const defaults = { showHud: false, frequency: 'relaxed', sound: true, volume: 65, ambience: 28 };
+const defaults = { showHud: false, frequency: 'easy', sound: true, volume: 65, ambience: 28 };
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 const historyFile = path.join(profilePath,'episode-history.json');
 const sceneTitles = new Set(episodes.map(episode=>episode[0]));
@@ -50,7 +51,7 @@ function normalizeSettings(choices) {
   const level = (value, fallback) => Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback;
   return {
     showHud: showHud === true,
-    frequency: ['relaxed', 'lively', 'wild'].includes(frequency) ? frequency : defaults.frequency,
+    frequency: ['relaxed', 'easy', 'lively', 'wild'].includes(frequency) ? frequency : defaults.frequency,
     sound: sound !== false,
     volume: level(volume, defaults.volume),
     ambience: level(ambience, defaults.ambience),
@@ -73,6 +74,8 @@ ipcMain.handle('episode-history', event => {
 // Only plain facts about the island are kept, and only in the shape we expect.
 function normalizeWorld(world) {
   if(!world || typeof world!=='object') return undefined;
+  // The same list as nightKinds in nightfall.js, which this process does not load.
+  const nightLightKinds=['sticks','matches','gas','lantern','battery','jar','disco','moon','plankton'];
   const moment=(value,days)=>Number.isFinite(value) && value>0 ? Math.floor(Math.min(value,Date.now()+days*864e5)) : 0;
   const count=(value,most)=>Number.isSafeInteger(value) && value>=0 ? Math.min(value,most) : 0;
   return {
@@ -84,6 +87,13 @@ function normalizeWorld(world) {
     nextFind:moment(world.nextFind,10),
     nextCostume:moment(world.nextCostume,13),
     hut:count(world.hut,10),nextHut:moment(world.nextHut,15),
+    nightLight:world.nightLight && nightLightKinds.includes(world.nightLight.kind) &&
+      Number.isSafeInteger(world.nightLight.at) && world.nightLight.at>0 ?
+      {kind:world.nightLight.kind,at:Math.min(world.nightLight.at,Date.now()),lit:world.nightLight.lit===true,
+        held:world.nightLight.held===true,own:world.nightLight.own===true,
+        ...(world.nightLight.kind==='disco' ? {lift:Number.isFinite(world.nightLight.lift) ? Math.max(0,Math.min(1,world.nightLight.lift)) : 0} : {})} : null,
+    lastNightMethod:nightLightKinds.includes(world.lastNightMethod) ? world.lastNightMethod : null,
+    nextDisco:moment(world.nextDisco,31),
     drawing:plainName(world.drawing?.kind) && Number.isFinite(world.drawing.at) ? {kind:world.drawing.kind,at:Math.min(world.drawing.at,Date.now())} : null,
     left:things(world.left),scene:normalizeScene(world.scene),
   };
@@ -101,7 +111,20 @@ function normalizeScene(scene) {
   const {title,elapsed,x,y,at,seed,from}=scene;
   if(elapsed<0 || elapsed>7200 || [x,from[0]].some(v=>v<60 || v>900) || [y,from[1]].some(v=>v<320 || v>400)) return null;
   const {scene:_,left:__,...before}=normalizeWorld({...scene.before,scene:null}) ?? {};
-  return {title,elapsed,x,y,at,seed,from,before};
+  const saved={title,elapsed,x,y,at,seed,from,before};
+  const restored=restoreCheckpoint(scene), start=restored?.start;
+  if(!start || start.title!==title || start.seed!==seed || at<start.startedAt ||
+    !Number.isFinite(start.startedAt) || ![1,.765,.6,.35].includes(start.pace) ||
+    !Number.isFinite(start.darkness) || start.darkness<0 || start.darkness>1 ||
+    scene.tick>7200*ticksPerSecond) return saved;
+  const {scene:discard, left:discardLeft,...startingWorld}=normalizeWorld({...start.before,scene:null});
+  return {...saved,...captureCheckpoint(captureStart({...start,from,before:startingWorld,
+    skyHour:Number.isFinite(start.skyHour) && start.skyHour>=0 && start.skyHour<24 ? start.skyHour : undefined,
+    rain:Number.isFinite(start.rain) ? Math.max(0,Math.min(1,start.rain)) : undefined,
+    moon:Number.isFinite(start.moon) ? Math.max(0,Math.min(1,start.moon)) : undefined,
+    startingLeftovers:things(start.startingLeftovers)}),{
+    tick:scene.tick,savedAt:at,position:[x,y],currentLeftovers:things(scene.currentLeftovers),
+  })};
 }
 ipcMain.handle('save-episode-history', (event, history) => {
   if(event.sender.id!==primarySaver || !Array.isArray(history?.recent) ||

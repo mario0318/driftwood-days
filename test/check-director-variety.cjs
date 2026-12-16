@@ -16,7 +16,7 @@ const minutes = {'The long cast':19.5,'Chapter after chapter':8.5,'Dead to the w
   'The raft has plans':2.8,'No service':1.6,'Lines in the sand':6,'A clear head':5.8,'A roof of his own':5,'Something to wear':6,
   'Something for the collection':3,'Housewarming':6};
 const night = time => {const h = new Date(time).getHours(); return h >= 20 || h < 6;};
-const quietMinutes = {relaxed:13,lively:7,wild:3.5};
+const quietMinutes = {relaxed:13,easy:10.19,lively:7,wild:3.5};
 
 // Sessions are [start, length]. Like the real thing, he has some quiet after every scene, and the
 // record goes through JSON every time the screensaver closes.
@@ -53,8 +53,8 @@ const repeats = (list, test = () => true) => {
 };
 const hourly = (from, days, length, count) => Array.from({length:days*count}, (_, i) => [from + Math.floor(i/count)*day + 8*hour + (i%count)*(15*hour/count), length]);
 
-const pace = {relaxed:1, lively:.5, wild:.2};
-for (const frequency of ['relaxed','lively','wild']) for (let seed = 1; seed <= 4; seed++) {
+const pace = {relaxed:1, easy:.765, lively:.5, wild:.2};
+for (const frequency of ['relaxed','easy','lively','wild']) for (let seed = 1; seed <= 4; seed++) {
   const k = pace[frequency];
   // Left running all day and night for six weeks.
   const {shown, happened} = live([[at(2026,5,2,8), 42*day]], {frequency, seed});
@@ -66,7 +66,7 @@ for (const frequency of ['relaxed','lively','wild']) for (let seed = 1; seed <= 
   assert(repeats(happened, ({event}) => !event[6] && !grand(event)) >= 5*day*k);
   assert(closest(errands) >= 19.9*hour*k);
   assert(repeats(happened, ({title}) => title === 'Special delivery') >= 9*day*k);
-  assert(big.length >= (frequency === 'relaxed' ? 12 : 20), `${frequency}: only ${big.length} spectacles`);
+  assert(big.length >= (frequency === 'relaxed' ? 12 : frequency === 'easy' ? 14 : 20), `${frequency}: only ${big.length} spectacles`);
   // Every ordinary story still gets its turn.
   const ordinary = episodes.filter(event => !event[6] && !grand(event));
   assert.equal(new Set(happened.filter(({event}) => ordinary.includes(event)).map(({title}) => title)).size, ordinary.length, `${frequency}: a story never came round`);

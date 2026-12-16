@@ -5,6 +5,8 @@ const ctx = canvas.getContext('2d', { alpha: false });
 const caption = document.querySelector('output');
 const background = new Image();
 background.src = 'assets/island-no-palm.png';
+const lowRocks = new Image();
+lowRocks.src = 'assets/island-low-rocks.png';
 const raftArt = new Image();
 raftArt.src = 'assets/raft.png';
 const cleanSand = new Image();
@@ -31,7 +33,7 @@ const releaseTime = 2.25;
 let origin, pick, current, elapsed, x, direction = 1;
 let stageScale, offsetX, offsetY, physicalWidth, physicalHeight;
 let duration = 22;
-let paceDuration = 24;
+let paceDuration = 19.8;
 let sceneGap = 4;
 let nextStart = 0;
 let pickupLeg = false;
@@ -67,18 +69,12 @@ const palmRoutes = new Map([
 ]);
 let pastime=null, saveWorld, keptWorld, keptAt=0;
 // What is still lying on the beach, the scene to pick up again, and whether he has had his rest.
-let leftovers=[], resuming=null, rested=true, sceneSeed=0, sceneFrom=null, sceneBefore=null;
+let leftovers=[], resuming=null, rested=true, sceneSeed=0, sceneFrom=null, sceneBefore=null, sceneStart=null;
 const eventNamed=title=>episodes.find(event=>event[0]===title);
 
 // Scripts get their own dice, so a scene can be played again exactly up to where it stopped.
 function diceFrom(seed) {
-  let s=seed>>>0;
-  return ()=>{
-    s=s+0x6d2b79f5>>>0;
-    let t=Math.imul(s^s>>>15,1|s);
-    t=t+Math.imul(t^t>>>7,61|t)^t;
-    return ((t^t>>>14)>>>0)/2**32;
-  };
+  return sceneCheckpoint.sceneRandom(seed).random;
 }
 
 // After every story he has some time to himself. The director knows how long ago everything was.
@@ -89,7 +85,7 @@ function nextScene(darkness) {
   rested=next[0]==='A quiet while';
   return next;
 }
-let locomotion, fishingPose, actingBooks, soundscape;
+let locomotion, makeLocomotion, fishingPose, actingBooks, soundscape;
 let lastStep=-1, lastStrike=-1, playedEffect=false, lastFlock;
 let lastStorySound=-1;
 let lastBreaker=-1;
@@ -102,6 +98,10 @@ const skyStart=skyStartAt(local.getTime());
 const startHour=Number(params.get('hour') ?? skyStart.hour);
 const weatherStart=Number(params.get('weather') ?? local.getTime()/1000);
 const lunarStart=Number(params.get('lunar') ?? skyStart.lunarDay);
+// Thirty pictures a second. Everything on the island moves slowly and by the clock, so it looks the same as
+// at sixty, and a laptop does half the work. ?fps=60 draws every refresh as before.
+const pictureGap=1000/Math.max(1,Math.min(240,Number(params.get('fps') ?? 30)));
+let lastPicture=-Infinity;
 
 function resize() {
   const pixelRatio = Math.min(devicePixelRatio, 2);
@@ -133,19 +133,31 @@ function begin(time) {
   sceneFrom=[him.x,him.y,him.facing || 1];
   const {scene:_,left:__,...plain}=islandWorld;
   sceneBefore=JSON.parse(JSON.stringify(plain));
+  sceneStart=null;
   const staging = beatOptions.get(stories.get(current[0])?.[0]);
   islandWorld.round=(islandWorld.round ?? 0)+1;
   islandWorld.trunkOpen=false;
   if(pastimes.has(current[0])) {
-    const rig=locomotion;
+    const rig=locomotion=makeLocomotion();
+    [rig.controller.x,rig.controller.y,rig.controller.facing]=sceneFrom;
+    sceneStart=again?.start ?? sceneCheckpoint.captureStart({
+      title:current[0],seed:sceneSeed,pace:{24:1,19.8:.765,20:.6}[paceDuration] ?? .35,
+      darkness:islandClock(time,startHour,lunarStart).darkness,skyHour:islandClock(time,startHour,lunarStart).hour,
+      // The rain and the moon at the start decide what he lights tonight, the same way when picked up again.
+      rain:weatherAt(time+weatherStart).rain,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
+      startedAt:Date.now(),
+      from:sceneFrom,before:sceneBefore,startingLeftovers:leftovers,
+    });
     rig.controller.facing=rig.controller.facing || 1;
-    pastime=createPastime(current[0],{rig,world:islandWorld,pace:{24:1,20:.6}[paceDuration] ?? .35,mark:current[1],palm:palmStash,
-      darkness:islandClock(time,startHour,lunarStart).darkness,wear:wearOutfit,random:diceFrom(sceneSeed),leftovers});
+    const {pace,darkness,startedAt,startingLeftovers}=sceneStart;
+    pastime=createPastime(current[0],{rig,world:islandWorld,pace,mark:current[1],palm:palmStash,
+      darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,moon:sceneStart.moon,
+      startedAt,wear:wearOutfit,random:diceFrom(sceneStart.seed),leftovers:startingLeftovers.slice()});
     leftovers=[];
     pastime.face=rig.controller.facing;
     rig.controller.facing=1;
-    // One tick now, so what he left lying about is there from the first picture.
-    pastime.advance(.001);
+    pastime.advance(again?.elapsed ?? 0);
+    if(again) pastime.cues.length=0;
     carryRoute=undefined;
     pickupLeg=returnLeg=carryingProp=false;
     catalogStaging=stageMove=null;
@@ -242,22 +254,42 @@ function drawPalm(ctx) {
 
 // Everything that stands between the viewer and the stash.
 function drawPalmInFront() {
-  drawPalm(ctx);
-  drawHolidayTrim(ctx,holiday?.tag);
+  drawStill(ctx,'palm '+holiday?.tag,pen=>{
+    drawPalm(pen);
+    drawHolidayTrim(pen,holiday?.tag);
+  },[30,10,450,400]);
 }
 
 function coast(time,weatherTime,weather,phases,clock) {
-  ctx.drawImage(background,0,0,width,height);
-  drawBackdropRegion(ctx,cleanSky,0,0,width,253);
+  // The painting, its clean sky and the patch of sand under the old palm never change. The clouds and the
+  // overcast stay above the horizon, so the sand can go down before them.
+  drawStill(ctx,'painting',pen=>{
+    pen.drawImage(background,0,0,width,height);
+    drawBackdropRegion(pen,cleanSky,0,0,width,253);
+    drawBackdropRegion(pen,cleanSand,211,330,195,39);
+    // Only the outcrop is borrowed from the revised painting. Feather its sandy edges.
+    pen.save();
+    for(let i=0;i<6;i++) {
+      pen.globalAlpha=(i+1)/6;
+      drawBackdropRegion(pen,lowRocks,645+i,322+i,125-i*2,1);
+      drawBackdropRegion(pen,lowRocks,645+i,364-i,125-i*2,1);
+      drawBackdropRegion(pen,lowRocks,645+i,323+i,1,41-i*2);
+      drawBackdropRegion(pen,lowRocks,769-i,323+i,1,41-i*2);
+    }
+    pen.globalAlpha=1;
+    drawBackdropRegion(pen,lowRocks,651,328,113,31);
+    pen.restore();
+  },[0,0,width,height]);
   drawClouds(ctx,driftingClouds,weather,phases,clock);
   drawOvercast(ctx,weather);
-  drawBackdropRegion(ctx,cleanSand,211,330,195,39);
   const liveSea=Boolean(drawSea?.(ctx,weather,phases));
   if(!liveSea) drawOcean(ctx,background,weatherTime,weather,phases);
   poseRaft(phases,weather,pastime?.raft);
   drawRaftReflection(ctx);
-  drawPalmShadow(ctx,clock,weather);
-  drawShadows(ctx,clock,weather);
+  // At night his fire or lantern decides which way shadows fall (nightfall.js).
+  const shade=nightShade(islandWorld,clock);
+  drawPalmShadow(ctx,shade,weather);
+  drawShadows(ctx,shade,weather);
   drawBreakers(ctx,weatherTime,weather,phases,liveSea);
   drawRaft(ctx);
   drawPalmInFront();
@@ -533,7 +565,7 @@ function cutOut(ctx,outline,[book,frame]) {
   ctx.restore();
 }
 
-// On his back with the hat over his eyes. He is painted once, then copied in thin slices that
+// On his back with something over his eyes. He is painted once, then copied in thin slices that
 // stand taller over his ribs, so his chest rises and the rest of him stays put.
 function drawLying(ctx,{lying,face,lungs=0,riders=[]}) {
   const {frame,cut}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
@@ -570,7 +602,10 @@ function drawLying(ctx,{lying,face,lungs=0,riders=[]}) {
   ctx.save();
   ctx.scale(face,1);
   ctx.drawImage(lyingFull,left,top,w/fine,h/fine);
-  if(lying.hat) drawProp(ctx,'straw-hat',-42,-11-.8*lungs,.98,-1.42+.05*lungs);
+  const cover=lying.cover ?? (lying.hat ? 'straw-hat' : null);
+  if(cover==='straw-hat') drawProp(ctx,'straw-hat',-42,-11-.8*lungs,.98,-1.42+.05*lungs);
+  else if(cover==='book') drawProp(ctx,'book',-41,-14-.8*lungs,.8,-.08+.04*lungs);
+  else if(cover==='cloth') drawProp(ctx,'cloth',-40,-12-.6*lungs,.85,-.25+.04*lungs);
   ctx.restore();
 }
 
@@ -636,6 +671,12 @@ function paintHim(ctx, walking, acting, cue, prop, settle, guest, motion, effect
 }
 
 function draw(now) {
+  // A few milliseconds of slack, so a refresh that comes a little early is not skipped.
+  if(!sceneAudit && now-lastPicture<pictureGap-6) {
+    requestAnimationFrame(draw);
+    return;
+  }
+  lastPicture=now;
   origin ??= now;
   const time = (now-origin)/1000;
   if (!current || ((inspect === null || params.has('live')) && time-nextStart > duration)) begin(time);
@@ -647,13 +688,18 @@ function draw(now) {
   }
   // Someone can reach for the mouse at any moment, so nothing waits for the end.
   if(saveWorld) {
-    const {scene:_,left:__,...facts}=islandWorld, keeping=JSON.stringify(facts);
-    if(keeping!==keptWorld || time-keptAt>8) {
-      keptWorld=keeping;
+    const {scene:_,left:__,...facts}=islandWorld;
+    const remaining=pastime?.leftovers ?? leftovers;
+    const signature=JSON.stringify([facts,remaining]);
+    if(signature!==keptWorld || time-keptAt>8) {
+      keptWorld=signature;
       keptAt=time;
       const {x:px,y:py}=locomotion.controller;
       islandWorld.scene={title:current[0],elapsed,seed:sceneSeed,from:sceneFrom,before:sceneBefore,x:px,y:py,at:Date.now()};
-      islandWorld.left=pastime?.leftovers ?? leftovers;
+      if(sceneStart && pastime) Object.assign(islandWorld.scene,sceneCheckpoint.captureCheckpoint(sceneStart,{
+        tick:pastime.tick,savedAt:islandWorld.scene.at,position:[px,py],currentLeftovers:remaining,
+      }));
+      islandWorld.left=remaining;
       saveWorld();
     }
   }
@@ -749,7 +795,7 @@ function draw(now) {
   if(!story) dozing=null;
   const holding=pastime ? pastime.held.length>0 : story ? keyframedBeats.get(story.kind)?.some(({hold})=>hold && story.time>=hold[0] && story.time<hold[1]) :
     carryingProp && !(carryRoute.wear && !returnLeg);
-  locomotion.carry(Boolean(holding));
+  if(!pastime) locomotion.carry(Boolean(holding));
   const effect = acting-releaseTime;
   const clock=islandClock(time,startHour,lunarStart);
   const weatherTime=time+weatherStart;
@@ -827,6 +873,7 @@ function draw(now) {
   }
   drawCamp(ctx,islandWorld,y=>!nearer(y) && y>hutY);
   drawKeepsakes(ctx,islandWorld,pastime?.hiddenKeepsakes,y=>!nearer(y));
+  drawNightLight(ctx,islandWorld,time,y=>!nearer(y));
   pastime?.drawBack(ctx);
   const settle = ease((duration-elapsed)/2);
   // Evaluate the grip at the handoff once in scene time, even across a skipped frame.
@@ -906,6 +953,7 @@ function draw(now) {
   if(hutNearer || atHome) drawHut(ctx,islandWorld,'front',pastime?.hut);
   drawCamp(ctx,islandWorld,nearer);
   drawKeepsakes(ctx,islandWorld,pastime?.hiddenKeepsakes,nearer);
+  drawNightLight(ctx,islandWorld,time,nearer);
   if(behindPalm) pastime?.drawBeforePalm(ctx);
   if(story) storyEvent(ctx,story,x,ground,settle,false);
   drawWeather(ctx,weatherTime,weather,'sky',weatherPhases);
@@ -927,6 +975,7 @@ function draw(now) {
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
   drawCampGlow(islandWorld,clock.darkness,time);
+  drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
   drawHolidayGlow(ctx,holiday?.tag,clock.darkness,time);
   if(story) storyEvent(ctx,story,x,ground,settle,true);
   if (!story && effect>0 && luminous) payoff(guest,motion,destination,effect,payoffOpacity,
@@ -974,14 +1023,15 @@ const sameIsland=params.has('continue') && Boolean(window.dd?.history);
 const episodeHistory=sameIsland ? window.dd.history().catch(() => ({})) : Promise.resolve({});
 const seaReady = background.decode().then(()=>loadSea(background));
 Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBook,
-  ...Object.values(actionSheets),frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),
+  ...Object.values(actionSheets),frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
   driftingClouds.decode(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, front, ...rest]) => {
   drawSea=rest.at(-1);
   rigRaft(raftArt);
   cutFronds(palmArt);
   turnFront=front;
   measureForClothes(...[walk,hands,front,groundBook,play,fish].map(({sheet,frames})=>({sheet,frames})));
-  locomotion = createLocomotion(walk,hands,front,ground);
+  makeLocomotion=()=>createLocomotion(walk,hands,front,ground);
+  locomotion=makeLocomotion();
   fishingPose = fish;
   actingBooks = {hands,play,ground(target,frame) {
     if(restingLooks[frame]) return drawResting(target,frame,groundBook);
@@ -991,9 +1041,10 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
     groundBook(target,frame);
     target.restore();
   }};
-  const frequency = settings?.frequency ?? 'relaxed';
-  paceDuration = {relaxed: 24, lively: 20, wild: 17}[frequency] ?? 24;
-  sceneGap = {relaxed: 4, lively: 2.8, wild: 2}[frequency] ?? 4;
+  // Easy is the default, a little quicker than relaxed, which is there for anyone who wants it slower.
+  const frequency = settings?.frequency ?? 'easy';
+  paceDuration = {relaxed: 24, easy: 19.8, lively: 20, wild: 17}[frequency] ?? 19.8;
+  sceneGap = {relaxed: 4, easy: 3.15, lively: 2.8, wild: 2}[frequency] ?? 3.15;
   caption.hidden = !settings?.showHud;
   if(history?.world) islandWorld={...emptyWorld(),...history.world};
   const last=islandWorld.scene;
@@ -1003,10 +1054,13 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
     him.x=last.x;
     him.y=last.y;
     // Within a few hours he is still at it. After that he has moved on, though not far.
-    if(continueHistory && Date.now()-last.at<hours(3)) {
-      resuming=last;
-      islandWorld={...islandWorld,...last.before};
-    } else rested=false;
+    if(continueHistory) {
+      const restored=sceneCheckpoint.resumeWorld(islandWorld,Date.now(),pastimes.has(last.title));
+      resuming=restored.resume;
+      islandWorld=restored.world;
+      leftovers=restored.leftovers;
+    }
+    if(!resuming) rested=false;
   }
   // Whatever has no date yet gets one, after the scene he was in has been put back. On a new island
   // the first find takes a day or two. A missing date on an old one never means right now.
@@ -1040,7 +1094,7 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
         paceDuration=pace;
         weatherPhases=undefined;
         previousWeatherTime=undefined;
-        locomotion=createLocomotion(walk,hands,front,ground);
+        locomotion=makeLocomotion();
         const mark=episodes[index][1];
         x=locomotion.controller.x=fromRight ? Math.max(769,mark+65) : Math.min(291,mark-65);
         locomotion.controller.y=ground;

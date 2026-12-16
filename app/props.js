@@ -38,6 +38,9 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0)
   }
   const rect = (x,y,w,h,color) => shape([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], color);
   switch (kind) {
+    // These objects are painted only, with no flat-color substitute.
+    case 'fire-ring': case 'fuel-can': case 'flashlight': case 'batteries':
+    case 'disco-ball': case 'light-jar': case 'fire-drill': case 'matchbox': case 'kindling': break;
     case 'bobber':
       oval(0,0,3.4,4.3,'#e98b5a'); break;
     case 'splash':

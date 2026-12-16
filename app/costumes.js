@@ -776,7 +776,7 @@ pastimes.set('Something to wear',{
   *play(s) {
     const slow=unhurried(s), name=s.world.wanted ?? chooseCostume(s), [tx]=keepsakes.trunk;
     s.world.worn.push(name);
-    s.world.nextCostume=Date.now()+costumeGap(s.random);
+    s.world.nextCostume=s.now()+costumeGap(s.random);
     yield* s.go(500,384,-1,.7);
     yield* s.act(['ready',5*slow],['listen',2.4,'huh'],['ready',2*slow]);
     let mirror=null, light=null;

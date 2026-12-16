@@ -68,7 +68,7 @@ Search for "screen saver" in the Start menu, pick Driftwood Days and press **Set
 
 | Setting | What it does |
 | --- | --- |
-| Event pace | Relaxed is the way it's meant to be seen. Lively is about twice as busy and Wild about five times. |
+| Event pace | Easy, the default, is a little quicker than Relaxed. Relaxed is the slowest. Lively is about twice as busy as Relaxed and Wild about five times. |
 | Play ocean ambience and effects | Turns all sound on or off. |
 | Overall volume | Everything at once. |
 | Surf and weather | Only the waves, wind and rain. |

@@ -65,6 +65,9 @@ for(const frame in restingLooks) poseGrips['ground'+frame]=poseGrips.ground5;
 // "at" is the spot on the object a hand closes around. Everything else is carried
 // from below: "base" is its underside and "top" its upper edge at full size.
 const propGrips = {
+  'fire-ring':{base:0,top:-24},'fuel-can':{at:[0,-17],hangs:true,base:0},flashlight:{at:[-4,-5]},
+  batteries:{base:0,top:-12},'disco-ball':{base:0,top:-25},'light-jar':{base:0,top:-21},
+  'fire-drill':{base:0,top:-20},matchbox:{base:0,top:-7},kindling:{base:0,top:-15},
   hammer:{at:[-1,0]}, pan:{at:[-24.2,-9.2]}, flag:{at:[-1.6,1]}, baton:{at:[-5.5,4.5]}, rod:{at:[0,0]},
   spool:{at:[0,0]}, kite:{at:[-2,8.5]}, sign:{at:[0,1]}, sail:{at:[-12.5,-2]}, plank:{at:[-7,3]},
   cloth:{at:[-7,-9]}, shamrock:{at:[-1.5,1]}, scope:{at:[5,-2.5],eyepiece:[-3.6,-6.8]},

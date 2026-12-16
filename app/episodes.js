@@ -182,9 +182,9 @@ const nightScenes = new Set(['Midnight on the sandbar','Rockets red glare','Moon
 const happenings = {'Special delivery':9*day,'The raft has plans':5*day,'No service':3*day};
 const calmGaps = {'Lines in the sand':22*hour,'A clear head':9*hour,'Dead to the world':9*hour};
 
-function makeDirector(random = Math.random, date = () => new Date(), frequency = 'relaxed', catalog = episodes,
+function makeDirector(random = Math.random, date = () => new Date(), frequency = 'easy', catalog = episodes,
   history = {}, onHistory, possible = () => true, now = Date.now) {
-  const scale = {relaxed: 1, lively: .5, wild: .2}[frequency] ?? 1;
+  const scale = {relaxed: 1, easy: .765, lively: .5, wild: .2}[frequency] ?? .765;
   const byTitle = new Map(catalog.map(event=>[event[0],event]));
   const tagged = tag => catalog.filter(event => event[6] === tag);
   const spectacle = event => event[6] === 'rare' || surpriseScenes.has(event[0]);

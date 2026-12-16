@@ -13,7 +13,35 @@ const flatThings=new Set(['paper','cloth','palm-mat','card-heart','tablet','tabl
 const unshaded=new Set(['beam','burst','bang','dust','drop','flame','heart','notes','puff','shine','spark','splash','spray','glow','zzz','raincloud']);
 const shadowLight={target:null,x:480,reach:.8,strength:.25};
 const outlines=new Map();
-let shadowsNow=[], shadowsNext=[], shadowSheet=null, himSheet=null;
+let shadowsNow=[], shadowsNext=[], shadowSheet=null, himSheet=null, stillShadows=null, stillShadowsOf='', outlineCount=0;
+
+// Things that hold still are painted once, at the size they have on the screen, and copied after that.
+// The copy lands on exactly the pixels the painting would have covered, so nothing looks different, and
+// the graphics card is spared hundreds of small pictures in every frame. "box" must hold all of it.
+const stills=new Map();
+function drawStill(ctx,key,paint,[left,top,w,h]) {
+  const m=ctx.getTransform?.();
+  if(!m || typeof document==='undefined' || !document.createElement || m.b || m.c || m.a<=0 || m.d<=0 ||
+    ctx.globalAlpha!==1 || ctx.filter && ctx.filter!=='none') {paint(ctx);return;}
+  const x0=m.a*left+m.e, y0=m.d*top+m.f, px=Math.floor(x0), py=Math.floor(y0);
+  const id=[key,m.a,m.d,x0-px,y0-py].map(v=>typeof v==='number' ? v.toFixed(4) : v).join('|');
+  let still=stills.get(id);
+  if(still) stills.delete(id);
+  else {
+    still=document.createElement('canvas');
+    still.width=Math.ceil(x0-px+m.a*w)+1;
+    still.height=Math.ceil(y0-py+m.d*h)+1;
+    const pen=still.getContext('2d');
+    pen.setTransform(m.a,0,0,m.d,m.e-px,m.f-py);
+    paint(pen);
+    if(stills.size>=60) stills.delete(stills.keys().next().value);
+  }
+  stills.set(id,still);
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.drawImage(still,px,py);
+  ctx.restore();
+}
 
 // How strongly the sun or the moon is shining, and from where. Shared with the palm.
 function lightOnSand(clock,weather) {
@@ -45,7 +73,7 @@ function outlineOf(key,draw,[w,h,ox,oy]=[300,260,150,190]) {
     if(data[i+3]<112) continue;
     left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
   }
-  if(right<0) found={empty:true};
+  if(right<0) found={empty:true,id:++outlineCount};
   else {
     // A stool stands on three feet and a row of bottles on three more, and not all of them are the same
     // distance away. Every upright strip gets the ground under its own foot.
@@ -67,7 +95,7 @@ function outlineOf(key,draw,[w,h,ox,oy]=[300,260,150,190]) {
         touching.fillRect(x-left+pad-1,low-top+pad+1+from*shadowScale,1.6,(to-from)*shadowScale);
       }
     }
-    found={touch,cuts:cuts.map((cut,i)=>cut && {sheet:cut,lift:steps[i]}).filter(Boolean),
+    found={id:++outlineCount,touch,cuts:cuts.map((cut,i)=>cut && {sheet:cut,lift:steps[i]}).filter(Boolean),
       left:(left-pad)/shadowScale-ox,top:(top-pad)/shadowScale-oy,
       wide:w2/shadowScale,high:h2/shadowScale,foot:(bottom+1)/shadowScale-oy};
   }
@@ -111,7 +139,7 @@ function castHim(target,x,y,draw) {
   pen.fillStyle='rgb(49,46,75)';
   pen.fillRect(0,0,himSheet.width,himSheet.height);
   shadowsNext.push({shape:{cuts:[{sheet:himSheet,lift:0}],left:-120,top:-150,wide:240,high:180,foot:1.5},
-    x,y,level:y+1,opacity:1,flat:false,contact:true,cast:true});
+    x,y,level:y+1,opacity:1,flat:false,contact:true,cast:true,him:true});
 }
 
 function drawShadows(ctx,clock,weather) {
@@ -125,19 +153,37 @@ function drawShadows(ctx,clock,weather) {
     const pen=shadowSheet.getContext('2d');
     pen.setTransform(1,0,0,1,0,0);
     pen.clearRect(0,0,shadowSheet.width,shadowSheet.height);
-    for(const {shape,x,y,level,opacity,flat,cast} of shadowsNow) {
-      if(flat || !cast) continue;
-      // The same slant as the palm's, for the height of every point above the sand.
-      const across=Math.max(-1.3,Math.min(1.3,(x-clock.lightX)/480*reach)), along=.126+Math.abs(across)*.12;
-      const air=Math.max(0,level-y-shape.foot);
-      pen.globalAlpha=opacity*Math.max(0,1-air/230);
-      for(const {sheet,lift} of shape.cuts) {
-        const ground=level-lift, up=ground-y;
-        pen.setTransform(shadowScale,0,-across*shadowScale,-along*shadowScale,
-          (x+across*up)*shadowScale,(ground+along*up-shadowTop)*shadowScale);
-        pen.drawImage(sheet,shape.left,shape.top,shape.wide,shape.high);
+    // Everything but him usually stands still, and the light creeps. Their shadows are laid down again
+    // only when one of them moves or the light has shifted enough to move a shadow by a tenth of a pixel.
+    const still=shadowsNow.filter(shadow=>!shadow.him && !shadow.flat && shadow.cast);
+    const lay=(shadows,pen)=>{
+      for(const {shape,x,y,level,opacity} of shadows) {
+        // The same slant as the palm's, for the height of every point above the sand.
+        const across=Math.max(-1.3,Math.min(1.3,(x-clock.lightX)/480*reach)), along=.126+Math.abs(across)*.12;
+        const air=Math.max(0,level-y-shape.foot);
+        pen.globalAlpha=opacity*Math.max(0,1-air/230);
+        for(const {sheet,lift} of shape.cuts) {
+          const ground=level-lift, up=ground-y;
+          pen.setTransform(shadowScale,0,-across*shadowScale,-along*shadowScale,
+            (x+across*up)*shadowScale,(ground+along*up-shadowTop)*shadowScale);
+          pen.drawImage(sheet,shape.left,shape.top,shape.wide,shape.high);
+        }
       }
+    };
+    const standing=[Math.round(clock.lightX*5),Math.round(reach*2000),
+      ...still.map(({shape,x,y,level,opacity})=>[shape.id,x,y,level,opacity].join(','))].join(';');
+    if(standing!==stillShadowsOf) {
+      stillShadows??=newSheet(960,540-shadowTop);
+      const back=stillShadows.getContext('2d');
+      back.setTransform(1,0,0,1,0,0);
+      back.globalAlpha=1;
+      back.clearRect(0,0,stillShadows.width,stillShadows.height);
+      lay(still,back);
+      stillShadowsOf=standing;
     }
+    pen.globalAlpha=1;
+    if(still.length) pen.drawImage(stillShadows,0,0);
+    lay(shadowsNow.filter(shadow=>shadow.him && !shadow.flat && shadow.cast),pen);
     ctx.save();
     ctx.beginPath();polygon(ctx,sand);ctx.clip();
     ctx.globalAlpha=strength;
