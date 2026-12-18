@@ -364,6 +364,39 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
   drawStanding(ctx,{p,x,y,s:size});
 }
 
+// Every light burning tonight, as the dark (lighting.js), the shadows and the lit sides of things
+// (shadows.js) need it: where the flame is, the sand under it, how far it reaches, its color and how
+// strong it is now. A fire flickers and grows when it flares; rain damps it.
+const nightLook={sticks:[150,[255,166,84],.8],matches:[132,[255,170,90],.72],gas:[140,[255,176,98],.76],
+  lantern:[112,[255,198,122],.64],battery:[92,[250,238,198],.5],jar:[72,[112,228,206],.46],disco:[66,[228,222,244],.36]};
+function nightLights(world,darkness,time,weather) {
+  const lights=[], night=ease((darkness-.12)/.5);
+  if(night<.02) return lights;
+  const lamp=world.nightLight;
+  if(lamp?.lit && !lamp.held) {
+    if(lamp.kind==='plankton') {
+      for(let i=0;i<glowingShallows.length-1;i++) {
+        const [ax,ay]=glowingShallows[i], [bx,by]=glowingShallows[i+1];
+        lights.push({x:(ax+bx)/2,y:(ay+by)/2+9,ground:(ay+by)/2+9,reach:58,color:[96,232,214],
+          strength:.34*night*(.75+.25*Math.sin(time*.8+i*1.7))});
+      }
+    } else if(nightLook[lamp.kind]) {
+      const [reach,color,strength]=nightLook[lamp.kind], {x,y}=nightPosition(lamp), fire=fireKinds.includes(lamp.kind);
+      const flare=lamp.flare ?? 0, own=lamp.kind==='lantern' && lamp.own ? .88 : 1;
+      const flicker=fire ? .9+.06*Math.sin(time*7.3)+.04*Math.sin(time*13.1+1.3) : lamp.kind==='lantern' ? .97+.03*Math.sin(time*5.1) : 1;
+      lights.push({x,y:y-12,ground:nightFoot(lamp.kind).y,reach:reach*own*(1+flare*.6),color,fire,
+        strength:Math.min(.95,strength*own*flicker*(1+flare*.4))*night*(fire ? 1-.35*(weather?.rain ?? 0) : 1)});
+    }
+  }
+  const glowing=ease((darkness-.35)/.4);
+  if(glowing>.02) for(const [id,reach,color,strength] of [['lamp',74,[255,196,112],.42],['star',40,[255,236,170],.28]]) {
+    if(!world.finds?.includes(id) || id==='lamp' && lamp?.own) continue;
+    const [px,py]=campSpot(id);
+    lights.push({x:px,y:py-9,ground:py,reach,color,strength:strength*glowing*(.92+.08*Math.sin(time*5.3)*Math.sin(time*1.9))});
+  }
+  return lights;
+}
+
 // The front edge of the sand on the right, where the shallows glow.
 const glowingShallows=[[878,362],[888,376],[785,382],[736,386],[660,394],[601,398],[560,399]];
 
@@ -385,8 +418,19 @@ function drawNightGlow(ctx,world,darkness,time,weather) {
     return;
   }
   const color=kind==='jar' ? '104,220,200' : kind==='battery' ? '238,230,190' : kind==='disco' ? '226,222,240' : '255,180,85';
-  glow(x,y-12,(fire ? 105 : kind==='disco' ? 44 : 78)*shimmer*(1+flare*.8),'rgba('+color+','+.38*night+')');
-  glow(x,y-12,18,'rgba('+color+','+.55*night+')');
+  const light=nightLights(world,darkness,time,weather)[0];
+  if(light) {
+    // The sand it lights, as wide and shallow as the dark's hole in lighting.js, then a little air around the flame.
+    const ground=light.ground, rx=light.reach*.8;
+    ctx.save();
+    ctx.translate(x,ground);
+    ctx.scale(1,.4);
+    glow(0,0,rx,'rgba('+light.color+','+.36*light.strength+')');
+    ctx.restore();
+    glow(x,y-12,(fire ? 34 : 24)*shimmer*(1+flare*.5),'rgba('+color+','+.34*night+')');
+    if(kind!=='disco') shimmerOnWater(ctx,x,ground,light,time);
+  }
+  glow(x,y-12,fire ? 13 : 11,'rgba('+color+','+.5*night+')');
   if(fire) {
     ctx.globalCompositeOperation='source-over';
     drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
@@ -417,15 +461,47 @@ function drawNightGlow(ctx,world,darkness,time,weather) {
   ctx.restore();
 }
 
+// Its light breaks up on the water in front of the sand, the way the moon's does further out.
+const fireGlints=Array.from({length:28},(_,i)=>{
+  const chance=n=>{const v=Math.sin((i+1)*37.1+n*19.7)*15731.743;return v-Math.floor(v);};
+  return {deep:chance(1)**1.3,side:chance(2)+chance(3)-1,size:.5+chance(4)*.8,pace:1+chance(5)*2.2,phase:chance(6)*Math.PI*2};
+});
+function shimmerOnWater(ctx,x,ground,light,time) {
+  const shore=ground+20, reach=light.reach*.55;
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  ctx.fillStyle='rgb('+light.color+')';
+  for(const {deep,side,size,pace,phase} of fireGlints) {
+    const y=shore+deep*reach*.5, spread=8+deep*reach*.55;
+    const flash=Math.max(0,Math.sin(time*pace+phase));
+    ctx.globalAlpha=light.strength*flash*flash*.5*(1-deep*.7)*(1-Math.abs(side)*.5);
+    if(ctx.globalAlpha<.01) continue;
+    ctx.beginPath();
+    ctx.ellipse(x+side*spread+Math.sin(time*.9+phase)*2,y,(2+deep*7)*size,.45+deep*.5,0,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 // A fire or a lantern at night throws shadows away from itself. This hands the shadow code a light
-// where the flame is, fading in as the sun goes and out again at dawn.
-function nightShade(world,clock) {
+// where the flame is, fading in as the sun goes and out again at dawn. Its flicker moves the shadows' depth.
+function nightShade(world,clock,time=0,weather) {
   const lamp=world.nightLight;
   if(!lamp?.lit || lamp.held || !['sticks','matches','gas','lantern'].includes(lamp.kind)) return clock;
   const night=ease((clock.darkness-.35)/.4);
   if(night<.02) return clock;
-  return {...clock,lightX:mix(clock.lightX,nightPosition(lamp).x,night),
-    moonlight:Math.max(clock.moonlight,(fireKinds.includes(lamp.kind) ? .8 : .55)*night),moonHeight:.25};
+  const light=nightLights(world,clock.darkness,time,weather)[0];
+  if(!light) return clock;
+  return {...clock,point:{x:light.x,y:light.ground,reach:light.reach*1.25,
+    strength:(fireKinds.includes(lamp.kind) ? .5 : .42)*light.strength/Math.max(.01,ease((clock.darkness-.12)/.5)),weight:night}};
+}
+
+// What lights the sides of things now: a low sun warmly, the moon coolly, or nothing in the middle of
+// the day when the light comes from straight above.
+function skyEdgeLight(clock,weather) {
+  const clear=(1-.45*(weather?.passing ?? 0))*(1-.9*(weather?.rain ?? 0));
+  const sun=clock.dusk*.34*clear, moon=clock.moonlight*.2*clear;
+  return sun>moon ? {x:clock.lightX,color:[255,174,108],strength:sun} : {x:clock.moonX,color:[176,200,255],strength:moon};
 }
 
 // Only at a natural break. In particular, nothing in this routine wakes him up. The housewarming

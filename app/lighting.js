@@ -32,36 +32,71 @@ function islandClock(seconds, startHour, lunarStart=0) {
   return { hour, darkness, dusk, lunarAngle, moonX, moonY, moonHeight, sunlight, moonlight, lightX };
 }
 
+// The trunk leans, so the leaves are well to the right of its foot and high above the sand. Their shadow
+// lands where the light carries them, by the same rule as every other shadow (shadows.js): under the
+// crown at noon, far along the sand late in the day, and away from the flame at night.
+const palmCrown={x:293,up:214};
 function drawPalmShadow(ctx, clock, weather) {
-  const {strength,reach:slant}=lightOnSand(clock,weather);
+  const {strength,reach,point}=lightOnSand(clock,weather);
   if(strength<.005) return;
   const baseX=191, baseY=345;
-  const distance=(baseX-clock.lightX)/480;
-  const reach=Math.max(-145,Math.min(145,distance*111*slant));
-  const endX=baseX+reach, endY=baseY+14+Math.abs(reach)*.12;
+  const {across,along,fade}=shadowSlant({x:clock.lightX,reach,point},palmCrown.x,baseY);
+  if(strength*fade<.005) return;
+  const endX=palmCrown.x+across*palmCrown.up, endY=baseY+along*palmCrown.up;
+  // Painted once, blurred, and copied until the light or the wind moves it enough to see.
+  const turn=Math.round((across*.12+Math.sin(weather.leg*1.9)*weather.gust*.035)*250)/250;
+  // How dark it is changes with every flicker of a fire, so that is left to the copy.
+  const key=[Math.round(endX*2),Math.round(endY*2),turn,Math.abs(ctx.getTransform().a).toFixed(2)].join('|');
+  if(typeof document==='undefined' || !document.createElement) {paintPalmShadow(ctx,baseX,baseY,endX,endY,turn,strength*fade,0);return;}
+  if(key!==palmShade.key) {
+    const scale=Math.abs(ctx.getTransform().a);
+    palmShade.sheet??=document.createElement('canvas');
+    const sheet=palmShade.sheet, w=Math.ceil(960*scale/2), h=Math.ceil(120*scale/2);
+    if(sheet.width!==w || sheet.height!==h) {sheet.width=w;sheet.height=h;}
+    const pen=sheet.getContext('2d');
+    pen.setTransform(1,0,0,1,0,0);
+    pen.clearRect(0,0,w,h);
+    pen.save();
+    pen.setTransform(scale/2,0,0,scale/2,0,-300*scale/2);
+    pen.beginPath(); polygon(pen,sand); pen.clip();
+    paintPalmShadow(pen,baseX,baseY,endX,endY,turn,1,1.2*scale);
+    pen.restore();
+    palmShade.key=key;
+  }
   ctx.save();
-  ctx.beginPath(); polygon(ctx,sand); ctx.clip();
-  ctx.fillStyle='rgba(49,46,75,'+strength+')';
+  ctx.globalAlpha*=strength*fade;
+  ctx.drawImage(palmShade.sheet,0,300,960,120);
+  ctx.restore();
+}
+const palmShade={key:'',sheet:null};
+
+function paintPalmShadow(ctx,baseX,baseY,endX,endY,turn,depth,blur) {
+  ctx.save();
+  // Leaves let light through between them, so their shade is soft and a little lighter than a solid thing's.
+  ctx.fillStyle='rgba(49,46,75,'+depth*.85+')';
+  if(blur) ctx.filter='blur('+blur.toFixed(2)+'px)';
   ctx.beginPath();
-  polygon(ctx,[[baseX-11,baseY-3],[baseX+11,baseY-4],[endX+6,endY+4],[endX-4,endY+3]]);
+  polygon(ctx,[[baseX-10,baseY-2],[baseX+10,baseY-3],[endX+4,endY+2],[endX-3,endY+3]]);
   ctx.fill();
   ctx.translate(endX,endY);
-  ctx.scale(1.3,1.3);
-  ctx.rotate(reach*.002+Math.sin(weather.leg*1.9)*weather.gust*.035);
-  for(const [angle,length,thickness] of [[-.8,35,6],[-.3,38,6],[.24,36,7],[.75,31,6],[1.2,23,5],[2.2,23,5],[2.8,28,5]]) {
+  // Seen across the sand, the crown of leaves, about 250 wide, throws a wide and shallow shadow. The leaves
+  // are one shape, so where they cross the shadow is no darker.
+  ctx.scale(2.3,.95);
+  ctx.rotate(turn);
+  ctx.beginPath();
+  for(const [angle,length,thickness] of [[-.8,48,7],[-.3,54,7],[.24,52,8],[.75,44,7],[1.25,30,6],[2.2,34,6],[2.8,48,7],[3.35,52,7],[3.9,40,6],[4.6,26,5]]) {
     ctx.save();
     ctx.rotate(angle);
-    ctx.beginPath();
     ctx.moveTo(0,0);
     ctx.quadraticCurveTo(length*.54,-thickness*1.4,length,-thickness*.15);
     ctx.quadraticCurveTo(length*.54,thickness,0,0);
-    ctx.fill();
     ctx.restore();
   }
+  ctx.fill('nonzero');
   ctx.restore();
 }
 
-function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide) {
+function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, lights=[]) {
   const {darkness,dusk}=clock;
   if(dusk>.01) {
     const sunset=ctx.createLinearGradient(0,105,0,330);
@@ -72,14 +107,8 @@ function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide) {
     ctx.fillRect(0,98,960,235);
   }
   if(darkness<.02) return;
-  ctx.globalCompositeOperation='multiply';
-  const blue=ctx.createLinearGradient(0,0,0,540);
-  blue.addColorStop(0,'rgba(16,24,57,'+(.96*darkness)+')');
-  blue.addColorStop(.52,'rgba(33,58,99,'+(.82*darkness)+')');
-  blue.addColorStop(1,'rgba(36,76,111,'+(.75*darkness)+')');
-  ctx.fillStyle=blue;
-  ctx.fillRect(0,0,960,540);
-  ctx.globalCompositeOperation='source-over';
+  // A full moon lights the whole island a little. On a night with no moon it is darker.
+  drawNightVeil(ctx,darkness*(1-.08*clock.moonlight),lights);
   const clear=(1-.45*weather.passing)*(1-.95*weather.rain);
   const {moonX,moonHeight}=clock;
   const illumination=(1-Math.cos(clock.lunarAngle))/2;
@@ -105,6 +134,55 @@ function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide) {
   }
   drawMoonPath(ctx,moonX,time,moonAlpha*illumination*moonHeight,426,527);
   ctx.globalAlpha=1;
+}
+
+// The dark of night, laid over everything with a hole where each light reaches: a wide, shallow pool on
+// the sand, the way the ground is seen, and a rounder one in the air around the flame. Inside the pool
+// things keep their own colors, and the light's color is added after (nightfall.js).
+let veil;
+function drawNightVeil(ctx,depth,lights) {
+  const paint=pen=>{
+    const blue=pen.createLinearGradient(0,0,0,540);
+    blue.addColorStop(0,'rgba(16,24,57,'+(.96*depth)+')');
+    blue.addColorStop(.52,'rgba(33,58,99,'+(.82*depth)+')');
+    blue.addColorStop(1,'rgba(36,76,111,'+(.75*depth)+')');
+    pen.fillStyle=blue;
+    pen.fillRect(0,0,960,540);
+  };
+  const lit=lights.filter(light=>light.strength>.01);
+  ctx.globalCompositeOperation='multiply';
+  if(!lit.length || typeof document==='undefined' || !document.createElement) {
+    paint(ctx);
+    ctx.globalCompositeOperation='source-over';
+    return;
+  }
+  // Half size is plenty for something this soft.
+  veil??=Object.assign(document.createElement('canvas'),{width:480,height:270});
+  const pen=veil.getContext('2d');
+  pen.setTransform(.5,0,0,.5,0,0);
+  pen.globalCompositeOperation='source-over';
+  pen.clearRect(0,0,960,540);
+  paint(pen);
+  pen.globalCompositeOperation='destination-out';
+  const hole=(x,y,rx,ry,strength)=>{
+    pen.save();
+    pen.translate(x,y);
+    pen.scale(1,ry/rx);
+    const fall=pen.createRadialGradient(0,0,0,0,0,rx);
+    fall.addColorStop(0,'rgba(0,0,0,'+strength+')');
+    fall.addColorStop(.35,'rgba(0,0,0,'+strength*.62+')');
+    fall.addColorStop(.7,'rgba(0,0,0,'+strength*.2+')');
+    fall.addColorStop(1,'rgba(0,0,0,0)');
+    pen.fillStyle=fall;
+    pen.fillRect(-rx,-rx,rx*2,rx*2);
+    pen.restore();
+  };
+  for(const {x,y,ground,reach,strength} of lit) {
+    hole(x,ground,reach,reach*.4,strength);
+    hole(x,y,reach*.55,reach*.55,strength*.75);
+  }
+  ctx.drawImage(veil,0,0,960,540);
+  ctx.globalCompositeOperation='source-over';
 }
 
 const heavensHeight=330;

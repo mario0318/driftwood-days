@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.18
+
+- Fires and lamps light the island at night. Each one makes a pool of light on the sand, and the castaway and the things near it are lit on the side facing it.
+- Shadows fall away from a fire or lantern, and the palm's shade lands under its leaves.
+- Firelight glints on the water in front of the beach.
+
 ## 0.9.17
 
 - He lights something every night, and in a different way each time: sticks, matches, a lantern, a jar of glowing seawater and more.

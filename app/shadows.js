@@ -11,7 +11,7 @@ const shadowTop=300, shadowScale=1.5;
 const flatThings=new Set(['paper','cloth','palm-mat','card-heart','tablet','tablet-on','tablet-nosim','coin','chess','sand-art']);
 // Light does not cast a shadow.
 const unshaded=new Set(['beam','burst','bang','dust','drop','flame','heart','notes','puff','shine','spark','splash','spray','glow','zzz','raincloud']);
-const shadowLight={target:null,x:480,reach:.8,strength:.25};
+const shadowLight={target:null,x:480,reach:.8,strength:.25,point:null};
 const outlines=new Map();
 let shadowsNow=[], shadowsNext=[], shadowSheet=null, himSheet=null, stillShadows=null, stillShadowsOf='', outlineCount=0;
 
@@ -43,11 +43,32 @@ function drawStill(ctx,key,paint,[left,top,w,h]) {
   ctx.restore();
 }
 
-// How strongly the sun or the moon is shining, and from where. Shared with the palm.
+// How strongly the sun or the moon is shining, and from where. Shared with the palm. A fire or a lamp
+// on the sand (clock.point, from nightShade) is close and low, so it outshines the moon near it.
 function lightOnSand(clock,weather) {
-  const strength=Math.min(1,clock.sunlight*5)*(.2+clock.sunlight*.13)+clock.moonlight*.18;
-  return {strength:strength*(1-weather.rain*.85-weather.passing*.38),
-    reach:1/(.42+clock.sunlight*.8+clock.moonHeight*.1)};
+  const sky=(Math.min(1,clock.sunlight*5)*(.2+clock.sunlight*.13)+clock.moonlight*.24)*(1-weather.rain*.85-weather.passing*.38);
+  const point=clock.point;
+  return {strength:point ? mix(sky,point.strength,point.weight) : sky,
+    reach:1/(.42+clock.sunlight*.8+clock.moonHeight*.1),point};
+}
+
+// Which way, and how far, the shadow of a point "up" above the sand at x leans. The sun and the moon
+// are far off, so every shadow leans the same way. A flame sits on the sand among things, so a shadow
+// runs straight away from it, back over the sand for things behind it and forward for things in front,
+// longer the closer they stand, and fainter the further they are from it.
+function shadowSlant(light,x,level) {
+  const across=Math.max(-1.3,Math.min(1.3,(x-light.x)/480*light.reach));
+  let slant={across,along:.126+Math.abs(across)*.12,fade:1};
+  const point=light.point;
+  if(point?.weight>.01) {
+    const dx=x-point.x, dy=(level-point.y)*2.6, far=Math.hypot(dx,dy)||1;
+    // The flame is about this high, so things right beside it throw the longest shadows.
+    const lean=Math.min(1.5,Math.max(.25,46/far)), ux=dx/far, uy=dy/far;
+    const near={across:ux*lean,along:uy*lean/2.6,fade:Math.max(0,1-far/point.reach)**1.4};
+    slant={across:mix(slant.across,near.across,point.weight),along:mix(slant.along,near.along,point.weight),
+      fade:mix(1,near.fade,point.weight)};
+  }
+  return slant;
 }
 
 function newSheet(w,h) {
@@ -143,8 +164,8 @@ function castHim(target,x,y,draw) {
 }
 
 function drawShadows(ctx,clock,weather) {
-  const {strength,reach}=lightOnSand(clock,weather);
-  Object.assign(shadowLight,{target:ctx,x:clock.lightX,reach,strength});
+  const {strength,reach,point}=lightOnSand(clock,weather);
+  Object.assign(shadowLight,{target:ctx,x:clock.lightX,reach,strength,point});
   shadowsNow=shadowsNext;
   shadowsNext=[];
   if(!shadowsNow.length) return;
@@ -159,9 +180,10 @@ function drawShadows(ctx,clock,weather) {
     const lay=(shadows,pen)=>{
       for(const {shape,x,y,level,opacity} of shadows) {
         // The same slant as the palm's, for the height of every point above the sand.
-        const across=Math.max(-1.3,Math.min(1.3,(x-clock.lightX)/480*reach)), along=.126+Math.abs(across)*.12;
+        const {across,along,fade}=shadowSlant(shadowLight,x,level);
         const air=Math.max(0,level-y-shape.foot);
-        pen.globalAlpha=opacity*Math.max(0,1-air/230);
+        pen.globalAlpha=opacity*fade*Math.max(0,1-air/230);
+        if(pen.globalAlpha<.01) continue;
         for(const {sheet,lift} of shape.cuts) {
           const ground=level-lift, up=ground-y;
           pen.setTransform(shadowScale,0,-across*shadowScale,-along*shadowScale,
@@ -171,6 +193,7 @@ function drawShadows(ctx,clock,weather) {
       }
     };
     const standing=[Math.round(clock.lightX*5),Math.round(reach*2000),
+      point ? [point.x,point.y,Math.round(point.weight*50)].join(',') : '',
       ...still.map(({shape,x,y,level,opacity})=>[shape.id,x,y,level,opacity].join(','))].join(';');
     if(standing!==stillShadowsOf) {
       stillShadows??=newSheet(960,540-shadowTop);
@@ -211,4 +234,62 @@ function drawShadows(ctx,clock,weather) {
     }
     ctx.restore();
   }
+}
+
+// Light on the things themselves. A flame or a lamp lights the side of everything near it that faces it,
+// a low sun or the moon the side that faces the sky, and the far side stays dark. Each thing's outline is
+// the one its shadow was cut from, filled with a fade from its lit side to its dark side and laid over it.
+const litEdges=new Map();
+let litSheet=null;
+// Still things keep their lit side once it is made, by shape, side and color; his changes every picture.
+function litEdgeOf(shape,angle,[r,g,b],keep) {
+  const key=shape.id+'|'+angle+'|'+r+','+g+','+b;
+  let found=keep && litEdges.get(key);
+  if(found) return found;
+  found=keep ? document.createElement('canvas') : (litSheet??=document.createElement('canvas'));
+  const w=Math.ceil(shape.wide*shadowScale), h=Math.ceil(shape.high*shadowScale);
+  if(found.width!==w || found.height!==h) {found.width=w;found.height=h;}
+  const pen=found.getContext('2d');
+  pen.globalCompositeOperation='source-over';
+  pen.clearRect(0,0,w,h);
+  for(const {sheet} of shape.cuts) pen.drawImage(sheet,0,0,w,h);
+  const cx=w/2, cy=h/2, ux=Math.cos(angle*Math.PI/8), uy=Math.sin(angle*Math.PI/8);
+  const half=Math.max(8,Math.abs(ux)*w/2+Math.abs(uy)*h/2);
+  const side=pen.createLinearGradient(cx+ux*half,cy+uy*half,cx-ux*half*.2,cy-uy*half*.2);
+  side.addColorStop(0,`rgba(${r},${g},${b},1)`);side.addColorStop(.45,`rgba(${r},${g},${b},.42)`);side.addColorStop(1,`rgba(${r},${g},${b},0)`);
+  // The outline only says where the thing is; the fade in the light's own color takes its place.
+  pen.globalCompositeOperation='source-in';
+  pen.fillStyle=side;
+  pen.fillRect(0,0,w,h);
+  pen.globalCompositeOperation='source-over';
+  if(keep) {
+    litEdges.set(key,found);
+    if(litEdges.size>160) litEdges.delete(litEdges.keys().next().value);
+  }
+  return found;
+}
+
+// "lights" are {x,y,reach,color:[r,g,b],strength}; "sky" is the far light, with x, color and strength.
+function drawLitEdges(ctx,lights,sky) {
+  if(typeof document==='undefined' || !document.createElement) return;
+  const things=shadowsNext.filter(thing=>!thing.flat && thing.shape.cuts?.length);
+  if(!things.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  for(const thing of things) {
+    const {shape,x,y,opacity}=thing, midX=x+shape.left+shape.wide/2, midY=y+shape.top+shape.high/2;
+    const lay=(angle,color,strength)=>{
+      if(strength*opacity<.03) return;
+      const edge=litEdgeOf(shape,(Math.round(angle/(Math.PI/8))+16)%16,color,!thing.him);
+      ctx.globalAlpha=Math.min(1,strength*opacity);
+      ctx.drawImage(edge,x+shape.left,y+shape.top,shape.wide,shape.high);
+    };
+    if(sky?.strength>.03) lay(Math.atan2(-.55,sky.x>midX ? 1 : -1),sky.color,sky.strength);
+    for(const light of lights) {
+      const dx=light.x-midX, dy=(light.y-midY)*1.4, far=Math.hypot(dx,dy);
+      if(far<6 || far>light.reach) continue;
+      lay(Math.atan2(dy,dx),light.color,light.strength*(1-far/light.reach)**1.2);
+    }
+  }
+  ctx.restore();
 }

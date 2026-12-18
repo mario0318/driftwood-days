@@ -20,6 +20,7 @@ button:disabled{opacity:.6}
 <div class="slider"><label for="ambience">Surf and weather</label><input id="ambience" type="range" min="0" max="100"><output id="ambient-level" for="ambience" aria-hidden="true"></output></div>
 <button id="save" disabled>Save</button>
 <p role="status"></p>
+<script src="island-record.js"></script>
 <script>
 const field=id=>document.getElementById(id);
 const title=field('title'), pace=field('pace'), sound=field('sound'), volume=field('volume');
@@ -31,7 +32,7 @@ function update() {
   ambientLevel.value=ambience.value+'%';
 }
 sound.onchange=volume.oninput=ambience.oninput=update;
-dd.get().then(settings=>{
+dd.get().then(raw=>islandRecord.settings(raw)).then(settings=>{
   title.checked=settings.showHud;
   pace.value=settings.frequency;
   sound.checked=settings.sound;
@@ -42,8 +43,12 @@ dd.get().then(settings=>{
 }).catch(()=>{status.textContent='Settings could not be loaded.';});
 save.onclick=async()=>{
   save.disabled=true;
-  try {await dd.save({showHud:title.checked,frequency:pace.value,sound:sound.checked,volume:Number(volume.value),
-    ambience:Number(ambience.value)});close();}
+  try {
+    const settings=islandRecord.settings({showHud:title.checked,frequency:pace.value,sound:sound.checked,
+      volume:Number(volume.value),ambience:Number(ambience.value)});
+    await dd.save(settings);
+    close();
+  }
   catch {status.textContent='Settings could not be saved.';save.disabled=false;save.focus();}
 };
 </script></html>

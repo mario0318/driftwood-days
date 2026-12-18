@@ -287,7 +287,7 @@ function coast(time,weatherTime,weather,phases,clock) {
   poseRaft(phases,weather,pastime?.raft);
   drawRaftReflection(ctx);
   // At night his fire or lantern decides which way shadows fall (nightfall.js).
-  const shade=nightShade(islandWorld,clock);
+  const shade=nightShade(islandWorld,clock,time,weather);
   drawPalmShadow(ctx,shade,weather);
   drawShadows(ctx,shade,weather);
   drawBreakers(ctx,weatherTime,weather,phases,liveSea);
@@ -957,6 +957,7 @@ function draw(now) {
   if(behindPalm) pastime?.drawBeforePalm(ctx);
   if(story) storyEvent(ctx,story,x,ground,settle,false);
   drawWeather(ctx,weatherTime,weather,'sky',weatherPhases);
+  const lights=nightLights(islandWorld,clock.darkness,time,weather);
   drawSkyLights(ctx,clock,time,weather,sky=>{
     drawClouds(sky,driftingClouds,weather,weatherPhases,clock);
     drawClouds(sky,driftingClouds,weather,weatherPhases,clock);
@@ -971,11 +972,12 @@ function draw(now) {
       storyEvent(sky,story,x,ground,settle,false);
       brush=ctx;
     }
-  });
+  },lights);
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
   drawCampGlow(islandWorld,clock.darkness,time);
   drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
+  drawLitEdges(ctx,lights,skyEdgeLight(clock,weather));
   drawHolidayGlow(ctx,holiday?.tag,clock.darkness,time);
   if(story) storyEvent(ctx,story,x,ground,settle,true);
   if (!story && effect>0 && luminous) payoff(guest,motion,destination,effect,payoffOpacity,
@@ -1016,11 +1018,12 @@ const actionSheets = Object.fromEntries(['hands','ground','play'].map(name =>
     name==='ground'?.60:.45,rows,name==='hands'?{
       landmarks:castawayLandmarks.idle,referenceBodyHeight:castawayLandmarks.standingHeight,
     }:{})]));
-const preferences = Promise.resolve().then(() => window.dd?.get()).catch(() => undefined);
+const preferences = Promise.resolve().then(() => window.dd?.get())
+  .then(raw => islandRecord.settings(raw)).catch(() => islandRecord.settings());
 // Every screen shows the same island. Only the main one keeps the record.
 const continueHistory=params.get('continue')==='1' && Boolean(window.dd?.history);
 const sameIsland=params.has('continue') && Boolean(window.dd?.history);
-const episodeHistory=sameIsland ? window.dd.history().catch(() => ({})) : Promise.resolve({});
+const episodeHistory=sameIsland ? window.dd.history().then(raw => islandRecord.history(raw)).catch(() => ({})) : Promise.resolve({});
 const seaReady = background.decode().then(()=>loadSea(background));
 Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBook,
   ...Object.values(actionSheets),frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
@@ -1070,8 +1073,10 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
   islandWorld.nextHut ||= settledIn ? Date.now()+hutGap(Math.random) : laterBy(5+Math.random()*7);
   let lastHistory=history;
   const saveHistory=continueHistory ? value=>{
-    lastHistory=value;
-    window.dd.saveHistory({...value,world:islandWorld}).catch(console.warn);
+    const clean=islandRecord.historyForSave({...value,world:islandWorld});
+    if(!clean) return;
+    lastHistory=clean;
+    window.dd.saveHistory(clean).catch(console.warn);
   } : undefined;
   saveWorld=saveHistory ? ()=>saveHistory(lastHistory) : undefined;
   const possible=(title,darkness)=>pastimes.get(title).when?.(islandWorld,darkness) ?? true;
