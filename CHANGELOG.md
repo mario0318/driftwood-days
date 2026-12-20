@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.19
+
+- Nights are brighter, even without a moon. Fires flicker, the flashlight shines a steady cool white, and the mirror ball throws moving beams of color across the sand.
+- He puts his light in a different spot each evening and sleeps beside it.
+- Hats sit down on his head.
+- He keeps what he finds behind the palm, and fetches something out when he wants it.
+- Sometimes a chest washes in and stands on the beach for a day or three. It never stays, and it doesn't always leave the same way.
+- More happens. There's something new every quarter of an hour or so, and the big surprises come back sooner.
+
 ## 0.9.18
 
 - Fires and lamps light the island at night. Each one makes a pool of light on the sand, and the castaway and the things near it are lit on the side facing it.

@@ -107,8 +107,7 @@ function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, light
     ctx.fillRect(0,98,960,235);
   }
   if(darkness<.02) return;
-  // A full moon lights the whole island a little. On a night with no moon it is darker.
-  drawNightVeil(ctx,darkness*(1-.08*clock.moonlight),lights);
+  drawNightVeil(ctx,darkness,clock.moonlight*(1-.5*weather.passing)*(1-.7*weather.rain),lights);
   const clear=(1-.45*weather.passing)*(1-.95*weather.rain);
   const {moonX,moonHeight}=clock;
   const illumination=(1-Math.cos(clock.lunarAngle))/2;
@@ -138,14 +137,15 @@ function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, light
 
 // The dark of night, laid over everything with a hole where each light reaches: a wide, shallow pool on
 // the sand, the way the ground is seen, and a rounder one in the air around the flame. Inside the pool
-// things keep their own colors, and the light's color is added after (nightfall.js).
+// a thing shows in the light's own color, and the glow is added after (nightfall.js).
 let veil;
-function drawNightVeil(ctx,depth,lights) {
+// Starlight alone is enough to see every object by. A full moon lights the island well.
+function drawNightVeil(ctx,depth,moonlight,lights) {
   const paint=pen=>{
     const blue=pen.createLinearGradient(0,0,0,540);
-    blue.addColorStop(0,'rgba(16,24,57,'+(.96*depth)+')');
-    blue.addColorStop(.52,'rgba(33,58,99,'+(.82*depth)+')');
-    blue.addColorStop(1,'rgba(36,76,111,'+(.75*depth)+')');
+    blue.addColorStop(0,'rgba(22,32,74,'+(.93-.1*moonlight)*depth+')');
+    blue.addColorStop(.52,'rgba(44,74,124,'+(.7-.24*moonlight)*depth+')');
+    blue.addColorStop(1,'rgba(44,86,128,'+(.66-.22*moonlight)*depth+')');
     pen.fillStyle=blue;
     pen.fillRect(0,0,960,540);
   };
@@ -164,15 +164,15 @@ function drawNightVeil(ctx,depth,lights) {
   pen.clearRect(0,0,960,540);
   paint(pen);
   pen.globalCompositeOperation='destination-out';
-  const hole=(x,y,rx,ry,strength)=>{
+  const hole=(x,y,rx,ry,strength,color='0,0,0')=>{
     pen.save();
     pen.translate(x,y);
     pen.scale(1,ry/rx);
     const fall=pen.createRadialGradient(0,0,0,0,0,rx);
-    fall.addColorStop(0,'rgba(0,0,0,'+strength+')');
-    fall.addColorStop(.35,'rgba(0,0,0,'+strength*.62+')');
-    fall.addColorStop(.7,'rgba(0,0,0,'+strength*.2+')');
-    fall.addColorStop(1,'rgba(0,0,0,0)');
+    fall.addColorStop(0,'rgba('+color+','+strength+')');
+    fall.addColorStop(.35,'rgba('+color+','+strength*.62+')');
+    fall.addColorStop(.7,'rgba('+color+','+strength*.2+')');
+    fall.addColorStop(1,'rgba('+color+',0)');
     pen.fillStyle=fall;
     pen.fillRect(-rx,-rx,rx*2,rx*2);
     pen.restore();
@@ -180,6 +180,13 @@ function drawNightVeil(ctx,depth,lights) {
   for(const {x,y,ground,reach,strength} of lit) {
     hole(x,ground,reach,reach*.4,strength);
     hole(x,y,reach*.55,reach*.55,strength*.75);
+  }
+  // Then each light shows things in its own color, so yellow sand turns pale under a flashlight and
+  // pink under a pink beam.
+  pen.globalCompositeOperation='destination-over';
+  for(const {x,y,ground,reach,strength,tint} of lit) if(tint) {
+    hole(x,ground,reach,reach*.4,strength,tint);
+    hole(x,y,reach*.5,reach*.5,strength*.6,tint);
   }
   ctx.drawImage(veil,0,0,960,540);
   ctx.globalCompositeOperation='source-over';

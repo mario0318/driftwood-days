@@ -119,6 +119,9 @@ const episodes = [
   ['Lines in the sand',408,'crouch','','crab','approach','long'],
   ['A clear head',520,'sit','','bird','perch','long'],
   ['A roof of his own',604,'work','plank','plank','wash','camp'],
+  // The chest the sea lends him, in sea-chest.js. It comes at random, stands about for a while and is taken away.
+  ['A chest in the water',540,'reach','','plank','wash','camp'],
+  ['Somebody wants the chest',520,'look','','ufo','hover','camp'],
 ];
 
 const ease = x => (x = Math.max(0, Math.min(1, x)), x * x * (3 - 2 * x));
@@ -174,13 +177,14 @@ const historyLimit = 64;
 
 // How often things happen, counted on the real clock and never in scenes. People leave this on all
 // day, so what matters is how long ago he last saw something, also across restarts.
+// Something new comes round every quarter of an hour or so.
 const minute = 6e4, hour = 60*minute, day = 24*hour;
 const quietScene = 'A quiet while';
 const nightScenes = new Set(['Midnight on the sandbar','Rockets red glare','Moonlit sail','Star chart','The belt of Orion','Midnight tea','Bioluminescent tide']);
 // Long scenes in which something happens to him. Each has to wait its own turn. The other long
 // ones are just how he passes the day.
-const happenings = {'Special delivery':9*day,'The raft has plans':5*day,'No service':3*day};
-const calmGaps = {'Lines in the sand':22*hour,'A clear head':9*hour,'Dead to the world':9*hour};
+const happenings = {'Special delivery':3*day,'The raft has plans':2*day,'No service':1.5*day};
+const calmGaps = {'Lines in the sand':10*hour,'A clear head':5*hour,'Dead to the world':6*hour};
 
 function makeDirector(random = Math.random, date = () => new Date(), frequency = 'easy', catalog = episodes,
   history = {}, onHistory, possible = () => true, now = Date.now) {
@@ -221,7 +225,7 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
   const big = longs.filter(event => happenings[event[0]]);
   const eventful = catalog.filter(event => event !== quiet && !calm.includes(event));
   // He is not in the middle of something every time the screen comes on.
-  const settled = opened+random()*25*minute*scale;
+  const settled = opened+random()*4*minute*scale;
 
   const anyOf = events => events[Math.floor(random()*events.length)];
   const oldestOf = events => {
@@ -233,25 +237,25 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
     const night = darkness >= .55;
     const suits = event => night || !nightScenes.has(event[0]);
     const lastEvent = newest(eventful);
-    if (now() >= settled && due(lastEvent,since-40*minute*scale,35*minute,70*minute)) {
-      // Something for the island: a find, a costume, the next part of the hut. One a day at most.
+    if (now() >= settled && due(lastEvent,since-12*minute*scale,9*minute,20*minute)) {
+      // Something for the island: a find, a costume, the chest, the next part of the hut. A few a day at most.
       const errand = errands.filter(event => possible(event[0],darkness));
-      if (errand.length && due(newest(errands),since-day,20*hour,28*hour)) return oldestOf(errand);
-      // About once a day before a holiday, and every few hours on the day itself.
+      if (errand.length && due(newest(errands),since-day,4*hour,7*hour)) return oldestOf(errand);
+      // Three or four times a day before a holiday, and every couple of hours on the day itself.
       const holiday = holidayAt(typeof date === 'function' ? date() : date);
       const festive = holiday ? tagged(holiday.tag).filter(suits) : [];
-      if (festive.length && due(newest(tagged(holiday.tag)),since-2*day,...(holiday.peak ? [2.4*hour,3.2*hour] : [20*hour,28*hour]))) return oldestOf(festive);
-      // Engines, pianos, saucers and whales. Days apart, and the same one not for a month.
-      const grand = spectacles.filter(event => suits(event) && age(event) > 30*day*scale);
-      if (grand.length && due(newest(spectacles),since-1.5*day,1.6*day,3.2*day)) {
+      if (festive.length && due(newest(tagged(holiday.tag)),since-2*day,...(holiday.peak ? [1.4*hour,2*hour] : [5*hour,8*hour]))) return oldestOf(festive);
+      // Engines, pianos, saucers and whales. Hours apart, and the same one not for a week.
+      const grand = spectacles.filter(event => suits(event) && age(event) > 7*day*scale);
+      if (grand.length && due(newest(spectacles),since-8*hour,5*hour,10*hour)) {
         const fresh = grand.filter(event => !seen.has(event[0]));
         return anyOf(fresh.length ? fresh : grand);
       }
       const turns = big.filter(event => age(event) > happenings[event[0]]*scale && possible(event[0],darkness));
-      if (turns.length && due(newest(big),since-day,day,2*day) && random() < .4) return oldestOf(turns);
-      const visits = night ? sleeps.filter(event => age(event) > 8*day*scale) : [];
-      if (visits.length && due(newest(sleeps),since-day,day,2*day) && random() < .5) return oldestOf(visits);
-      const stories = everyday.filter(event => suits(event) && age(event) > 5*day*scale);
+      if (turns.length && due(newest(big),since-day,4*hour,8*hour) && random() < .5) return oldestOf(turns);
+      const visits = night ? sleeps.filter(event => age(event) > 2*day*scale) : [];
+      if (visits.length && due(newest(sleeps),since-day,3*hour,6*hour) && random() < .5) return oldestOf(visits);
+      const stories = everyday.filter(event => suits(event) && age(event) > 18*hour*scale);
       const lately = new Set(recent.slice(-3).map(title => episodeFamily(byTitle.get(title))));
       const other = stories.filter(event => !lately.has(episodeFamily(event)));
       if (stories.length) return anyOf(other.length ? other : stories);
@@ -259,7 +263,7 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
     // How he passes the time. He sleeps at night, and the rest comes round when he last did it longest ago.
     const pastime = calm.filter(event => possible(event[0],darkness) &&
       age(event) > scale*(night && event[0] === 'Dead to the world' ? 2.5*hour : calmGaps[event[0]] ?? 5*hour));
-    if (pastime.length && due(newest(calm),since-45*minute*scale,40*minute,85*minute)) {
+    if (pastime.length && due(newest(calm),since-30*minute*scale,25*minute,50*minute)) {
       const bed = night && pastime.find(event => event[0] === 'Dead to the world');
       return bed || oldestOf(pastime);
     }

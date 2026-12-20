@@ -16,7 +16,7 @@ const {episodes,stories,storyPoses,storySounds,keyframedBeats,addedSceneAction,c
 );
 const allTitles=new Set(episodes.map(([title])=>title));
 const ordered=keys=>keys.every(([at],i)=>Number.isFinite(at) && (i===0 || keys[i-1][0]<at));
-assert.equal(episodes.length,109);
+assert.equal(episodes.length,111);
 assert.equal(episodes.filter(event=>event[6]==='long').length,9);
 assert.equal(allTitles.size,episodes.length);
 assert.equal(catalogPolish.size,93);

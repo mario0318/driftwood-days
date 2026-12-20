@@ -348,8 +348,11 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
       const end=scene.catalog?.keeps.includes(sprite) ? Infinity : held[1];
       if(scene.leftover || t<start || t>=end) return null;
       const [offsetX,offsetY]=sprite.o ?? [0,0];
-      if(!sprite.hold) return handleCatalogPropIfNeeded(sprite,
-        [scene.headAt.x+offsetX*face,scene.headAt.y+offsetY,size*face,rotation*face]);
+      if(!sprite.hold) {
+        const [hatX,hatY,lean]=seatHat(sprite.p,scene,[offsetX,offsetY]);
+        return handleCatalogPropIfNeeded(sprite,
+          [scene.headAt.x+hatX*face,scene.headAt.y+hatY,size*face,(rotation+lean)*face]);
+      }
       // Something carried in or on another object rides along with it.
       const carrier=sprite.o && sprites.find(other=>other!==sprite && other.hold && !other.o &&
         t>=other.hold[0] && (t<other.hold[1] || scene.catalog?.keeps.includes(other)));

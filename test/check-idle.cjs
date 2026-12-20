@@ -4,7 +4,7 @@
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm');
 const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf8');
 const files=['episodes','acting','stories','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes'];
-if(fs.existsSync(path.join(__dirname,'../app/quiet-time.js'))) files.push('quiet-time','lighting','nightfall');
+if(fs.existsSync(path.join(__dirname,'../app/quiet-time.js'))) files.push('quiet-time','sea-chest','lighting','nightfall');
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,camp,costumes,episodes}=vm.runInContext(files.map(source).join('\n')+
   '\n({pastimes,createPastime,emptyWorld,camp,costumes,episodes})',context);
@@ -25,6 +25,8 @@ for(const title of pastimes.keys()) {
       finds:run%3===0 ? ['shells','coconuts'] : title==='Something for the collection' ? ids.slice(0,run%ids.length) : ids.slice(0,2+run%12)};
     if(title==='Something to wear') world.wanted=Object.keys(costumes)[run%Object.keys(costumes).length];
     if(title==='Housewarming') world.finds=ids;
+    if(title==='Somebody wants the chest') world.chest={x:[690,326,455][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
+    if(title==='A quiet while' && run%2) world.chest={x:455,y:352,at:Date.now(),until:Date.now()+9e7,end:'gulls'};
     if(title==='A roof of his own') world.hut=run%11;
     if(title==='A quiet while') world.hut=run%2 ? 10 : 0;
     if(!(pastimes.get(title).when?.(world,0) ?? true)) continue;

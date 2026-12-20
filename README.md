@@ -43,9 +43,9 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
   </tr>
 </table>
 
-There are 109 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win.
+There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win.
 
-The big surprises are days apart on purpose, and you won't see the same one again for about a month. Holidays get their own scenes and decorations.
+The big surprises are hours apart on purpose, and the same one stays away for days. Holidays get their own scenes and decorations.
 
 ### He's building something
 

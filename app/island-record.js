@@ -64,6 +64,7 @@ const islandRecord = (() => {
   function normalizeWorld(world) {
     if (!world || typeof world !== 'object') return undefined;
     const nightLightKinds = ['sticks', 'matches', 'gas', 'lantern', 'battery', 'jar', 'disco', 'moon', 'plankton'];
+    const chestEnds = ['breaks', 'saucer', 'gulls', 'tentacles'];
     const moment = (value, days) => Number.isFinite(value) && value > 0
       ? Math.floor(Math.min(value, Date.now() + days * 864e5))
       : 0;
@@ -83,10 +84,20 @@ const islandRecord = (() => {
       finds: names(world.finds ?? ['shells', 'coconuts'], 40),
       worn: names(world.worn, 20),
       party: world.party === true,
-      nextFind: moment(world.nextFind, 10),
-      nextCostume: moment(world.nextCostume, 13),
+      nextFind: moment(world.nextFind, 4),
+      nextCostume: moment(world.nextCostume, 4),
+      chest: world.chest && chestEnds.includes(world.chest.end) && [world.chest.x, world.chest.y, world.chest.at, world.chest.until].every(Number.isFinite)
+        ? {
+          x: Math.max(300, Math.min(720, world.chest.x)), y: Math.max(345, Math.min(380, world.chest.y)),
+          at: Math.floor(Math.min(world.chest.at, Date.now())), until: moment(world.chest.until, 4), end: world.chest.end,
+        }
+        : null,
+      lastChest: world.lastChest && chestEnds.includes(world.lastChest.end) && Number.isFinite(world.lastChest.x)
+        ? { x: world.lastChest.x, end: world.lastChest.end }
+        : null,
+      nextChest: moment(world.nextChest, 5),
       hut: count(world.hut, 10),
-      nextHut: moment(world.nextHut, 15),
+      nextHut: moment(world.nextHut, 2),
       nightLight: world.nightLight && nightLightKinds.includes(world.nightLight.kind) &&
         Number.isSafeInteger(world.nightLight.at) && world.nightLight.at > 0
         ? {
@@ -95,13 +106,18 @@ const islandRecord = (() => {
           lit: world.nightLight.lit === true,
           held: world.nightLight.held === true,
           own: world.nightLight.own === true,
+          // Where on the sand it stands. A light saved before they moved about stays in the old place.
+          ...(Number.isFinite(world.nightLight.x) && Number.isFinite(world.nightLight.y)
+            ? { x: Math.max(330, Math.min(640, world.nightLight.x)), y: Math.max(370, Math.min(392, world.nightLight.y)) }
+            : {}),
           ...(world.nightLight.kind === 'disco'
             ? { lift: Number.isFinite(world.nightLight.lift) ? Math.max(0, Math.min(1, world.nightLight.lift)) : 0 }
             : {}),
         }
         : null,
       lastNightMethod: nightLightKinds.includes(world.lastNightMethod) ? world.lastNightMethod : null,
-      nextDisco: moment(world.nextDisco, 31),
+      lastNightSpot: count(world.lastNightSpot, 960),
+      nextDisco: moment(world.nextDisco, 7),
       drawing: plainName(world.drawing?.kind) && Number.isFinite(world.drawing.at)
         ? { kind: world.drawing.kind, at: Math.min(world.drawing.at, Date.now()) }
         : null,

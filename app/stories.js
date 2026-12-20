@@ -22,6 +22,19 @@ const storyHeads = {
   rest:[-2,-60], gaze:[-2,-60], ponder:[-2,-60], meditate:[-2,-60], cupped:[-4,-61],
 };
 
+// How far each real hat comes down over the hair, so that it is worn and not balanced on top. Standing,
+// then with his head lower and forward on the ground. Hoods and helmets are painted to fit and stay put.
+const hatDepth={'straw-hat':[7,9.2],'wizard-hat':[6.5,8.5],'santa-hat':[7,8.5],'green-hat':[6.5,8.5],nightcap:[7,8.5],
+  crown:[6,7.5],antennae:[4.5,6]};
+// Where a hat goes from the top of his hair, and how it leans when his head does.
+function seatHat(p,story,[ox,oy]=[0,0]) {
+  const depth=hatDepth[p];
+  if(!depth) return [ox,oy,0];
+  const [book,frame]=story?.pose ?? [], low=!story?.walking && !story?.turning && book==='ground';
+  const lean=!low ? 0 : frame===5 ? .24 : frame===4 ? .16 : ({7:-.2,8:.2}[frame] ?? 0);
+  return [(low ? 1 : .5)+lean*6,depth[low ? 1 : 0],lean];
+}
+
 // Whether there is anything in his hands for him to be looking at.
 function handsFull(kind,time,extra) {
   // The rod and the straw hat in these four are drawn by the scene itself.
@@ -296,13 +309,14 @@ function storyEvent(ctx,scene,x,y,opacity,glowing) {
     if(glowing) return;
     if(t<4.15) {
       const [book,index]=scene.pose;
-      const [dx,dy]=book==='hands'?[0,-83]:index===0?[13,-54]:index===1?[0,-59]:[19,-37];
-      prop('straw-hat',x+dx,y+dy,1.02,index===5?.38:.02);
+      // Sitting down, he moves from pose to pose and the hat goes with his head.
+      const [dx,dy,lean]=seatHat('straw-hat',scene);
+      prop('straw-hat',scene.headAt.x+dx,scene.headAt.y+dy,1.02,.02+lean);
     } else if(t<7.05) {
       const lift=at(4.15,5.22);
-      const hatX=x+mix(19,48,lift),hatY=y+mix(-37,-3,lift)-Math.sin(Math.PI*lift)*42;
+      const hatX=x+mix(5,48,lift),hatY=y+mix(-51,-3,lift)-Math.sin(Math.PI*lift)*42;
       if(t>=5.22) shadow(hatX,y,.54);
-      prop('straw-hat',hatX,hatY,1.02,.38+lift*3.05);
+      prop('straw-hat',hatX,hatY,1.02,.26+lift*3.17);
     } else if(t<7.65) {
       const lift=at(7.05,7.65);
       prop('straw-hat',mix(x+48,hand.x,lift),mix(y-3,hand.y,lift),1.02,3.43*(1-lift));

@@ -1,14 +1,15 @@
 'use strict';
 
 // What he gathers, where he keeps it, and the quiet time between one story and the next.
-// This is meant to be very slow. A new piece turns up about once a week, counted on the real clock,
-// so the beach fills up over a couple of months. Whole numbers, because only those are kept.
+// A new piece turns up every couple of days, counted on the real clock. It is all kept behind the palm,
+// and he fetches a piece out when he feels like it and takes it back again, so nothing lies about.
+// Whole numbers, because only those are kept.
 
 const hours=count=>Math.round(count*36e5);
 const laterBy=count=>Date.now()+hours(count);
-const campGap=random=>hours(100+random()*120);
-const costumeGap=random=>hours(150+random()*140);
-const hutGap=random=>hours(50+random()*46);
+const campGap=random=>hours(30+random()*40);
+const costumeGap=random=>hours(36+random()*40);
+const hutGap=random=>hours(16+random()*14);
 
 // "at" is where a piece stands on the sand. Each part is [object, across, up, size, angle], measured
 // from its underside. "on" puts it on top of another piece.
@@ -31,44 +32,18 @@ const camp={
 // How far above the sand the top of a piece is, for whatever stands on it.
 const campTops={crate:28,stool:22,stones:27};
 
-function campSpot(id) {
-  const {at:[px,py],on}=camp[id];
-  return [px,py-(on ? campTops[on] : 0)];
-}
+const campIsOut=(world,id)=>id==='kite' && Boolean(world.finds?.includes(id));
 
 function drawStanding(ctx,{p,x:px,y:py,s=1,a=0}) {
   const art=paintedObjects.get(p);
   drawProp(ctx,p,px,py-(art ? art.displayHeight*(1-art.anchorY)*Math.abs(s) : 0),s,a,1,0);
 }
 
-// Standing things go in from the back of the beach to the front.
+// Everything he owns is behind the palm until he gets it out (setOut). Only the kite is out of reach.
 function drawCamp(ctx,world,visible=()=>true) {
-  // On a lantern night his own lamp is off the crate and over by the light (nightfall.js).
-  const ids=(world.finds ?? []).filter(id=>camp[id] && !(id==='lamp' && world.nightLight?.own)).sort((a,b)=>camp[a].at[1]-camp[b].at[1] || (camp[a].on ? 1 : -1));
-  for(const id of ids) {
-    const {at:[,base],on,how,parts}=camp[id], [px,py]=campSpot(id);
-    if(!visible(how==='sky' ? 0 : base)) continue;
-    // One shadow for the whole group, and for whatever stands on it.
-    if(how!=='sky') castShadow(ctx,'camp '+id,pen=>{
-      for(const [p,dx,dy,s,a] of parts) drawStanding(pen,{p,x:dx,y:dy,s,a});
-    },px,py,{level:base});
-    // Painted once and copied, since none of it moves.
-    drawStill(ctx,'camp '+id,pen=>{
-      for(const [p,dx,dy,s,a] of parts) drawStanding(pen,{p,x:px+dx,y:py+dy,s,a});
-    },[px-80,py-130,160,160]);
-  }
-}
-
-// The lamp and the star he found give the camp some light after dark.
-function drawCampGlow(world,darkness,time) {
-  const night=ease((darkness-.35)/.4);
-  if(night<.02) return;
-  const flicker=.9+.1*Math.sin(time*5.3)*Math.sin(time*1.9);
-  for(const [id,radius,color] of [['lamp',58,[255,196,112]],['star',30,[255,236,170]]]) if(world.finds?.includes(id) && !(id==='lamp' && world.nightLight?.own)) {
-    const [px,py]=campSpot(id);
-    glow(px,py-9,radius,'rgba('+color+','+.5*night*flicker+')');
-    glow(px,py-9,radius*.3,'rgba(255,244,214,'+.55*night*flicker+')');
-  }
+  if(!campIsOut(world,'kite') || !visible(0)) return;
+  const {at:[px,py],parts:[[p,,,size,a]]}=camp.kite;
+  drawStill(ctx,'camp kite',pen=>drawStanding(pen,{p,x:px,y:py,s:size,a}),[px-80,py-130,160,160]);
 }
 
 const stillToFind=world=>Object.keys(camp).filter(id=>!world.finds.includes(id) && (!camp[id].on || world.finds.includes(camp[id].on)));
@@ -80,7 +55,7 @@ const partyIsDue=world=>!world.party && stillToFind(world).length===0 && Date.no
 // Where the bushes really do cover each big thing, measured against the painting: [x, lowest edge,
 // how far that edge is below the middle of the object, tilt]. Nothing is ever lowered into the ground.
 const behindBushes={'jet-engine':[182,348,10.7,.1],satellite:[148,348,12,-.05],crate:[158,349,.7,0],
-  'crate-open':[158,347,.7,0],vanity:[198,351,.7,0]};
+  'crate-open':[158,347,.7,0],vanity:[198,351,.7,0],trunk:[158,349,.7,0]};
 
 // Pushed along the sand and in behind the leaves.
 function* stow(s,thing,speed=.6) {
@@ -103,8 +78,13 @@ function* stow(s,thing,speed=.6) {
   yield* s.go(px+34,340,-1,speed);
   s.stop(push);
   s.play('palm-rustle');
-  yield s.to(thing,{x:px,o:0},1.4);
+  // Round the back with it, and out again with nothing.
+  s.to(thing,{x:px,o:0},1.4);
+  yield* s.go(palmStash.x,palmStash.y,1);
+  s.hidden=true;
+  yield .9;
   s.remove(thing);
+  s.hidden=false;
 }
 
 // He comes out backwards, pulling it after him.
@@ -116,8 +96,6 @@ function* bringOut(s,p,px,py,size) {
   const thing=s.add(p,from,base-foot,{s:size,a:tilt,o:0,layer:'back',behind:true});
   yield s.to(thing,{o:1},1.4);
   s.hidden=false;
-  yield* s.go(from+36,340,-1);
-  yield* s.act(['reach',.8,'strain']);
   const pull=s.run(function*() {
     while(true) {
       thing.x=Math.min(px,Math.max(thing.x,s.x-36));
@@ -261,7 +239,7 @@ const idling={
   *lieDown(s,seconds) {
     const cover=sleepCover(s), size=cover==='straw-hat' ? 1 : sleepCovers[cover];
     yield* s.stash([cover,size]);
-    yield* s.go(s.between(430,640),s.between(376,388),1,.75);
+    yield* s.go(bedside(s,s.between(430,640)),s.between(383,388),1,.75);
     yield* s.act(['ready',1.5],['high',1.6,'yawn'],['crouch',.8],['sit',3]);
     s.hold();
     s.lying={pose:s.choose(['belly','pillow']),cover};
@@ -295,39 +273,86 @@ const idling={
     else yield* passTime(s,seconds*.4);
     yield* s.act(['crouch',.8],['ready',1]);
   },
-  // He goes and looks at something he owns. Sometimes it needs turning a little.
+  *visitChest(s,seconds) {
+    if(!s.world.chest) {yield* idling.watchTheSea(s,seconds);return;}
+    yield* lookInTheChest(s);
+    yield* s.act(['crouch',.8],['rest',2,'hum']);
+    yield* passTime(s,seconds*.5);
+    yield* s.act(['crouch',.8],['ready',1]);
+  },
+  // He gets something he owns out from behind the palm, sets it up, enjoys it and puts it back.
   *visitThings(s,seconds) {
-    const ids=s.world.finds.filter(id=>camp[id] && camp[id].how!=='sky');
+    const ids=s.world.finds.filter(id=>camp[id] && camp[id].how!=='sky' && !camp[id].heavy &&
+      !(id==='lamp' && s.world.nightLight?.own));
     if(!ids.length) {yield* idling.watchTheSea(s,seconds);return;}
-    const id=s.world.finds.includes('friend') && s.chance(.45) ? 'friend' : s.choose(ids);
-    const [px]=camp[id].at, side=px>560 ? -1 : 1;
-    yield* s.go(px-side*36,372,side,.75);
+    const id=s.world.finds.includes('friend') && s.chance(.35) ? 'friend' : s.choose(ids);
+    // A friend wants somewhere to sit, so the stool comes out first.
+    const stool=id==='friend' ? yield* setOut(s,'stool') : null;
+    const put=yield* setOut(s,id,stool?.x);
     if(id==='friend') {
       yield* s.act(['ready',1.5],['wave',1.4],['crouch',.8],['sit',4]);
       // It is a good listener.
-      for(let i=0;i<3;i++) yield* s.act(['sit',2,'mutter'],['ponder',3],['rest',3.5,'mutter'],[s.choose(['point','sit']),1.8,s.choose(['mutter','laugh','huh'])],['gaze',3],['rest',2.5]);
-      yield* passTime(s,seconds*.4);
-    } else yield* s.act(['ready',2.5],['crouch',2.4],['crouch',1.6,'shell'],['ready',2]);
-    if(id!=='friend') {
+      for(let i=0;i<2;i++) yield* s.act(['sit',2,'mutter'],['ponder',3],['rest',3.5,'mutter'],[s.choose(['point','sit']),1.8,s.choose(['mutter','laugh','huh'])],['gaze',3],['rest',2.5]);
+      yield* s.act(['crouch',.8],['ready',1.4]);
+    } else {
+      yield* s.act(['ready',2],['crouch',1.6],['crouch',1.4,'shell'],['ready',1.4]);
       yield* s.act(['crouch',.8],['rest',2,'hum']);
-      yield* passTime(s,seconds*.7);
+      yield* passTime(s,seconds*.5);
+      yield* s.act(['crouch',.8],['ready',1]);
     }
-    yield* s.act(['crouch',.8],['ready',1.4]);
+    yield* takeIn(s,id,put);
+    if(stool) yield* takeIn(s,'stool',stool);
   },
 };
+
+// Where a piece stands while it is out: in its usual place, or as near to it as whatever already stands there
+// leaves room for. With nothing under it, it stands on the sand.
+function outSpot(world,id) {
+  const [px,py]=camp[id].at, lamp=world.nightLight;
+  const taken=[world.chest?.x,Number.isFinite(world.treasure) ? keepsakes.treasure[0] : undefined,
+    lamp && !lamp.held ? nightFoot(lamp).x : undefined].filter(Number.isFinite);
+  const room=[0,60,-60,120,-120,180].find(by=>px+by>285 && px+by<720 && taken.every(at=>Math.abs(at-px-by)>52)) ?? 0;
+  return [px+room,Math.max(356,py)];
+}
+const inHand=id=>id==='friend' ? [['coconut',1.2],['straw-hat',.7,-.06,[0,-12]]] : [camp[id].carry];
+const besideIt=put=>[Math.max(120,put.x-34),Math.min(ground,put.y+20)];
+function* setOut(s,id,onStool) {
+  const [px,base]=outSpot(s.world,id==='friend' ? 'stool' : id), sx=onStool ?? px;
+  const py=base-(id==='friend' ? campTops.stool : 0), spot={x:sx,y:base};
+  yield* s.stash(...inHand(id));
+  yield* s.go(...besideIt(spot),1,.85);
+  yield* s.act(['crouch',1.2,id==='stool' ? 'wood-thump' : 'shell']);
+  s.hold();
+  const put=camp[id].parts.map(([p,dx,dy,size,a])=>s.add(p,sx+dx,py+dy,{s:size,a,layer:'back',shadow:py===base,draw:drawStanding}));
+  // The lamp and the star give some light of their own after dark.
+  if(['lamp','star'].includes(id) && s.darkness>.35) {
+    const tint=id==='lamp' ? '255,196,112' : '255,236,170', size=id==='lamp' ? 62 : 38;
+    put.push(s.add('glow',sx,py-9,{layer:'glow',draw(ctx,{x:gx,y:gy},beat) {glow(gx,gy,size+Math.sin(beat*5.3)*2,'rgba('+tint+',.5)');}}));
+  }
+  return Object.assign(spot,{things:put});
+}
+function* takeIn(s,id,put) {
+  yield* s.go(...besideIt(put),1,.85);
+  yield* s.act(['crouch',1.2]);
+  for(const thing of put.things) s.remove(thing);
+  s.hold(...inHand(id));
+  yield* s.act(['ready',.8,s.chance(.4) ? 'hum' : '']);
+  yield* s.stash();
+}
 
 pastimes.set('A quiet while',{
   length:{relaxed:13,lively:7,wild:3.5},
   *play(s) {
     yield* tidyUp(s);
-    const slow=Math.max(.35,s.pace), until=s.t+(s.rest ?? 1)*s.between(600,960)*s.pace;
+    const slow=Math.max(.35,s.pace), until=s.t+(s.rest ?? 1)*s.between(240,420)*s.pace;
     let before=null;
     do {
       if(typeof eveningChore==='function') yield* eveningChore(s,360);
-      const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','lieDown','walkTheBeach','shade','visitThings',
-        ...(s.world.hut>=6 ? ['atHome','atHome'] : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave'].includes(way)));
+      const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','lieDown','walkTheBeach','shade','visitThings','visitThings',
+        ...(s.world.chest ? ['visitChest','visitChest'] : []),
+        ...(s.world.hut>=6 ? ['atHome','atHome'] : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave','shade','atHome'].includes(way)));
       before=s.darkness>.55 && before!=='lieDown' && s.chance(.65) ? 'lieDown' : s.choose(ways);
-      yield* idling[before](s,s.between(150,320)*slow);
+      yield* idling[before](s,s.between(70,150)*slow);
       yield s.between(2,5)*slow;
     } while(s.t<until);
     // If a ship is still out there he watches it go.
@@ -379,30 +404,6 @@ const arrivals={
   },
 };
 
-// The thing he is carrying becomes the things he arranges.
-function* arrange(s,id) {
-  const piece=camp[id], [px,py]=campSpot(id), base=piece.at[1], put=[];
-  for(const [p,dx,dy,size,a] of piece.parts) {
-    yield* s.act(['crouch',1.3]);
-    put.push(s.add(p,px+dx,py+dy,{s:size,a:a+.22,layer:'back',rest:a,draw:drawStanding}));
-    s.play(piece.heavy ? 'wood-thump' : 'shell');
-    yield 1.1;
-  }
-  s.hold();
-  // Crooked. He has standards.
-  yield* s.act(['ready',1.6]);
-  yield* s.go(Math.min(780,px-74),Math.min(ground,base+34),1,.7);
-  yield* s.act(['ready',2.6],['scan',2.8],['ready',1.2,'huh']);
-  yield* s.go(px-34,Math.min(ground,base+25),1,.8);
-  yield* s.act(['crouch',1]);
-  for(const thing of put) s.to(thing,{a:thing.rest-.07},.9);
-  s.play('sand-scratch');
-  yield* s.act(['crouch',1.6],['ready',2.4],['crouch',.9]);
-  for(const thing of put) s.to(thing,{a:thing.rest},.6);
-  yield 1.2;
-  return put;
-}
-
 function ownIt(s,id,put) {
   for(const thing of put) s.remove(thing);
   s.world.finds.push(id);
@@ -420,47 +421,36 @@ pastimes.set('Something for the collection',{
     if(id==='friend') {yield* makeAFriend(s);return;}
     yield* s.go(s.between(500,600),ground,1,.6);
     const thing=yield* arrivals[piece.how](s,piece.carry);
-    const [px]=campSpot(id), base=piece.at[1];
     if(piece.heavy) {
       yield* s.act(['listen',2],['ready',1],['reach',1,'wood-thump'],['wide',1.6,'laugh']);
-      // All the way up the beach, with a rest halfway.
       thing.layer='back';
-      for(const [x2,y2] of [[(thing.x+px)/2+30,(390+base)/2+14],[px+38,base+14]]) {
-        yield* s.go(Math.min(780,thing.x+38),Math.min(ground,thing.y),-1);
-        yield* s.act(['reach',1,'strain']);
-        const from=[thing.x,thing.y], span=Math.max(1,thing.x-(x2-36));
-        const push=s.run(function*() {
-          while(true) {thing.x=Math.min(thing.x,s.x-36);thing.y=mix(from[1],y2-12,ease((from[0]-thing.x)/span));yield;}
-        }());
-        s.play('wood-drag');
-        yield* s.go(x2,Math.min(ground,y2),-1,.5);
-        s.stop(push);
-        yield* s.act(['ready',4*slow,'sigh']);
-      }
-      s.remove(thing);
-      const put=[s.add('crate',thing.x,base,{s:piece.parts[0][3],a:0,layer:'back',draw:drawStanding})];
-      yield s.to(put[0],{x:px},1.4);
-      yield* s.act(['ready',2],['strike',.8,'wood-thump'],['ready',2,'hum'],['wide',1.6,'laugh']);
-      ownIt(s,id,put);
+      ownIt(s,id,[]);
+      yield* stow(s,thing,.5);
     } else {
       s.remove(thing);
       s.hold(piece.carry);
       yield* s.act(['offer',3,'huh'],['listen',2.4],['offer',2.6],['high',1.8,'laugh'],['ready',1]);
-      if(id==='boot') {
-        // A boot full of water, and then a better idea.
-        yield* s.act(['wave',1.4,'boot-water'],['offer',2,'huh'],['scan',2]);
-        yield* s.stash(['boot',1],['shamrock',1,0,[-2,-12]]);
-      }
-      yield* s.go(px-34,Math.min(ground,base+25),1,.8);
-      ownIt(s,id,yield* arrange(s,id));
+      // A boot full of water.
+      if(id==='boot') yield* s.act(['wave',1.4,'boot-water'],['offer',2,'huh'],['scan',2]);
+      yield* s.act(['crouch',.8],['sit',4*slow,'hum']);
+      yield* turnOverInHand(s,s.between(14,26)*slow);
+      yield* s.act(['crouch',.8],['ready',1]);
+      // Then it goes where everything goes.
+      ownIt(s,id,[]);
+      yield* s.stash();
     }
-    // Then he just looks at it. He earned that.
-    yield* s.go(Math.max(120,px-84),Math.min(ground,base+32),1,.7);
-    yield* s.act(['ready',3*slow],['wide',1.6,'sigh'],['ready',1.5],['crouch',.8],['rest',3,'hum']);
-    yield* passTime(s,s.between(30,55)*slow);
+    yield* s.go(s.between(380,460),384,1,.8);
+    yield* s.act(['ready',1],['wide',1.6,'sigh'],['crouch',.8],['rest',3,'hum']);
+    yield* passTime(s,s.between(14,26)*slow);
     yield* s.act(['crouch',.8],['ready',1.5]);
   },
 });
+
+// He looks at a new thing from every side.
+function* turnOverInHand(s,seconds) {
+  const until=s.t+seconds;
+  while(s.t<until) yield* s.act(['sit',s.between(2.5,4)],['cupped',s.between(1.5,3),s.choose(['huh','hum','mutter','shell'])]);
+}
 
 function* kiteInThePalm(s) {
   const [px,py]=camp.kite.at, slow=Math.max(.5,s.pace);
@@ -494,10 +484,14 @@ function* kiteInThePalm(s) {
 
 // He has had enough of talking to himself.
 function* makeAFriend(s) {
-  const slow=Math.max(.5,s.pace), [px,py]=campSpot('friend'), [[,,,size,a],[,hx,hy,hatSize,hatTilt]]=camp.friend.parts;
+  const slow=Math.max(.5,s.pace), [[,,,size,a],[,hx,hy,hatSize,hatTilt]]=camp.friend.parts;
   yield* s.stash(['coconut',1.2]);
   yield* s.go(470,382,1,.8);
   yield* s.act(['offer',3],['listen',3.4],['offer',2.4,'huh'],['scan',1.4],['offer',2.6,'mutter']);
+  // It wants somewhere to sit, so the stool comes out first.
+  yield* s.stash();
+  const stool=yield* setOut(s,'stool'), px=stool.x, py=stool.y-campTops.stool;
+  yield* s.stash(['coconut',1.2]);
   yield* s.go(px-34,372,1,.8);
   yield* s.act(['reach',1.2]);
   s.hold();
@@ -512,11 +506,13 @@ function* makeAFriend(s) {
   const hat=s.add('straw-hat',px+hx,py+hy,{s:hatSize,a:hatTilt,layer:'back',rest:hatTilt,draw:drawStanding});
   s.play('cloth');
   yield* s.act(['ready',3],['wave',2,'hey'],['ready',3*slow]);
-  ownIt(s,'friend',[head,hat]);
+  ownIt(s,'friend',[]);
   yield* s.act(['offer',2,'mutter'],['ready',2],['listen',3],['ready',.8,'laugh'],['crouch',.8],['sit',5*slow]);
   for(let i=0;i<4;i++) yield* s.act(['sit',2,'mutter'],['sit',s.between(5,9)*slow],['sit',1.4,s.choose(['laugh','huh','sigh'])],['sit',s.between(3,6)*slow]);
   yield* passTime(s,20*slow,[siftSand,sing]);
   yield* s.act(['crouch',.8],['ready',1],['wave',1.6],['ready',1]);
+  yield* takeIn(s,'friend',{x:px,y:stool.y,things:[head,hat]});
+  yield* takeIn(s,'stool',stool);
 }
 
 // Housewarming ---------------------------------------------------------------------
@@ -535,14 +531,14 @@ function* flyOff(s,gull,px=1040,seconds=4) {
   s.remove(gull);
 }
 
-// Once, when the last piece is in its place. Everybody comes, and nothing goes wrong.
+// Once, when he has found the last piece. Everybody comes, and nothing goes wrong.
 pastimes.set('Housewarming',{
   length:{relaxed:8,lively:6,wild:4.5},
   when:partyIsDue,
   *play(s) {
     // If his evening fire is already going, the party gathers round that one (nightfall.js).
     const evening=s.world.nightLight, burning=typeof fireKinds!=='undefined' && fireKinds.includes(evening?.kind) && evening.lit;
-    const slow=Math.max(.5,s.pace), fx=burning ? nightSpot.x : 470;
+    const slow=Math.max(.5,s.pace), fx=burning ? nightFoot(evening).x : 470;
     s.world.party=true;
     yield* s.go(430,384,1,.7);
     yield* s.act(['ready',3*slow],['scan',5*slow],['wide',2.4,'sigh'],['ready',2*slow]);

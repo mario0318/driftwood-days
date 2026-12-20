@@ -9,7 +9,7 @@ const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf
 const cases=name=>new Set([...source(name).matchAll(/case '([^']+)':/g)].map(match=>match[1]));
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor}=vm.runInContext(
-  ['episodes','acting','stories','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','quiet-time','lighting','nightfall'].map(source).join('\n')+
+  ['episodes','acting','stories','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','quiet-time','sea-chest','lighting','nightfall'].map(source).join('\n')+
   '\n({pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor})',context);
 const sounds=cases('soundscape'), props=new Set([...cases('props'),...Object.keys(keepsakeArt)]);
 const listed=episodes.filter(event=>['long','camp'].includes(event[6])).map(event=>event[0]);
@@ -44,6 +44,8 @@ for(const title of listed) {
     if(title==='Something to wear') world.wanted=Object.keys(costumes)[run%Object.keys(costumes).length];
     if(title==='Something for the collection') world.finds=ids.filter(id=>id!==ids[run%ids.length] && camp[id].on!==ids[run%ids.length]);
     if(title==='Housewarming') world.finds=ids;
+    if(title==='Somebody wants the chest') world.chest={x:[690,326,455][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
+    if(title==='A quiet while' && run%2) {world.finds=ids;world.chest={x:[690,326,455][run%3],y:355,at:Date.now(),until:Date.now()+9e7,end:'gulls'};}
     // Every stage of the hut, and the mending once it stands.
     if(title==='A roof of his own') world.hut=run%11;
     if(title==='Lines in the sand' && run%2) world.drawing={kind:'sun',at:Date.now()-run*36e5/4};
@@ -68,10 +70,12 @@ for(const title of listed) {
       assert(scene.t<limit,`${title} never ends (run ${run})`);
     }
     assert(world.fish>=0 && world.fish<=12 && [0,1,2].includes(world.tablet),`Impossible island after ${title}: ${JSON.stringify(world)}`);
-    if(title==='Something for the collection') assert(world.finds.length===owned+1 && world.nextFind-Date.now()>99*36e5 && Number.isInteger(world.nextFind));
-    if(title==='A roof of his own') assert(world.hut===Math.min(10,built+1) && world.nextHut-Date.now()>49*36e5 && Number.isInteger(world.nextHut),'The hut did not get any further');
+    if(title==='Something for the collection') assert(world.finds.length===owned+1 && world.nextFind-Date.now()>29*36e5 && Number.isInteger(world.nextFind));
+    if(title==='A roof of his own') assert(world.hut===Math.min(10,built+1) && world.nextHut-Date.now()>15*36e5 && Number.isInteger(world.nextHut),'The hut did not get any further');
     if(title==='Lines in the sand') assert(world.drawing?.kind,'The drawing was lost');
-    if(title==='Something to wear') assert(world.nextCostume-Date.now()>149*36e5 && Number.isInteger(world.nextCostume) && !scene.costume && !world.trunkOpen);
+    if(title==='Something to wear') assert(world.nextCostume-Date.now()>35*36e5 && Number.isInteger(world.nextCostume) && !scene.costume);
+    if(title==='A chest in the water') assert(world.chest.until-Date.now()>19*36e5 && world.chest.until-Date.now()<65*36e5 && world.chest.end && Number.isInteger(world.chest.until),'No chest on the beach');
+    if(title==='Somebody wants the chest') assert(world.chest===null && world.lastChest.end && world.nextChest-Date.now()>35*36e5,'The chest is still there');
     assert(scene.held.length===0 && !scene.hidden && !scene.lying,`${title} ended with something unfinished`);
     const solid=scene.things.filter(thing=>thing.o>.05 && thing.x>-30 && thing.x<990 && thing.y<462 && !thing.draw && !['dust','puff','splash','paper'].includes(thing.p));
     assert(solid.length===0,`${title} left ${solid.map(thing=>thing.p)} behind (run ${run})`);

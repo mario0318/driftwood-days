@@ -19,24 +19,26 @@ function minutesFor(title,pace) {
 // What stays on the island from one scene to the next, and from one launch to the next.
 const emptyWorld = () => ({fish:0,treasure:null,tablet:0,vanity:false,trunk:false,drops:0,
   // His collection (camp.js), the costumes he has been through, and when the next of each is due.
-  finds:['shells','coconuts'],nextFind:0,worn:[],nextCostume:0,party:false,
+  finds:['shells','coconuts'],nextFind:0,
+  // The chest on the sand (sea-chest.js), how the last one went, and when the sea brings another.
+  chest:null,lastChest:null,nextChest:0,worn:[],nextCostume:0,party:false,
   // What he was in the middle of when the screensaver closed, and what was lying about.
   scene:null,left:[],
   // How far his hut has got and when he works on it next, and the last thing he drew in the sand.
-  hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,nextDisco:0});
+  hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,lastNightSpot:0,nextDisco:0});
 let islandWorld = emptyWorld();
 
 // Standing places at the back of the beach, behind everything he does.
 // The mirror is not one of them. It lives behind the palm until he wants it.
-const keepsakes = {treasure:[386,354],trunk:[438,351]};
+const keepsakes = {treasure:[386,354]};
 const keepsakeSize = {treasure:.92,trunk:.95,vanity:.96};
 
 function drawKeepsakes(ctx,world,except,visible=()=>true) {
-  for(const [name,[px,py]] of Object.entries(keepsakes)) {
-    if(!(world[name]===true || Number.isFinite(world[name])) || except?.has(name) || !visible(py)) continue;
-    const p=name==='trunk' && world.trunkOpen ? 'trunk-open' : name;
-    castProp(ctx,p,px,py,keepsakeSize[name]);
-    drawProp(ctx,p,px,py,keepsakeSize[name],0,1,0);
+  const standing=Object.entries(keepsakes).filter(([name])=>Number.isFinite(world[name])).map(([name,[px,py]])=>[name,name,px,py]);
+  if(world.chest) standing.push(['chest','trunk',world.chest.x,world.chest.y]);
+  for(const [name,p,px,py] of standing) if(!except?.has(name) && visible(py)) {
+    castProp(ctx,p,px,py,keepsakeSize[p]);
+    drawProp(ctx,p,px,py,keepsakeSize[p],0,1,0);
   }
 }
 
@@ -107,6 +109,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     *go(px,py=ground,face=1,speed=1) {
       scene.strike('ready');
       scene.dx=scene.dy=0;
+      if(typeof clearOfLight==='function') px=clearOfLight(world,px,py);
       if(Math.hypot(rig.controller.x-px,rig.controller.y-py)<2) {scene.face=face;return;}
       legStart=scene.t;
       arrived=false;
@@ -209,7 +212,9 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
   // The same description of him that the short stories give the stage.
   scene.story=()=>{
     // The painting called "sit" has both hands cupped. With nothing in them he rests them on his knees.
-    const shown=scene.glance ?? (scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose);
+    // He never bends or crouches behind the palm. He goes in, and he comes out.
+    const behindPalm=rig.controller.x<262 && rig.controller.y<350 && !scene.lying;
+    const shown=behindPalm ? 'ready' : scene.glance ?? (scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose);
     const pose=storyPoses[shown], [book,frame]=pose, [handX,handY]=grips[book][frame];
     return {kind:'pastime',pastime:scene,pose,grip:[handX*scene.face,handY],time:scene.t,elapsed:scene.t,
       lean:0,face:scene.face,turning:false,dx:scene.dx,dy:scene.dy,extra:null,sincePose:scene.t-scene.poseAt,
@@ -267,8 +272,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     const {flip}=story;
     for(const thing of things) if(thing.layer==='behind-hands') paint(ctx,thing);
     if(scene.hat && !scene.hidden && !story.lying) {
-      const {p,s=1,a=0,o:[ox,oy]=[0,0]}=scene.hat;
-      drawProp(ctx,p,story.headAt.x+ox*flip,story.headAt.y+oy,s*flip,a*flip,1,scene.t*11);
+      const {p,s=1,a=0,o}=scene.hat, [ox,oy,lean]=seatHat(p,story,o);
+      drawProp(ctx,p,story.headAt.x+ox*flip,story.headAt.y+oy,s*flip,(a+lean)*flip,1,scene.t*11);
     }
     let tip=story.rodTip;
     if(!scene.hidden && !story.lying) for(const {p,s,a,o} of scene.held) {
@@ -1113,6 +1118,7 @@ pastimes.set('Dead to the world',{
     const began=s.t;
     s.mat=null;
     const cover=sleepCover(s), hat=cover==='straw-hat';
+    s.mark=bedside(s,s.mark);
     yield* s.stash(['mat-roll',.8],[cover,sleepCovers[cover],0,hat ? [2,-7] : [3,-4]]);
     yield* s.go(s.mark);
     yield* s.act(['ready',.6],['crouch',.8]);
@@ -1552,30 +1558,13 @@ pastimes.set('Special delivery',{
         item.p='trunk';
         s.play('wood-thump');
       }
+      // Not out here, though. It goes behind the palm for when he needs it.
+      yield* s.act(['ready',2*Math.max(.5,s.pace)],['scan',1.6,'huh']);
       if(what==='vanity') {
-        // Not out here, though. It goes behind the palm for when he needs it.
-        yield* s.act(['ready',2*Math.max(.5,s.pace)],['scan',1.6,'huh']);
         yield s.to(s.vanityLights,{o:0},.6);
         s.remove(s.vanityLights);
-        yield* stow(s,item);
-      } else {
-        // It belongs at the back, with a view.
-        const [kx,ky]=keepsakes.trunk;
-        yield* s.go(item.x+34,ground,-1);
-        yield* s.act(['reach',.7,'strain']);
-        const start=item.x, drag=s.run(function*() {
-          while(true) {
-            item.x=s.x-40;
-            item.y=mix(396,ky,ease((start-item.x)/Math.max(1,start-kx)));
-            yield;
-          }
-        }());
-        s.play('wood-drag');
-        yield* s.go(kx+42,374,-1,.6);
-        s.stop(drag);
-        yield* s.act(['ready',.7,'sigh']);
-        s.remove(item);
       }
+      yield* stow(s,item);
       s.world[what]=true;
       yield* s.act(['high',1.1,'laugh']);
     }

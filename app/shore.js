@@ -125,6 +125,11 @@ function begin(time) {
   resuming=null;
   current = again ? eventNamed(again.title) : inspect === null ? nextScene(islandClock(time,startHour,lunarStart).darkness) :
     episodes[auditEpisode ?? inspect] ?? episodes[0];
+  // The short scenes in which something happens while he sleeps are beside his light after dark.
+  if(current[2]==='nap' && !pastimes.has(current[0])) {
+    const {darkness}=islandClock(time,startHour,lunarStart);
+    current=[current[0],bedside({world:islandWorld,darkness},current[1]),...current.slice(2)];
+  }
   sceneSeed=again?.seed ?? Math.floor(Math.random()*2**32);
   if(again) {
     [him.x,him.y,him.facing]=again.from;
@@ -136,7 +141,6 @@ function begin(time) {
   sceneStart=null;
   const staging = beatOptions.get(stories.get(current[0])?.[0]);
   islandWorld.round=(islandWorld.round ?? 0)+1;
-  islandWorld.trunkOpen=false;
   if(pastimes.has(current[0])) {
     const rig=locomotion=makeLocomotion();
     [rig.controller.x,rig.controller.y,rig.controller.facing]=sceneFrom;
@@ -924,7 +928,7 @@ function draw(now) {
     const head=rig.getCurrentFrame().anchors.head ? rig.getSocketWorldPosition('head') :
       {x,y:rig.y-72};
     const take=returnLeg ? carryRoute.returnWear : null;
-    const headOffset=take?.o ?? [0,0];
+    const headOffset=seatHat(take?.p ?? carryRoute.prop,{walking:true},take?.o);
     const point=take || carryRoute.wear && !returnLeg ?
       {x:head.x+headOffset[0]*direction,y:head.y-10+headOffset[1]} : hand;
     const burden=returnLeg ? carryRoute.returnProp ?? carryRoute.prop : carryRoute.prop;
@@ -943,7 +947,7 @@ function draw(now) {
       drawFingers(ctx,{walking:true,hand:{x:at.x,y:at.y}},0,grip.cover);
     }
     if(returnLeg && carryRoute.worn) {
-      const {p,wear:[,,size,angle=0],o:[dx,dy]=[0,0]}=carryRoute.worn;
+      const {p,wear:[,,size,angle=0],o}=carryRoute.worn, [dx,dy]=seatHat(p,{walking:true},o);
       drawProp(ctx,p,head.x+dx*direction,head.y-10+dy,size*direction,angle*direction);
     }
   }
@@ -975,7 +979,6 @@ function draw(now) {
   },lights);
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
-  drawCampGlow(islandWorld,clock.darkness,time);
   drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
   drawLitEdges(ctx,lights,skyEdgeLight(clock,weather));
   drawHolidayGlow(ctx,holiday?.tag,clock.darkness,time);

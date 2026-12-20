@@ -774,7 +774,7 @@ pastimes.set('Something to wear',{
   length:{relaxed:13,lively:10,wild:8},
   when:costumeIsDue,
   *play(s) {
-    const slow=unhurried(s), name=s.world.wanted ?? chooseCostume(s), [tx]=keepsakes.trunk;
+    const slow=unhurried(s), name=s.world.wanted ?? chooseCostume(s), tx=300;
     s.world.worn.push(name);
     s.world.nextCostume=s.now()+costumeGap(s.random);
     yield* s.go(500,384,-1,.7);
@@ -787,11 +787,9 @@ pastimes.set('Something to wear',{
       yield s.to(light,{o:1},.8);
       yield* s.act(['ready',2*slow]);
     }
-    yield* s.go(tx+34,376,-1,.8);
-    yield* s.act(['crouch',1.2,'wood-thump']);
-    s.world.trunkOpen=true;
-    for(let i=0;i<3;i++) yield* s.act(['crouch',1.6,i%2 ? 'cloth' : 'shell-rattle'],['reach',1]);
-    s.hold(['cloth',.95]);
+    // The costume trunk is behind the palm. He comes out with something over his arm to think about.
+    yield* s.stash(['cloth',.95]);
+    yield* s.go(tx+50,380,1,.8);
     yield* s.act(['offer',2.6,'huh'],['listen',1.8],['offer',1.4],['ready',1,'laugh']);
     yield* changeInto(s,name);
     const glass=mirror ? mirror.x+42 : tx+50;
@@ -805,12 +803,6 @@ pastimes.set('Something to wear',{
     yield* s.go(glass,378,-1,.7);
     yield* s.act(['ready',4*slow],['wide',1.8,'sigh'],['wave',1.6],['ready',1.4]);
     yield* changeInto(s,null);
-    s.hold(['cloth',.95]);
-    yield* s.go(tx+34,376,-1,.8);
-    yield* s.act(['crouch',1.6,'cloth']);
-    s.hold();
-    s.world.trunkOpen=false;
-    yield* s.act(['crouch',1,'wood-thump'],['ready',1.4]);
     if(mirror) {
       yield s.to(light,{o:0},.8);
       s.remove(light);
