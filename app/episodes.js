@@ -229,8 +229,9 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
 
   const anyOf = events => events[Math.floor(random()*events.length)];
   const oldestOf = events => {
-    const oldest = Math.max(...events.map(age));
-    return anyOf(events.filter(event => age(event) === oldest));
+    // By when it was seen, not by age: the clock can tick between two readings and leave nothing to pick.
+    const last = event => seen.get(event[0]) ?? -Infinity, oldest = Math.min(...events.map(last));
+    return anyOf(events.filter(event => last(event) === oldest));
   };
 
   function choose(darkness) {

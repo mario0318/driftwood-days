@@ -122,4 +122,8 @@ assert.equal(new Set(late.map(({title}) => title)).size, nightOnly.size);
 // A pool without any quiet in it must still never come up empty.
 const small = episodes.slice(0, 3), smallPick = makeDirector(rng(1), () => new Date(2026,0,1), 'wild', small);
 for (let i = 0; i < 100; i++) assert(small.includes(smallPick()));
+// Not even when the clock ticks every time it is read.
+let tick = Date.UTC(2026,0,1);
+const tickPick = makeDirector(rng(1), () => new Date(2026,0,1), 'wild', small, {}, undefined, () => true, () => tick++);
+for (let i = 0; i < 100; i++) assert(small.includes(tickPick()));
 console.log('director pacing checks passed');
