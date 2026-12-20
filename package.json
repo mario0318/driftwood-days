@@ -120,6 +120,9 @@
       "maintainer": "mario0318 <mario0318@users.noreply.github.com>",
       "syncDesktopName": true,
       "desktop": {
+        "entry": {
+          "Actions": "Settings;"
+        },
         "desktopActions": {
           "Settings": {
             "Name": "Settings",

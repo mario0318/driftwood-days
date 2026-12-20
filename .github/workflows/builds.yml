@@ -24,6 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb imagemagick ./build/*.deb
+          grep -q '^Actions=Settings;' /usr/share/applications/driftwood-days.desktop
           xvfb-run -a env DRIFTWOOD_CAPTURE="$PWD/linux-window.png" driftwood-days
           xvfb-run -a -s '-screen 0 1280x720x24' bash -c '
             driftwood-days --run & saver=$!
