@@ -270,9 +270,9 @@ function litEdgeOf(shape,angle,[r,g,b],keep) {
 }
 
 // "lights" are {x,y,reach,color:[r,g,b],strength}; "sky" is the far light, with x, color and strength.
-function drawLitEdges(ctx,lights,sky) {
+function drawLitEdges(ctx,lights,sky,hideHim=false) {
   if(typeof document==='undefined' || !document.createElement) return;
-  const things=shadowsNext.filter(thing=>!thing.flat && thing.shape.cuts?.length);
+  const things=shadowsNext.filter(thing=>!thing.flat && thing.shape.cuts?.length && !(hideHim && thing.him));
   if(!things.length) return;
   ctx.save();
   ctx.globalCompositeOperation='screen';

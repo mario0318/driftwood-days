@@ -149,12 +149,14 @@ function begin(time) {
       darkness:islandClock(time,startHour,lunarStart).darkness,skyHour:islandClock(time,startHour,lunarStart).hour,
       // The rain and the moon at the start decide what he lights tonight, the same way when picked up again.
       rain:weatherAt(time+weatherStart).rain,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
+      palmRoute:2,
       startedAt:Date.now(),
       from:sceneFrom,before:sceneBefore,startingLeftovers:leftovers,
     });
     rig.controller.facing=rig.controller.facing || 1;
     const {pace,darkness,startedAt,startingLeftovers}=sceneStart;
-    pastime=createPastime(current[0],{rig,world:islandWorld,pace,mark:current[1],palm:palmStash,
+    const scenePalm=sceneStart.palmRoute===2 ? {x:195,y:350,route:2} : palmStash;
+    pastime=createPastime(current[0],{rig,world:islandWorld,pace,mark:current[1],palm:scenePalm,
       darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,moon:sceneStart.moon,
       startedAt,wear:wearOutfit,random:diceFrom(sceneStart.seed),leftovers:startingLeftovers.slice()});
     leftovers=[];
@@ -784,7 +786,8 @@ function draw(now) {
     const armed=story.hasRod || keyframedBeats.get(story.kind)?.some(({p,hold})=>p==='rod' && hold && story.time>=hold[0] && story.time<hold[1]);
     const fishingPause=isFishingStory(story.kind) && story.extra?.pose;
     const tangled=story.kind==='tangled_line';
-    if(!strolling && !story.turning && (armed || fishingPause || tangled)) {
+    const atStash=pastime?.palmPassing && x<245 && rig.y<370;
+    if(!strolling && !story.turning && !atStash && (armed || fishingPause || tangled)) {
       story.rodFrame=tangled && story.time>2.5 && story.time<4.5 ? 1 : rodFrames[story.pose.join('')];
       if(story.rodFrame!==undefined) {
         const [tipX,tipY]=rodTips[story.rodFrame];
@@ -818,6 +821,8 @@ function draw(now) {
   previousWeatherTime = weatherTime;
   if (soundscape) {
     soundscape.weather({...weather,darkness:clock.darkness});
+    const fire=islandWorld.nightLight;
+    soundscape.fire(Boolean(fire?.lit && !fire.held && fireKinds.includes(fire.kind)));
     const breaker=Math.floor((weatherPhases.breaker-4.75)/6.6);
     if (breaker>lastBreaker) {
       if(lastBreaker>=0) soundscape.breaker(weather.wind);
@@ -878,6 +883,7 @@ function draw(now) {
   drawCamp(ctx,islandWorld,y=>!nearer(y) && y>hutY);
   drawKeepsakes(ctx,islandWorld,pastime?.hiddenKeepsakes,y=>!nearer(y));
   drawNightLight(ctx,islandWorld,time,y=>!nearer(y));
+  if(pastime?.drawBirdsBehindPalm(ctx)) drawPalmInFront();
   pastime?.drawBack(ctx);
   const settle = ease((duration-elapsed)/2);
   // Evaluate the grip at the handoff once in scene time, even across a skipped frame.
@@ -951,7 +957,8 @@ function draw(now) {
       drawProp(ctx,p,head.x+dx*direction,head.y-10+dy,size*direction,angle*direction);
     }
   }
-  const behindPalm=x<320 && locomotion.controller.y<350;
+  const behindPalm=x<320 && (locomotion.controller.y<=350 || pastime?.palmPassing && x<245 && locomotion.controller.y<370);
+  if(behindPalm && story?.pastime) pastime.drawHeld(ctx,story);
   if(behindPalm) drawPalmInFront();
   if(hutNearer) drawHut(ctx,islandWorld,'rear',pastime?.hut);
   if(hutNearer || atHome) drawHut(ctx,islandWorld,'front',pastime?.hut);
@@ -959,7 +966,7 @@ function draw(now) {
   drawKeepsakes(ctx,islandWorld,pastime?.hiddenKeepsakes,nearer);
   drawNightLight(ctx,islandWorld,time,nearer);
   if(behindPalm) pastime?.drawBeforePalm(ctx);
-  if(story) storyEvent(ctx,story,x,ground,settle,false);
+  if(story) storyEvent(ctx,story,x,ground,settle,false,behindPalm && Boolean(story.pastime));
   drawWeather(ctx,weatherTime,weather,'sky',weatherPhases);
   const lights=nightLights(islandWorld,clock.darkness,time,weather);
   drawSkyLights(ctx,clock,time,weather,sky=>{
@@ -971,6 +978,7 @@ function draw(now) {
     drawHut(sky,islandWorld,'rear',pastime?.hut);
     drawHut(sky,islandWorld,'front',pastime?.hut);
     if(story) {
+      pastime?.drawBirdsBehindPalm(sky);
       pastime?.drawBack(sky);
       brush=sky;
       storyEvent(sky,story,x,ground,settle,false);
@@ -980,7 +988,7 @@ function draw(now) {
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
   drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
-  drawLitEdges(ctx,lights,skyEdgeLight(clock,weather));
+  drawLitEdges(ctx,lights,skyEdgeLight(clock,weather),behindPalm);
   drawHolidayGlow(ctx,holiday?.tag,clock.darkness,time);
   if(story) storyEvent(ctx,story,x,ground,settle,true);
   if (!story && effect>0 && luminous) payoff(guest,motion,destination,effect,payoffOpacity,
@@ -1021,6 +1029,14 @@ const actionSheets = Object.fromEntries(['hands','ground','play'].map(name =>
     name==='ground'?.60:.45,rows,name==='hands'?{
       landmarks:castawayLandmarks.idle,referenceBodyHeight:castawayLandmarks.standingHeight,
     }:{})]));
+const moveDownBook=loadFlipbook('assets/move-down-v2.png',grid,[260,735,1284,260,772,1284].map(x=>x/1536),.45,rows)
+  .then(book=>{for(const [frame,factor] of [[3,.94],[4,.9],[5,.86]]) book.frames[frame].drawScale*=factor; return book;});
+const moveArmsBook=loadFlipbook('assets/move-arms.png',grid,[256,741,1233,257,738,1249].map(x=>x/1536),.45,rows);
+const moveWorkBook=loadFlipbook('assets/move-work.png',grid,[250,717,1245,240,712,1219].map(x=>x/1536),.45,rows);
+const moveRestBook=loadFlipbook('assets/move-rest.png',grid,[230,740,1254,235,742,1260].map(x=>x/1536),.52,rows);
+// Where his open collar cannot be seen, so a bib never lands on the hole in his shoulder or on his elbow.
+for(const [book,hidden] of [[moveDownBook,[1]],[moveWorkBook,[1,4,5]],[moveRestBook,[4]]])
+  book.then(({frames})=>{for(const frame of hidden) frames[frame].chestHidden=true;});
 const preferences = Promise.resolve().then(() => window.dd?.get())
   .then(raw => islandRecord.settings(raw)).catch(() => islandRecord.settings());
 // Every screen shows the same island. Only the main one keeps the record.
@@ -1029,17 +1045,18 @@ const sameIsland=params.has('continue') && Boolean(window.dd?.history);
 const episodeHistory=sameIsland ? window.dd.history().then(raw => islandRecord.history(raw)).catch(() => ({})) : Promise.resolve({});
 const seaReady = background.decode().then(()=>loadSea(background));
 Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBook,
-  ...Object.values(actionSheets),frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
-  driftingClouds.decode(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, front, ...rest]) => {
+  ...Object.values(actionSheets),moveDownBook,moveArmsBook,moveWorkBook,moveRestBook,frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
+  driftingClouds.decode(),loadAddedPoses(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, moveDown, moveArms, moveWork, moveRest, front, ...rest]) => {
   drawSea=rest.at(-1);
+  const addedBooks=rest.at(-2);
   rigRaft(raftArt);
   cutFronds(palmArt);
   turnFront=front;
-  measureForClothes(...[walk,hands,front,groundBook,play,fish].map(({sheet,frames})=>({sheet,frames})));
+  measureForClothes(...[walk,hands,front,groundBook,play,fish,moveDown,moveArms,moveWork,moveRest,...addedBooks.map(([,book])=>book)].map(({sheet,frames})=>({sheet,frames})));
   makeLocomotion=()=>createLocomotion(walk,hands,front,ground);
   locomotion=makeLocomotion();
   fishingPose = fish;
-  actingBooks = {hands,play,ground(target,frame) {
+  actingBooks = {...Object.fromEntries(addedBooks),hands,play,moveDown,moveArms,moveWork,moveRest,ground(target,frame) {
     if(restingLooks[frame]) return drawResting(target,frame,groundBook);
     if(frame!==0) return groundBook(target,frame);
     target.save();

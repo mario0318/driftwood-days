@@ -45,9 +45,9 @@ function drawKeepsakes(ctx,world,except,visible=()=>true) {
 function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,rain=0,moon=.5,random=Math.random,mark,palm,wear,leftovers=[],startedAt=Date.now()}) {
   const threads=[], tweens=[], things=[], cues=[];
   const scene={
-    title,world,pace,darkness,skyHour,evenings,rain,moon,random,mark,
+    title,world,pace,darkness,skyHour,evenings,rain,moon,random,mark,palm,
     t:0,tick:0,pose:'ready',poseAt:0,face:1,held:[],hat:null,lying:null,breathAt:null,hidden:false,walking:false,
-    dx:0,dy:0,lineOut:false,float:null,done:false,hiddenKeepsakes:new Set(),
+    dx:0,dy:0,lineOut:false,float:null,done:false,palmPassing:false,hiddenKeepsakes:new Set(),
     things,cues,leftovers,costume:null,
     heading:()=>rig.controller.facing,
     // How far the raft has slid off the beach. A thing with `on` rides at that spot on the raft.
@@ -69,6 +69,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       if(name===scene.pose) return;
       scene.pose=name;
       scene.poseAt=scene.t;
+      scene.move=null;
     },
     play(cue) {
       if(cue) {
@@ -76,10 +77,13 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
         lastSound=scene.t;
       }
     },
-    // [pose, seconds, sound] one after the other.
+    // [pose, seconds, sound, optional named movement] one after the other.
     *act(...steps) {
-      for(const [name,seconds,cue] of steps) {
+      for(const [name,seconds,cue,action] of steps) {
+        const before=scene.pose;
         scene.strike(name);
+        if(before!==name && typeof standardMove==='function')
+          scene.move=standardMove(before,name,scene.held.length>0,seconds,scene.held[0]?.p,action);
         scene.play(cue);
         yield seconds;
       }
@@ -121,10 +125,12 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       yield ()=>arrived;
       scene.face=face;
       scene.poseAt=scene.t;
+      if(scene.x>260 || scene.y>370) scene.palmPassing=false;
     },
     // Round the back of the palm, where he keeps everything.
     *stash(...items) {
-      yield* scene.go(palm.x,palm.y);
+      if(palm.route===2) scene.palmPassing=true;
+      yield* scene.go(palm.x,palm.y,palm.route===2 ? -1 : 1);
       scene.hidden=true;
       scene.hold();
       scene.play('palm-rustle');
@@ -213,10 +219,13 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
   scene.story=()=>{
     // The painting called "sit" has both hands cupped. With nothing in them he rests them on his knees.
     // He never bends or crouches behind the palm. He goes in, and he comes out.
-    const behindPalm=rig.controller.x<262 && rig.controller.y<350 && !scene.lying;
-    const shown=behindPalm ? 'ready' : scene.glance ?? (scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose);
+    const behindPalm=rig.controller.x<262 && (rig.controller.y<=350 || scene.palmPassing && rig.controller.y<370) && !scene.lying;
+    const target=scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose;
+    let move=scene.move;
+    if(scene.hat && typeof hatSafeMove==='function') move=hatSafeMove(move,scene.hat.p);
+    const shown=behindPalm ? 'ready' : scene.glance ?? (typeof movePicture==='function' ? movePicture(move,scene.t-scene.poseAt,target) : target);
     const pose=storyPoses[shown], [book,frame]=pose, [handX,handY]=grips[book][frame];
-    return {kind:'pastime',pastime:scene,pose,grip:[handX*scene.face,handY],time:scene.t,elapsed:scene.t,
+    return {kind:'pastime',pastime:scene,pose,poseName:shown,grip:[handX*scene.face,handY],time:scene.t,elapsed:scene.t,
       lean:0,face:scene.face,turning:false,dx:scene.dx,dy:scene.dy,extra:null,sincePose:scene.t-scene.poseAt,
       head:storyHeads[shown],lying:scene.lying,riders:things.filter(({rests})=>rests),hasRod:scene.held.some(({p})=>p==='rod'),lineOut:scene.lineOut};
   };
@@ -251,6 +260,13 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     if(ripple) {ctx.save();ctx.globalAlpha*=o;waterfallRipples(px,clip ?? py,beat);ctx.restore();}
   }
 
+  // Flying birds are beyond the palm; grounded birds and other loose things keep their own depth.
+  const birdBehindPalm=thing=>!thing.layer && thing.p==='bird' && !thing.rests && thing.x>30 && thing.x<400 && thing.y<352;
+  scene.drawBirdsBehindPalm=ctx=>{
+    let any=false;
+    for(const thing of things) if(birdBehindPalm(thing)) {paint(ctx,thing);any=true;}
+    return any;
+  };
   scene.drawBack=ctx=>{
     for(const thing of things) if(thing.on) [thing.x,thing.y]=raftPoint(...thing.on);
     for(const thing of things) if(thing.layer==='back') paint(ctx,thing);
@@ -260,15 +276,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
   scene.drawBeforePalm=ctx=>{
     for(const thing of things) if(thing.layer==='back' && thing.x<380 && thing.y>352 && !thing.clip && !thing.behind) paint(ctx,thing);
   };
-  scene.draw=(ctx,story,glowing)=>{
-    if(glowing) {
-      // Added light, so a lamp in full sun brightens the sand and never muddies it.
-      ctx.save();
-      ctx.globalCompositeOperation='screen';
-      for(const thing of things) if(thing.layer==='glow') paint(ctx,thing);
-      ctx.restore();
-      return;
-    }
+  scene.drawHeld=(ctx,story)=>{
     const {flip}=story;
     for(const thing of things) if(thing.layer==='behind-hands') paint(ctx,thing);
     if(scene.hat && !scene.hidden && !story.lying) {
@@ -279,8 +287,11 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     if(!scene.hidden && !story.lying) for(const {p,s,a,o} of scene.held) {
       if(p==='rod' && story.rodFrame!==undefined) continue;
       const first=scene.held.find(item=>!item.o) ?? scene.held[0];
-      const grip=o ? story.holdAt(first.p,first.s,first.a) : story.holdAt(p,s,a);
-      const px=grip.x+(o ? o[0]*flip : 0), py=grip.y+(o ? o[1] : 0), turn=o ? a : grip.angle;
+      // He tips a long board or fishing rod upright as he squeezes it behind the trunk.
+      const near=tippedThings.has(p) && palm.route===2 ? ease((38-Math.hypot(scene.x-palm.x,scene.y-palm.y))/30) : 0;
+      const angle=a+(1.2-a)*near;
+      const grip=o ? story.holdAt(first.p,first.s,first.a) : story.holdAt(p,s,angle);
+      const px=grip.x+(o ? o[0]*flip : 0), py=grip.y+(o ? o[1] : 0), turn=o ? angle : grip.angle;
       if(p==='bucket' && scene.catch) drawCatch(ctx,px,py,s,scene.catch);
       drawProp(ctx,p,px,py,s*flip,turn*flip,1,scene.t*11);
       if(p.startsWith('tablet')) scene.screenAt={x:px,y:py};
@@ -290,6 +301,19 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       }
       if(!o && grip.cover) story.drawFingers(ctx,grip.cover);
     }
+    story.heldRodTip=tip;
+  };
+  scene.draw=(ctx,story,glowing,heldAlready=false)=>{
+    if(glowing) {
+      // Added light, so a lamp in full sun brightens the sand and never muddies it.
+      ctx.save();
+      ctx.globalCompositeOperation='screen';
+      for(const thing of things) if(thing.layer==='glow') paint(ctx,thing);
+      ctx.restore();
+      return;
+    }
+    if(!heldAlready) scene.drawHeld(ctx,story);
+    const tip=story.heldRodTip;
     if(scene.float && tip) {
       const end=scene.float, sag=scene.taut ? 1 : 13;
       brush.beginPath();
@@ -299,7 +323,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       brush.lineWidth=.9;
       brush.stroke();
     }
-    for(const thing of things) if(!thing.layer) paint(ctx,thing);
+    for(const thing of things) if(!thing.layer && !birdBehindPalm(thing)) paint(ctx,thing);
   };
   return scene;
 }
@@ -1065,6 +1089,8 @@ pastimes.set('Chapter after chapter',{
     yield* s.stash();
     s.hat=null;
     yield* s.go(330);
+    // The closer stash can get him home before his audience has walked away.
+    if(s.palm.route===2) yield ()=>!s.things.includes(crab);
   },
 });
 
@@ -1657,9 +1683,7 @@ pastimes.set('The raft has plans',{
     s.taut=true;
     yield* s.act(['ready',.8],['wide',.1,'laugh']);
     const pull=function*(x,cue) {
-      s.strike('reach');
-      s.play('reel-line');
-      yield .7;
+      yield* s.act(['reach',.7,'reel-line','pull']);
       s.strike('windup');
       s.play(cue);
       s.run(splashAt(s,768+raft.x,360,.6));

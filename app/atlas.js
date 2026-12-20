@@ -2,7 +2,7 @@
 
 const paintedObjects = new Map();
 
-async function loadObjectAtlas(source, definitions, columns=3) {
+async function loadObjectAtlas(source, definitions, columns=3, rows=3) {
   const image=new Image();
   image.src=source;
   await image.decode();
@@ -17,7 +17,7 @@ async function loadObjectAtlas(source, definitions, columns=3) {
     const [name,displayWidth,anchorY,anchorX=.5,mirrored=false]=definition;
     const column=index%columns, row=Math.floor(index/columns);
     const x0=Math.round(column*image.width/columns), x1=Math.round((column+1)*image.width/columns);
-    const y0=Math.round(row*image.height/3), y1=Math.round((row+1)*image.height/3);
+    const y0=Math.round(row*image.height/rows), y1=Math.round((row+1)*image.height/rows);
     let left=x1,right=x0,top=y1,bottom=y0;
     for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
       if(pixels[(y*image.width+x)*4+3]<112) continue;
@@ -129,4 +129,4 @@ const worldArtwork = () => Promise.all([
     ['pancake',20.8,.407],['green-hat',24.8,.838],
     ['star',21.5,.5],['ghost-hat',34,.95],
   ],2),
-]);
+]).then(()=>typeof addedArtwork==='function' ? addedArtwork() : undefined);

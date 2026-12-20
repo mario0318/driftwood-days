@@ -3,7 +3,14 @@
 // Story clocks begin when the castaway reaches his mark. Coordinates are
 // anchored to his feet or the waterline and shared by both sides of a beat.
 const storyPoses = {
-  ready:['hands',0], reach:['hands',1], wave:['hands',2], windup:['hands',3],
+  ready:['hands',0], bend:['moveDown',0], 'bend-deep':['moveDown',1], 'half-reach':['moveArms',0], 'brow-rise':['moveArms',1],
+  'grip-close':['moveDown',2], rising:['moveDown',3], 'lower-seat':['moveDown',4], 'hand-to-sand':['moveDown',5],
+  'throw-pull':['moveWork',0], 'throw-through':['moveWork',1],
+  'hammer-down':['moveWork',2], 'hammer-rebound':['moveWork',3], 'push-brace':['moveWork',4], 'push-lean':['moveWork',5],
+  'nod-off':['moveRest',0], 'head-down':['moveRest',1], 'wake-seat':['moveRest',2],
+  'stretch-seat':['moveRest',3], 'yawn-seat':['moveRest',4], 'scratch-head':['moveRest',5],
+  'wave-out':['moveArms',2], 'wave-in':['moveArms',3], 'arms-rise':['moveArms',4], 'shrug-rise':['moveArms',5],
+  reach:['hands',1], wave:['hands',2], windup:['hands',3],
   release:['hands',4], scan:['hands',5], crouch:['ground',0], sit:['ground',1],
   point:['ground',2], raise:['ground',3], strike:['ground',4], sleep:['ground',5],
   offer:['play',4], listen:['play',5], wide:['play',1], high:['play',2],
@@ -16,7 +23,12 @@ const storyPoses = {
 
 // Top of the hair for each pose, for anything he wears or that lands on him.
 const storyHeads = {
-  ready:[-2,-82], reach:[14,-71], wave:[-2,-81], windup:[-10,-78], release:[13,-77], scan:[-2,-82],
+  // The in-between pictures, measured against the paintings. The ones with his eyes shut were placed by hand.
+  ready:[-2,-82], bend:[9,-83], 'bend-deep':[14.5,-75], 'grip-close':[7,-64], rising:[9,-70], 'lower-seat':[2,-65], 'hand-to-sand':[-8,-58.5],
+  'half-reach':[-3,-83], 'brow-rise':[-5,-83], 'wave-out':[0,-82], 'wave-in':[-5,-82.5], 'arms-rise':[-5,-83], 'shrug-rise':[-5,-83],
+  'throw-pull':[-6,-81], 'throw-through':[14,-78], 'hammer-down':[6,-79.5], 'hammer-rebound':[7,-78.5], 'push-brace':[11,-77], 'push-lean':[16,-76],
+  'nod-off':[9,-62], 'head-down':[9,-57], 'wake-seat':[3.5,-62], 'stretch-seat':[-5,-58], 'yawn-seat':[-3.5,-60], 'scratch-head':[0,-74],
+  reach:[14,-71], wave:[-2,-81], windup:[-10,-78], release:[13,-77], scan:[-2,-82],
   crouch:[6,-59], sit:[-4,-61], point:[2,-61], raise:[11,-60], strike:[11,-58], sleep:[2,-59],
   offer:[-5,-83], listen:[-2,-82], wide:[-4,-82], high:[-2,-81],
   rest:[-2,-60], gaze:[-2,-60], ponder:[-2,-60], meditate:[-2,-60], cupped:[-4,-61],
@@ -26,13 +38,22 @@ const storyHeads = {
 // then with his head lower and forward on the ground. Hoods and helmets are painted to fit and stay put.
 const hatDepth={'straw-hat':[7,9.2],'wizard-hat':[6.5,8.5],'santa-hat':[7,8.5],'green-hat':[6.5,8.5],nightcap:[7,8.5],
   crown:[6,7.5],antennae:[4.5,6]};
+// How far his head tips in the in-between pictures, forward being positive. Whatever he wears on it tips along.
+const headTurns={bend:.06,'bend-deep':.16,'grip-close':.2,rising:.14,'lower-seat':.1,'hammer-down':.13,'hammer-rebound':.12,
+  'push-brace':.1,'push-lean':.1,'nod-off':.2,'head-down':.4,'wake-seat':.12,'stretch-seat':-.25,'yawn-seat':-.08};
+const headTurnAt=new Map(Object.entries(headTurns).map(([name,turn])=>[storyPoses[name].join(''),turn]));
 // Where a hat goes from the top of his hair, and how it leans when his head does.
 function seatHat(p,story,[ox,oy]=[0,0]) {
   const depth=hatDepth[p];
+  const [book,frame]=story?.pose ?? [], tip=story?.walking || story?.turning ? 0 : headTurnAt.get(book+frame) ?? 0;
+  if(tip) {
+    const c=Math.cos(tip), n=Math.sin(tip), [x,y]=depth ? [.5,depth[0]] : [ox,oy];
+    return [x*c-y*n,x*n+y*c,tip];
+  }
   if(!depth) return [ox,oy,0];
-  const [book,frame]=story?.pose ?? [], low=!story?.walking && !story?.turning && book==='ground';
+  const low=!story?.walking && !story?.turning && book==='ground';
   const lean=!low ? 0 : frame===5 ? .24 : frame===4 ? .16 : ({7:-.2,8:.2}[frame] ?? 0);
-  return [(low ? 1 : .5)+lean*6,depth[low ? 1 : 0],lean];
+  return [(low ? 1 : .5)+lean*6,depth[low ? 1 : 0]-(story?.walking && p==='straw-hat' ? 2 : 0),lean];
 }
 
 // Whether there is anything in his hands for him to be looking at.
@@ -105,12 +126,28 @@ function storyState(name,time) {
   time=extra?.storyTime ?? time;
   const step=plan[1].findLast(([start])=>time>=start);
   let poseName=extra?.pose ?? step[1];
-  if(poseName==='sit' && !handsFull(plan[0],time,extra)) poseName='rest';
+  const holding=handsFull(plan[0],time,extra);
+  if(poseName==='sit' && !holding) poseName='rest';
+  const index=plan[1].indexOf(step), before=plan[1][index-1], next=plan[1][index+1];
+  // The script's clock and prop cues do not move. Only a sufficiently long pose borrows its first moments.
+  let prior=before?.[1], age=time-step[0], duration=next ? next[0]-step[0] : Infinity;
+  if(extra?.pose) {
+    const action=extra.action, index=action.changes.findLastIndex(at=>extra.phase>=at)+1;
+    prior=index>0 ? action.poses[index-1] : undefined;
+    age=extra.poseAge;
+    duration=(action.changes[index] ?? action.length)-(action.changes[index-1] ?? 0);
+  }
+  if(prior && (extra?.pose || (before[2] ?? 1)===(step[2] ?? 1)) && typeof standardMove==='function') {
+    let move=standardMove(prior,poseName,holding,duration);
+    const hat=(keyframedBeats.get(plan[0]) ?? []).find(({wear})=>wear && time>=wear[0] && time<wear[1]);
+    if(hat) move=hatSafeMove(move,hat.p);
+    poseName=movePicture(move,age,poseName);
+  }
   const pose=storyPoses[poseName];
   const face=step[2] ?? 1;
-  const before=plan[1][plan[1].indexOf(step)-1];
   // Swing through the front view when he looks back over his shoulder.
-  const turning=!extra?.pose && Boolean(before) && (before[2] ?? 1)!==face && time-step[0]<.11;
+  const turnTime=typeof standardMoves==='undefined' ? .11 : standardMoves.turn.frames[0][1];
+  const turning=!extra?.pose && Boolean(before) && (before[2] ?? 1)!==face && time-step[0]<turnTime;
   const [dx,dy]=bodyOffsetAt(plan[0],time);
   const [book,frame]=pose;
   const [handX,handY]=grips[book][frame];
@@ -290,8 +327,8 @@ function fishingPayoff(ctx,kind,t,x,y,[hx,hy],opacity) {
   if(swim>0) ctx.restore();
 }
 
-function storyEvent(ctx,scene,x,y,opacity,glowing) {
-  if(scene.pastime) {scene.pastime.draw(ctx,scene,glowing);return;}
+function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
+  if(scene.pastime) {scene.pastime.draw(ctx,scene,glowing,heldAlready);return;}
   const {kind,time:t,grip:[hx,hy]}=scene;
   const hand=scene.hand ?? {x:x+hx,y:y+hy};
   x=scene.anchorX ?? x;

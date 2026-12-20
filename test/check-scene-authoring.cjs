@@ -11,7 +11,7 @@ const sounds=switchCases('soundscape');
 const sprites=switchCases('props');
 const context=vm.createContext({});
 const {episodes,stories,storyPoses,storySounds,keyframedBeats,addedSceneAction,catalogEffectTime,catalogPolish}=vm.runInContext(
-  ['episodes','acting','stories','story-beats','interactions','scene-polish'].map(source).join('\n')+
+  ['episodes','acting','stories','moves','story-beats','interactions','scene-polish'].map(source).join('\n')+
   '\n({episodes,stories,storyPoses,storySounds,keyframedBeats,addedSceneAction,catalogEffectTime,catalogPolish})',context,
 );
 const allTitles=new Set(episodes.map(([title])=>title));

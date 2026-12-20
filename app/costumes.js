@@ -124,7 +124,10 @@ Object.assign(keepsakeArt,{
 
 // What hangs behind him: a tail from his hips, a cape or a pack from his shoulders.
 const tailAt={crouch:[-19,-20],sit:[-17,-11],point:[-17,-11],sleep:[-20,-13],raise:[-12,-22],strike:[-15,-20],
-  reach:[-7,-34],windup:[-9,-36],release:[-5,-35]};
+  reach:[-7,-34],windup:[-9,-36],release:[-5,-35],
+  bend:[-15,-37],'bend-deep':[-20,-36],'grip-close':[-28,-26],rising:[-22,-31],'lower-seat':[-26,-22],'hand-to-sand':[-29,-11],
+  'throw-pull':[-7,-35],'throw-through':[-3,-35],'hammer-down':[-10,-36],'hammer-rebound':[-8,-36],'push-brace':[-8,-34],'push-lean':[-2,-34],
+  'nod-off':[-15,-17],'head-down':[-17,-15],'wake-seat':[-19,-15],'stretch-seat':[-8,-13],'yawn-seat':[-21,-12],'scratch-head':[-4,-33]};
 
 const costumeBacks={
   tanuki(ctx,s,{hips:[hx,hy],low,t,stride},stone=false) {
@@ -197,7 +200,8 @@ const costumeBacks={
 function drawCostumeBack(ctx,s) {
   const draw=costumeBacks[s.costume];
   if(!draw || s.hidden || s.lying) return;
-  const pose=s.walking ? 'ready' : s.pose, head=storyHeads[pose];
+  // Accessories follow the picture actually being shown, including an in-between frame.
+  const pose=s.walking ? 'ready' : s.story().poseName, head=storyHeads[pose];
   ctx.save();
   ctx.translate(s.x+(s.walking ? 0 : s.dx),s.y+(s.walking ? 0 : s.dy));
   ctx.scale(s.walking ? s.heading() : s.face,1);

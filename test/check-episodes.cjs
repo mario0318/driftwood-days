@@ -1,7 +1,7 @@
 const vm = require('node:vm');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const scripts = ['episodes.js','props.js','castaway-landmarks.js','castaway-controller.js','locomotion.js','acting.js','staging.js','shadows.js','stories.js','story-beats.js','interactions.js','scene-polish.js','wardrobe.js','keepsake-art.js','scene-checkpoint.js','pastimes.js','camp.js','costumes.js','quiet-time.js','sea-chest.js','holidays.js','lighting.js','nightfall.js','environment.js','water.js','raft.js','island-record.js','shore.js'].map(name => fs.readFileSync('app/'+name,'utf8')).join('\n');
+const scripts = ['episodes.js','props.js','castaway-landmarks.js','castaway-controller.js','locomotion.js','acting.js','staging.js','shadows.js','stories.js','moves.js','story-beats.js','interactions.js','scene-polish.js','wardrobe.js','keepsake-art.js','scene-checkpoint.js','pastimes.js','camp.js','costumes.js','quiet-time.js','sea-chest.js','holidays.js','lighting.js','nightfall.js','additions.js','added.js','environment.js','water.js','raft.js','island-record.js','shore.js'].map(name => fs.readFileSync('app/'+name,'utf8')).join('\n');
 const renderer = new vm.Script(scripts);
 const { episodes, makeDirector } = require('../app/episodes.js');
 

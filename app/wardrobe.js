@@ -97,7 +97,7 @@ function* stitch(name, sheet, source) {
   const mean=[[0,0],[0,0],[0,0]];
   for(let i=0;i<W*H;i++) if(kind[i]>=0 && kind[i]<3) {mean[kind[i]][0]+=light(d,i);mean[kind[i]][1]++;}
   const colors=[outfit.trousers,outfit.sash,outfit.shirt];
-  const chest=outfit.bib ? findChest(kind,W,H,unit) : null;
+  const chest=outfit.bib && !source.chestHidden ? findChest(kind,W,H,unit) : null;
   for(let i=0;i<W*H;i++) {
     const k=label[i];
     if(k<0 || k>2) {

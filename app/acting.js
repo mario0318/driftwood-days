@@ -23,6 +23,10 @@ const tracks = {
 
 // Hand positions are relative to the shared floor anchor at display scale.
 const grips = {
+  moveDown: [[20,-38],[29,-12],[19,-4],[28,-25],[27,-18],[-23,-2]],
+  moveArms: [[28,-62],[15,-73],[25,-78],[22,-74],[28,-57],[25,-53]],
+  moveWork: [[-27,-67],[31,-64],[27,-56],[-13,-75],[26,-54],[32,-57]],
+  moveRest: [[8,-28],[8,-28],[8,-28],[10,-45],[12,-48],[12,-73]],
   hands: [[9,-40],[41,-51],[22,-81],[-23,-69],[42,-56],[12,-79]],
   ground: [[20,-3],[13,-33],[34,-38],[-1,-60],[12,-8],[12,-19],[12,-19],[12,-19],[12,-19],[12,-19]],
   play: [[15,-62],[33,-61],[21,-76],[10,-50],[26,-54],[-9,-68]],
@@ -33,6 +37,30 @@ const grips = {
 // and "cover" outlines the fingers that belong in front of it. Poses whose main
 // hand is busy pointing, shading his eyes or cupping his ear use the other one.
 const poseGrips = {
+  moveDown0: {fist:[20,-38],palm:[22,-34],cover:[[15,-43],[22,-43],[26,-37],[22,-33],[16,-34]]},
+  moveDown1: {fist:[29,-12],palm:[31,-8],cover:[[24,-17],[31,-17],[33,-10],[29,-6],[24,-8]]},
+  moveDown2: {fist:[19,-4],palm:[21,0],floor:true,cover:[[14,-9],[22,-9],[24,-2],[20,2],[14,0]]},
+  moveDown3: {fist:[28,-25],palm:[30,-21],cover:[[23,-30],[31,-30],[33,-23],[29,-19],[23,-21]]},
+  moveDown4: {fist:[27,-18],palm:[29,-14]},
+  moveDown5: {fist:[-23,-2],palm:[-21,0]},
+  moveArms0: {fist:[28,-62],palm:[30,-58],cover:[[24,-67],[31,-67],[33,-60],[29,-56],[24,-58]]},
+  moveArms1: {fist:[15,-73],palm:[17,-69],cover:[[11,-78],[18,-78],[20,-71],[16,-67],[11,-69]]},
+  moveArms2: {fist:[25,-78],palm:[27,-74],cover:[[21,-83],[28,-83],[30,-76],[26,-72],[21,-74]]},
+  moveArms3: {fist:[22,-74],palm:[24,-70],cover:[[18,-79],[25,-79],[27,-72],[23,-68],[18,-70]]},
+  moveArms4: {fist:[28,-57],palm:[30,-53],cover:[[24,-62],[31,-62],[33,-55],[29,-51],[24,-53]]},
+  moveArms5: {fist:[25,-53],palm:[27,-49],cover:[[21,-58],[28,-58],[30,-51],[26,-47],[21,-49]]},
+  moveWork0: {fist:[-27,-67],palm:[-25,-63]},
+  moveWork1: {fist:[31,-64],palm:[33,-60]},
+  moveWork2: {fist:[27,-56],palm:[29,-52],cover:[[22,-61],[30,-61],[32,-54],[28,-50],[22,-52]]},
+  moveWork3: {fist:[-13,-75],palm:[-11,-71],cover:[[-18,-80],[-10,-80],[-8,-73],[-12,-69],[-18,-71]]},
+  moveWork4: {fist:[26,-54],palm:[28,-50]},
+  moveWork5: {fist:[32,-57],palm:[34,-53]},
+  moveRest0: {fist:[8,-28],palm:[10,-24]},
+  moveRest1: {fist:[8,-28],palm:[10,-24]},
+  moveRest2: {fist:[8,-28],palm:[10,-24]},
+  moveRest3: {fist:[10,-45],palm:[12,-41]},
+  moveRest4: {fist:[12,-48],palm:[14,-44]},
+  moveRest5: {fist:[12,-73],palm:[14,-69]},
   hands0: {fist:[10,-41],palm:[15,-34],cover:[[4,-47],[14,-47],[15.5,-38],[9,-35],[4,-38]]},
   hands1: {fist:[40,-51],palm:[41,-46],cover:[[31,-50.5],[38,-49],[46,-50.5],[46,-43],[31,-43]]},
   hands2: {fist:[21,-76],palm:[21,-76],cover:[[13,-82],[18,-79],[23,-77.5],[28,-78.5],[27,-70],[16,-70]]},
@@ -82,6 +110,9 @@ const propGrips = {
   'grilled-fish':{at:[-16.5,0]}, grill:{base:0,top:-24}, 'mat-roll':{base:5,top:-5},
 };
 
+// Too long to carry level behind the palm. He tips them up.
+const tippedThings=new Set(['plank','rod']);
+
 // Puts a held object properly in his grip. Returns its anchor and the fingers to
 // paint back over it, all relative to his feet and facing right.
 function placeHeld(prop,book,frame,scale=1,angle=0) {
@@ -106,7 +137,9 @@ function placeHeld(prop,book,frame,scale=1,angle=0) {
     const [gx,gy]=object.at ?? [0,0];
     return {x:socket.fist[0]-(gx*c-gy*s)*scale,y:socket.fist[1]-(gx*s+gy*c)*scale,angle,cover:socket.cover};
   }
-  return {x:onPalm[0],y:onPalm[1]-(pose.under ? object.top ?? -(object.base ?? 5) : object.base)*scale,angle,
+  // The small cup and coconut otherwise disappear behind the fingers in the rising painting.
+  const visibleTip=book==='moveDown' && frame===3 && ['cup','coconut'].includes(prop) ? 6 : 0;
+  return {x:onPalm[0]+visibleTip,y:onPalm[1]-(pose.under ? object.top ?? -(object.base ?? 5) : object.base)*scale,angle,
     cover:pose.lap ? undefined : pose.cover};
 }
 
@@ -124,5 +157,15 @@ function actingPose(cue, time, remaining) {
   const loopEnds = {conduct:3.55,juggle:3.25};
   const performanceTime = loopEnds[cue] ? time % loopEnds[cue] : time;
   const frame = track.findLast(([at]) => performanceTime >= at) ?? track[0];
+  const index=track.indexOf(frame), before=track[index-1], next=track[index+1];
+  const names={hands0:'ready',hands1:'reach',hands2:'wave',hands3:'windup',hands4:'release',hands5:'scan',
+    ground0:'crouch',ground1:'sit',ground2:'point',ground3:'raise',ground4:'strike',ground5:'sleep',
+    play1:'wide',play2:'high',play4:'offer',play5:'listen'};
+  if(before && typeof standardMove==='function') {
+    const from=names[before[1]+before[2]], to=names[frame[1]+frame[2]];
+    const move=standardMove(from,to,true,next ? next[0]-frame[0] : remaining);
+    const shown=movePicture(move,performanceTime-frame[0],to);
+    if(shown && storyPoses[shown]) return storyPoses[shown];
+  }
   return [frame[1], frame[2]];
 }

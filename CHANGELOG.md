@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.20
+
+- He moves more smoothly. New painted pictures sit between his poses when he bends, reaches, waves, hammers, pushes, nods off and wakes, and they work in every costume and under every hat.
+- Hats, hoods and masks tip with his head.
+- The quieter sounds are louder, the clicks at the start of knocks and piano notes are gone, and a lit fire crackles.
+- New objects, sounds, actions, outfits and scenes can be added in one place, `app/added.js`.
+
 ## 0.9.19
 
 - There are downloads for Linux and Mac now. On those it's an app you open, since only Windows can start it as a screen saver.

@@ -3,7 +3,7 @@
 // "Nothing" means no pose change, no sound, no step, no moving thing.
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm');
 const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf8');
-const files=['episodes','acting','stories','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes'];
+const files=['episodes','acting','stories','moves','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes'];
 if(fs.existsSync(path.join(__dirname,'../app/quiet-time.js'))) files.push('quiet-time','sea-chest','lighting','nightfall');
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,camp,costumes,episodes}=vm.runInContext(files.map(source).join('\n')+

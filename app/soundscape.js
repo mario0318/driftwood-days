@@ -34,6 +34,11 @@ async function startSoundscape(volume, ambience) {
       data[data.length-i-1]*=fraction;
     }
   }
+  // A separate, unfiltered source supplies the fine grain of a contact. The softer
+  // loop above remains the bed of the sea, rain and wind.
+  const contactNoise=audio.createBuffer(1,Math.ceil(audio.sampleRate*2),audio.sampleRate);
+  const contactSamples=contactNoise.getChannelData(0);
+  for(let i=0;i<contactSamples.length;i++) contactSamples[i]=Math.random()*2-1;
   const surf=audio.createBufferSource();
   surf.buffer=noise;
   surf.loop=true;
@@ -70,9 +75,26 @@ async function startSoundscape(volume, ambience) {
   breeze.connect(breezeFilter).connect(breezeLevel).connect(environment);
   breeze.start(0,1.9);
 
+  // A small bed of crackle follows an actual lit campfire, and is governed by
+  // the same ambience control as the weather and sea.
+  const fireLoop=audio.createBufferSource(), fireFilter=audio.createBiquadFilter(), fireLevel=audio.createGain();
+  fireLoop.buffer=noise;fireLoop.loop=true;fireLoop.playbackRate.value=1.21;
+  fireFilter.type='bandpass';fireFilter.frequency.value=1550;fireFilter.Q.value=.7;
+  fireLevel.gain.value=0;
+  fireLoop.connect(fireFilter).connect(fireLevel).connect(environment);fireLoop.start(0,2.1);
+
+  // How loud each cue plays next to what its layers add up to. Set by measuring each cue,
+  // so that a small dry click is still heard over the surf and nothing jumps out of it.
+  const cueLoudness={crab:3.5, hum:.65, mutter:.74, bonk:1.70, 'bonk-far':1.67, 'splash-big':1.67, 'piano-jangle':1.33, coin:1.36,
+    'crab-castanet':2.58, 'page-turn':.66, bottle:1.74, coconut:1.78, boot:1.95, 'chess-shell':1.27,
+    'cast-line':1.82, 'boot-water':1.29, 'rod-sand':1.25, 'coconut-lift':1.60, 'bucket-sand':1.82, 'bucket-tip':1.51,
+    'reel-line':2.29, 'pin-click':2.96, 'cake-sand':1.29, 'crab-walk':2.86, 'crab-pinch':3.81, 'antenna-click':4.00,
+    'pole-plant':1.48, 'line-twang':2.00, 'tablet-tap':2.22, 'wood-drag':1.48, 'sand-crumble':1.74, cloth:1.29};
+  let loudness=1;
   // Each cue is transposed a little as a whole, so a repeat is never identical.
   let register=1;
   function tone(from,to,duration,level,delay=0,shape='sine',destination=master) {
+    level*=loudness;
     const pitch=register*(.985+Math.random()*.03);
     const t=audio.currentTime+delay;
     const oscillator=audio.createOscillator(), gain=audio.createGain();
@@ -91,6 +113,7 @@ async function startSoundscape(volume, ambience) {
   let lifting=false;
   function splash(duration,level,frequency=900,destination=master,delay=0) {
     if(lifting) level=1.55*level**.65;
+    level*=loudness;
     const t=audio.currentTime+delay;
     const source=audio.createBufferSource(), gain=audio.createGain(), filter=audio.createBiquadFilter();
     source.buffer=noise;
@@ -104,14 +127,78 @@ async function startSoundscape(volume, ambience) {
     source.start(t,.5+Math.random()*5);
     source.stop(t+duration);
   }
+  // Small contacts have a short noisy attack and several independently decaying
+  // resonances. Inharmonic modes give metal and glass their own character while
+  // the shorter, lower modes keep wood and hollow shells from sounding like bells.
+  const contactModes={
+    wood:[[210,.11,1],[510,.075,.45],[940,.035,.18]],
+    shell:[[310,.12,1],[720,.07,.42],[1280,.04,.18]],
+    metal:[[720,.32,.65],[1330,.23,.4],[2310,.13,.22],[3260,.08,.1]],
+    glass:[[870,.30,.55],[1460,.22,.31],[2440,.13,.16]],
+    soft:[[105,.10,1],[260,.055,.25]],
+  };
+  // The gain starts low as well: a source can sound one sample before the first automation point, as a click.
+  function grain(duration,level,frequency=1800,delay=0,q=.8,destination=master) {
+    level*=loudness;
+    const t=audio.currentTime+delay, source=audio.createBufferSource(), filter=audio.createBiquadFilter(), gain=audio.createGain();
+    source.buffer=contactNoise;
+    filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=q;
+    gain.gain.value=.0001;gain.gain.setValueAtTime(.0001,t);
+    gain.gain.linearRampToValueAtTime(level,t+Math.min(.008,duration*.22));
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    source.connect(filter).connect(gain).connect(destination);
+    source.start(t,Math.random()*Math.max(.01,contactNoise.duration-duration-.02));
+    source.stop(t+duration+.01);
+  }
+  function contact(material,level,delay=0) {
+    level*=1.55;
+    const t=audio.currentTime+delay, variation=.96+Math.random()*.08;
+    grain(.034,level*.46,material==='metal' ? 3100 : material==='glass' ? 2600 : 1100,delay);
+    for(const [frequency,decay,weight] of contactModes[material]) {
+      const oscillator=audio.createOscillator(), gain=audio.createGain();
+      oscillator.type='sine';oscillator.frequency.value=frequency*variation;
+      gain.gain.value=.0001;gain.gain.setValueAtTime(.0001,t);
+      gain.gain.linearRampToValueAtTime(level*weight*loudness,t+.004);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+decay);
+      oscillator.connect(gain).connect(master);oscillator.start(t);oscillator.stop(t+decay+.01);
+    }
+  }
+  function texture(duration,level,frequency,delay=0) {
+    grain(duration,level,frequency,delay,.65);
+    grain(duration*.55,level*.32,frequency*1.7,delay+duration*.13,1.1);
+  }
+  function droplet(delay=0,level=.035,pitch=720) {
+    const start=pitch*(.9+Math.random()*.2);
+    tone(start,start*.63,.075,level,delay,'sine');
+    grain(.025,level*.3,2600,delay,.8);
+  }
+  function pianoNote(frequency,level,delay=0,duration=.7) {
+    const t=audio.currentTime+delay, detune=.998+Math.random()*.004;
+    grain(.018,level*.22,2600,delay,1.4);
+    for(const [partial,weight,decay] of [[1,.7,1],[2,.24,.55],[3,.11,.3],[4,.06,.2]]) {
+      const oscillator=audio.createOscillator(), gain=audio.createGain(), length=Math.max(.04,duration*decay);
+      oscillator.type='sine';oscillator.frequency.value=frequency*partial*detune;
+      gain.gain.value=.0001;gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(level*weight*loudness,t+.004);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+      oscillator.connect(gain).connect(master);oscillator.start(t);oscillator.stop(t+length+.01);
+    }
+  }
+  function smallClick(level,delay=0) {
+    grain(.022,level,2800,delay,1.4);
+    tone(900,760,.035,level*.25,delay,'sine');
+  }
   // The castaway never says a word, but he mutters. Two formants over a buzzy pitch.
   const vowels={a:[730,1100],o:[460,820],u:[320,760],e:[520,1750],i:[310,2150],m:[240,950]};
+  // A rounded glottal source retains vocal harmonics without the hard edge of a sawtooth.
+  const voiceHarmonics=new Float32Array([0,1,.46,.24,.14,.085,.05,.03,.018]);
+  const voiceWave=audio.createPeriodicWave(new Float32Array(voiceHarmonics.length),voiceHarmonics);
   function voice(syllables,level=.13) {
+    level*=loudness;
     const speaker=.95+Math.random()*.12;
     let t=audio.currentTime+.01;
     for(const [from,to,duration,vowel,gap=.03] of syllables) {
       const buzz=audio.createOscillator(), wobble=audio.createOscillator(), depth=audio.createGain(), gain=audio.createGain();
-      buzz.type='sawtooth';
+      buzz.setPeriodicWave(voiceWave);
       buzz.frequency.setValueAtTime(from*speaker,t);
       buzz.frequency.exponentialRampToValueAtTime(to*speaker,t+duration);
       wobble.frequency.value=5.5+Math.random()*2;
@@ -136,6 +223,7 @@ async function startSoundscape(volume, ambience) {
     }
   }
   function breath(from,to,duration,level,delay=0) {
+    level*=loudness;
     const t=audio.currentTime+delay;
     const source=audio.createBufferSource(), filter=audio.createBiquadFilter(), gain=audio.createGain();
     source.buffer=noise;
@@ -191,6 +279,18 @@ async function startSoundscape(volume, ambience) {
       if(rain>.55) thunder();
     }
   }
+  let nextFireCrackle=0,lastFireUpdate=-1;
+  function fire(active) {
+    const now=audio.currentTime;
+    if(now-lastFireUpdate<.25) return;
+    lastFireUpdate=now;
+    fireLevel.gain.setTargetAtTime(active ? .035 : 0,now,.65);
+    if(active && now>=nextFireCrackle) {
+      nextFireCrackle=now+1.2+Math.random()*3.2;
+      const count=1+Math.floor(Math.random()*3);
+      for(let i=0;i<count;i++) grain(.025,.025,2300+Math.random()*1400,i*.075,.8,environment);
+    }
+  }
   function breaker(wind) {
     if(Math.random()<.21 && wind<.4) return;
     const crest=Math.random();
@@ -200,19 +300,25 @@ async function startSoundscape(volume, ambience) {
   function step(y,rain,left) {
     const wetness=Math.min(1,Math.max(rain*.65,(y-377)/75));
     const pressure=.75+Math.random()*.43;
-    splash(.068+wetness*.044,.057*pressure,460+wetness*540+Math.random()*310);
-    tone(left?91:79,42,.069,.026*pressure);
-    if(wetness>.4) splash(.11,.031*wetness,1720,master,.031);
+    contact('soft',.022*pressure*(left?1:.94));
+    texture(.095+wetness*.04,.028*pressure,950+wetness*500+Math.random()*220,.018);
+    if(wetness>.4) grain(.085,.018*wetness,1900,.04);
   }
-  function gull(level, mode='call') {
+  function gull(level, mode='call', destination=master) {
     const patterns=mode==='alarm' ? [[1210,2350,.16],[2060,1270,.13],[1810,1060,.24]] :
       Math.random()<.5 ? [[1190,1850,.19],[1630,1020,.16]] : [[1520,2150,.12],[1920,1560,.12],[1690,990,.24]];
     const register=.9+Math.random()*.22;
-    patterns.forEach(([from,to,duration],i)=>tone(register*from,register*to,duration,level/(1+i*.25),i*.18));
+    patterns.forEach(([from,to,duration],i)=>{
+      const delay=i*.18, strength=level/(1+i*.25);
+      tone(register*from,register*to,duration,strength,delay,'sine',destination);
+      tone(register*from*2,register*to*2,duration*.8,strength*.16,delay+.012,'sine',destination);
+      grain(duration*.75,strength*.11,2500,delay+.008,1.2,destination);
+    });
   }
   function play(cue) {
     register=.93+Math.random()*.14;
-    lifting=true;
+    lifting=true;const extra=typeof added==='undefined' ? undefined : added.sounds.get(cue);
+    loudness=cueLoudness[cue] ?? extra?.loudness ?? 1;
     switch(cue) {
       // The castaway
       case 'hey': voice(choose([[[150,235,.20,'e'],[225,150,.28,'i']],[[170,240,.16,'o'],[240,165,.34,'a']],[[140,220,.30,'a']]]),.17); break;
@@ -233,35 +339,35 @@ async function startSoundscape(volume, ambience) {
       case 'cough': splash(.09,.16,900); splash(.11,.14,760,master,.19); voice([[180,120,.08,'a',.11],[170,105,.10,'a']],.12); break;
       case 'blow': breath(700,1500,.6,.22); break;
       case 'slurp': breath(700,2600,.42,.15); splash(.06,.08,1800,master,.42); break;
-      case 'mutter': gull(.028,choose(['call','alarm'])); tone(820,560,.10,.028,.3,'triangle'); tone(760,610,.09,.022,.46,'triangle'); break;
+      case 'mutter': voice(Array.from({length:3+Math.floor(Math.random()*3)},()=>[110+Math.random()*35,95+Math.random()*35,.09+Math.random()*.08,choose(['m','u','o']),.025]),.075); break;
       case 'whistle': tone(1180,1760,.17,.06); tone(1720,1150,.32,.055,.21); break;
-      case 'run': for(let i=0;i<5;i++) { splash(.06,.07,560,master,i*.12); tone(88,44,.06,.025,i*.12); } break;
+      case 'run': for(let i=0;i<5;i++) {contact('soft',.018,i*.12);texture(.075,.022,1200,i*.12+.01);} break;
       // Things happening to him
       case 'whoosh': breath(480,1900,.30,.24); break;
-      case 'bonk': tone(330,120,.11,.17,0,'triangle'); tone(660,240,.07,.06); splash(.04,.06,900); break;
-      case 'bonk-far': tone(290,110,.10,.045,0,'triangle'); splash(.05,.015,700); break;
-      case 'splash-big': splash(.75,.26,620); splash(.55,.13,1500,master,.06); splash(.8,.07,900,master,.4); tone(98,44,.3,.10); break;
-      case 'drip': tone(720,1380,.05,.045); tone(1380,900,.04,.018,.05); break;
-      case 'pour': for(let i=0;i<6;i++) tone(420+i*45+Math.random()*80,620+i*50,.06,.028,i*.07); splash(.5,.05,1400); break;
+      case 'bonk': contact('soft',.083); contact('wood',.025,.006); break;
+      case 'bonk-far': contact('soft',.022); grain(.035,.009,900); break;
+      case 'splash-big': texture(.65,.11,850); texture(.42,.055,2200,.08); [0,.13,.28,.47].forEach((d,i)=>droplet(d,.022,560+i*110)); break;
+      case 'drip': droplet(0,.035,850); break;
+      case 'pour': texture(.55,.064,1500); for(let i=0;i<7;i++) droplet(i*.078,.012,620+i*70); break;
       case 'fizz': breath(4200,2600,.75,.10); for(let i=0;i<4;i++) splash(.03,.05,3600,master,i*.13); break;
       case 'boom': splash(.5,.24,300); tone(120,38,.42,.20); for(let i=0;i<7;i++) splash(.035,.055,2600+Math.random()*1500,master,.35+Math.random()*.6); break;
-      case 'falling': tone(1650,240,1.35,.055); tone(1240,180,1.35,.02,.02,'triangle'); break;
+      case 'falling': breath(650,1700,1.1,.48); breath(1700,950,.55,.2,.65); break;
       case 'crash': splash(.6,.22,260); tone(96,34,.5,.18); for(let i=0;i<5;i++) tone(700+i*310,430+i*190,.09,.03,.07+i*.06,'triangle'); break;
       case 'magic': [880,1175,1568,2093,2637].forEach((pitch,i)=>tone(pitch,pitch*1.01,.34,.035,i*.055)); break;
-      case 'piano-jangle': [98,139,208,311,466,698].forEach((pitch,i)=>tone(pitch,pitch*.99,1.2-i*.1,.05,i*.012,'triangle')); break;
-      case 'piano-key': tone(392,391,.6,.085,0,'triangle'); tone(784,782,.3,.02); break;
-      case 'piano-run': [262,330,392,523,440,392,330,392].forEach((pitch,i)=>{tone(pitch,pitch*.998,.34,.06,i*.13,'triangle'); if(i%4===0) tone(pitch/2,pitch/2,.5,.05,i*.13,'triangle');}); break;
-      case 'cork-pop': tone(260,900,.045,.13); splash(.04,.06,1800); break;
+      case 'piano-jangle': [98,139,208,311,466,698].forEach((pitch,i)=>pianoNote(pitch,.045,i*.012,1.2-i*.1)); break;
+      case 'piano-key': pianoNote(392,.085,0,.7); break;
+      case 'piano-run': [262,330,392,523,440,392,330,392].forEach((pitch,i)=>{pianoNote(pitch,.06,i*.13,.45);if(i%4===0)pianoNote(pitch/2,.045,i*.13,.55);}); break;
+      case 'cork-pop': contact('soft',.055); grain(.04,.035,1900); break;
       case 'rain-patter': for(let i=0;i<11;i++) splash(.035,.035+Math.random()*.03,2100+Math.random()*1700,master,i*.07+Math.random()*.05); break;
       case 'wind-gust': breath(260,900,1.5,.36); breath(900,380,1.1,.16,.7); break;
       case 'ufo-beam': for(let i=0;i<9;i++) tone(440+i%3*110,470+i%3*120,.13,.045,i*.11); tone(155,310,1.1,.05); break;
       case 'ghost': voice([[165,300,.55,'u',0],[300,150,.7,'u']],.12); break;
       case 'bell': [1046,2093,2794].forEach((pitch,i)=>tone(pitch,pitch*.998,.9-i*.2,.05/(i+1))); break;
       case 'applause': for(let i=0;i<14;i++) splash(.035,.05+Math.random()*.03,1300+Math.random()*900,master,i*.085+Math.random()*.06); break;
-      case 'page-turn': breath(1800,4200,.17,.13); splash(.05,.04,2600,master,.15); break;
-      case 'coin': tone(2350,2330,.16,.045); tone(3140,3110,.22,.032,.06); tone(1210,800,.03,.05); break;
+      case 'page-turn': texture(.19,.065,2700); grain(.045,.025,4300,.13); break;
+      case 'coin': contact('metal',.035); contact('glass',.014,.06); break;
       // The neighbours
-      case 'crab-castanet': [0,.09,.18,.36].forEach(delay=>{tone(1280,900,.035,.07,delay,'triangle'); splash(.02,.03,2400,master,delay);}); break;
+      case 'crab-castanet': [0,.09,.18,.36].forEach(delay=>smallClick(.045,delay)); break;
       case 'shell-whistle': tone(880,1320,.28,.05); breath(1100,1600,.45,.06); tone(1320,990,.4,.045,.28); break;
       case 'shell-honk': tone(174,166,.48,.10,0,'sawtooth'); tone(261,249,.45,.045,.02,'triangle'); break;
       case 'jelly-low': tone(196,294,.40,.08); tone(392,440,.3,.025,.1); break;
@@ -270,91 +376,92 @@ async function startSoundscape(volume, ambience) {
       case 'whale-song': tone(150,260,.9,.09); tone(255,175,1.1,.08,.75); tone(310,470,.6,.02,.5); break;
       case 'whale-low': tone(74,58,1.3,.17); tone(148,114,1.2,.06,.04,'triangle'); break;
       case 'whale-spout': breath(900,2700,.85,.30); splash(.6,.08,1900,master,.55); break;
-      case 'fish': splash(.30,.19,1900); splash(.22,.06,1500,master,.16); break;
-      case 'fin': splash(.68,.13,730); break;
-      case 'bottle': splash(.22,.09,1100); tone(560,395,.17,.055,.045); break;
+      case 'fish': texture(.22,.09,1800); grain(.09,.045,2700,.13); droplet(.17,.018,900); break;
+      case 'fin': texture(.52,.075,1100); droplet(.21,.018,700); break;
+      case 'bottle': texture(.16,.052,1450); contact('glass',.025,.045); break;
       case 'whale': splash(1.1,.22,690); tone(88,52,.9,.055,.1); break;
-      case 'hammer': tone(510,225,.084,.13,0,'triangle'); splash(.055,.11,2200); break;
-      case 'coconut': tone(185,72,.17,.16,0,'triangle'); splash(.085,.055,580); break;
-      case 'boot': tone(108,49,.14,.13); splash(.12,.10,480); break;
-      case 'shell': tone(1650,940,.09,.055); break;
-      case 'chess-wood': tone(430,215,.072,.085,0,'triangle'); splash(.055,.035,970); break;
-      case 'chess-shell': tone(940,660,.07,.055); tone(1240,875,.06,.034,.06); break;
-      case 'bucket': tone(910,640,.22,.06,0,'triangle'); tone(1450,870,.13,.025); break;
+      case 'hammer': contact('wood',.083); contact('metal',.022,.004); break;
+      case 'coconut': contact('shell',.086); texture(.07,.025,900,.015); break;
+      case 'boot': contact('soft',.085); texture(.12,.038,700,.015); break;
+      case 'shell': contact('shell',.032); contact('glass',.012,.012); break;
+      case 'chess-wood': contact('wood',.053); break;
+      case 'chess-shell': contact('shell',.032); contact('glass',.012,.025); break;
+      case 'bucket': contact('metal',.045); break;
       case 'radio-static': splash(.36,.095,3200); splash(.18,.07,2450,master,.44); break;
-      case 'skip': splash(.065,.10,1900); tone(980,520,.075,.026); break;
-      case 'cast-line': splash(.13,.055,3300); tone(1150,1510,.12,.025); break;
-      case 'bobber': splash(.095,.055,1990); tone(740,450,.08,.03); break;
+      case 'skip': grain(.075,.06,2300); droplet(.015,.022,900); break;
+      case 'cast-line': texture(.13,.032,3300); grain(.055,.018,4200,.06); break;
+      case 'bobber': grain(.08,.034,2100); droplet(.015,.022,760); break;
       case 'reel-line':
-        for(let i=0;i<5;i++) tone(700+i*38,340,.04,.035,i*.045,'triangle');
+        for(let i=0;i<5;i++) smallClick(.027,i*.045);
         break;
-      case 'boot-water': splash(.30,.11,720); tone(170,85,.15,.05); break;
-      case 'boot-drip': [0,.16,.43].forEach((delay,i)=>tone(1030-i*69,485,.055,.033,delay)); break;
-      case 'rod-sand': splash(.15,.053,830); tone(220,103,.11,.029,0,'triangle'); break;
-      case 'fish-wriggle': splash(.101,.078,1490); splash(.09,.061,2010,master,.14); break;
-      case 'hat-flutter': splash(.16,.065,1250); splash(.18,.045,1980,master,.115); break;
-      case 'hat-sand': splash(.12,.07,540); tone(220,121,.08,.032); break;
-      case 'palm-rustle': splash(.16,.05,3600); splash(.24,.045,2400,master,.12); break;
-      case 'coconut-roll': splash(.22,.07,680); tone(122,66,.15,.032); break;
-      case 'coconut-lift': splash(.08,.043,910); break;
-      case 'cloth-snap': splash(.062,.096,1790); splash(.19,.046,1100,master,.045); break;
-      case 'pin-click': tone(1380,640,.045,.07,0,'triangle'); break;
-      case 'cloth-catch': splash(.21,.043,1280); break;
-      case 'bucket-sand': tone(116,53,.12,.11,0,'triangle'); splash(.14,.055,540); break;
-      case 'bucket-tip': tone(235,118,.13,.105,0,'triangle'); splash(.17,.063,880); break;
-      case 'shell-rattle': tone(2010,1260,.069,.059); tone(1460,710,.05,.047,.084); break;
-      case 'book-open': splash(.16,.046,2800); tone(207,118,.07,.025); break;
-      case 'book-close': splash(.052,.067,1400); tone(295,120,.084,.079,0,'triangle'); break;
-      case 'gull-land': splash(.08,.054,1100); splash(.14,.035,1600,master,.062); break;
+      case 'boot-water': texture(.25,.068,950); contact('soft',.028); droplet(.13,.018,650); break;
+      case 'boot-drip': [0,.16,.43].forEach((delay,i)=>droplet(delay,.025,920-i*85)); break;
+      case 'rod-sand': texture(.15,.035,950); contact('wood',.018); break;
+      case 'fish-wriggle': texture(.09,.05,1800); grain(.08,.035,2400,.14); break;
+      case 'hat-flutter': texture(.16,.038,1500); texture(.13,.026,2100,.12); break;
+      case 'hat-sand': contact('soft',.025); texture(.12,.042,800); break;
+      case 'palm-rustle': texture(.18,.036,2500); texture(.22,.027,3400,.12); break;
+      case 'coconut-roll': texture(.20,.044,950); contact('shell',.025,.03); break;
+      case 'coconut-lift': texture(.09,.025,1200); break;
+      case 'cloth-snap': grain(.055,.061,2100); texture(.16,.033,1250,.035); break;
+      case 'pin-click': smallClick(.045); break;
+      case 'cloth-catch': texture(.19,.033,1500); break;
+      case 'bucket-sand': contact('metal',.024); texture(.16,.037,850,.018); break;
+      case 'bucket-tip': contact('metal',.031); texture(.16,.034,1150,.025); break;
+      case 'shell-rattle': contact('shell',.035); contact('shell',.024,.085); break;
+      case 'book-open': texture(.16,.04,2400); contact('soft',.014,.04); break;
+      case 'book-close': contact('soft',.05); texture(.09,.033,1800,.015); break;
+      case 'gull-land': texture(.09,.035,1300); texture(.13,.023,2100,.07); break;
       case 'gull-alarm': gull(.093,'alarm'); break;
-      case 'bottle-cap': tone(470,256,.095,.056,0,'triangle'); splash(.068,.03,1300); break;
-      case 'pan-sizzle': splash(.42,.059,3100); splash(.30,.035,2100,master,.29); break;
-      case 'pan-flip': tone(580,170,.14,.061,0,'triangle'); splash(.15,.052,2270,master,.045); break;
-      case 'cake-sand': tone(105,52,.08,.06); splash(.15,.055,670); break;
+      case 'bottle-cap': contact('metal',.027); grain(.06,.018,1700,.04); break;
+      case 'pan-sizzle': texture(.42,.045,3400); grain(.045,.027,4800,.16); grain(.035,.022,4000,.31); break;
+      case 'pan-flip': contact('metal',.028); texture(.12,.032,2200,.04); break;
+      case 'cake-sand': contact('soft',.038); texture(.13,.034,850,.015); break;
       case 'crab-walk':
-        for(let i=0;i<3;i++) tone(760+i*70,480,.039,.038,i*.074,'triangle');
+        for(let i=0;i<3;i++) smallClick(.022,i*.074);
         break;
-      case 'crab-pinch': tone(1630,780,.055,.077,0,'triangle'); break;
+      case 'crab-pinch': smallClick(.05); break;
       case 'radio-tune': splash(.12,.065,3680); tone(695,882,.2,.041,.08); break;
-      case 'antenna-click': tone(1160,485,.074,.057,0,'triangle'); break;
+      case 'antenna-click': smallClick(.038); break;
       case 'radio-melody': phrase(5+Math.floor(Math.random()*3),.052,.15); break;
       case 'radio-chirp': tone(702,890,.16,.044,0,'triangle'); break;
-      case 'pole-plant': tone(197,86,.14,.07,0,'triangle'); splash(.10,.043,710); break;
-      case 'wood-water': splash(.21,.074,920); tone(218,131,.16,.025,0,'triangle'); break;
-      case 'wood-drag': splash(.27,.052,740); splash(.16,.033,1140,master,.14); break;
-      case 'wood-thump': tone(206,86,.12,.064,0,'triangle'); splash(.058,.038,620); break;
-      case 'sand-scratch': splash(.24,.05,1020+Math.random()*390); break;
-      case 'line-twang': tone(990,360,.095,.058,0,'triangle'); tone(470,224,.16,.04,.032); break;
-      case 'rope-creak': tone(142,215,.23,.054,0,'triangle'); splash(.20,.03,760); break;
-      case 'sand-crumble': splash(.16,.068,810); splash(.12,.04,650,master,.13); break;
+      case 'pole-plant': contact('wood',.042); texture(.10,.026,900,.015); break;
+      case 'wood-water': texture(.18,.05,1450); contact('wood',.018); droplet(.1,.012,650); break;
+      case 'wood-drag': texture(.27,.037,900); grain(.12,.02,1450,.12); break;
+      case 'wood-thump': contact('wood',.048); break;
+      case 'sand-scratch': texture(.24,.037,1300+Math.random()*300); break;
+      case 'line-twang': pianoNote(470,.045,0,.25); break;
+      case 'rope-creak': texture(.23,.03,850); tone(142,185,.20,.025,.02,'sine'); break;
+      case 'sand-crumble': texture(.16,.045,1200); grain(.10,.022,850,.13); break;
       case 'radio-announce':
         [240,190,270,166].forEach((pitch,i)=>tone(pitch,pitch*.78,.11,.043,i*.125,'triangle'));
         splash(.10,.036,2710); break;
-      case 'baton-tap': tone(591,280,.053,.064,0,'triangle'); break;
+      case 'baton-tap': contact('wood',.035); break;
       case 'turtle': splash(.26,.085,780); break;
       case 'crab':
-        for(let i=0,at=0;i<3+Math.floor(Math.random()*4);i++,at+=.08+Math.random()*.08) tone(280+Math.random()*150,165,.07,.09,at,'triangle');
+        for(let i=0,at=0;i<3+Math.floor(Math.random()*4);i++,at+=.08+Math.random()*.08) smallClick(.034,at);
         break;
       case 'ufo': tone(570,300,.9,.13); tone(282,465,1.1,.08,.15); break;
       case 'ship': tone(128,117,1.15,.16,0,'triangle'); tone(169,162,1,.06); break;
       case 'fire':
-        for(let i=0;i<3;i++) splash(.055,.065,1900+450*i,master,[0,.09,.27][i]);
+        texture(.34,.025,2400);
+        for(let i=0;i<4;i++) grain(.025,.03-i*.004,2600+450*i,[0,.09,.20,.31][i]);
         break;
-      case 'paper': splash(.15,.085,2500); splash(.105,.055,3150,master,.13); break;
-      case 'cloth': splash(.34,.075,850); break;
+      case 'paper': texture(.15,.053,2600); grain(.08,.022,3800,.12); break;
+      case 'cloth': texture(.28,.043,1250); break;
       case 'jelly': tone(310,570,.55,.075); tone(570,460,.43,.045,.14); break;
       case 'notes': phrase(3+Math.floor(Math.random()*3),.065,.14,choose(['sine','triangle']),choose([1,2])); break;
-      case 'tablet-tap': tone(1500,980,.03,.045,0,'triangle'); break;
+      case 'tablet-tap': smallClick(.027); break;
       case 'tablet-on': [523,784,1047].forEach((pitch,i)=>tone(pitch,pitch,.5,.05,i*.13)); break;
       case 'tablet-error': tone(330,322,.16,.055,0,'triangle'); tone(247,240,.24,.055,.19,'triangle'); break;
       case 'plane': tone(84,112,4.2,.12,0,'sawtooth'); tone(126,96,4.2,.05,.1,'triangle'); splash(4,.07,420); break;
       case 'star': tone(1580,1040,.48,.068); tone(2340,1590,.23,.03,.07); break;
       case 'bird': gull(.082); break;
       case 'kite': splash(.55,.19,1800); break;
-      default: break;
+      default: extra?.make({audio,master,tone,splash,grain,contact,texture,droplet,smallClick,pianoNote,voice,breath,gull,phrase,choose}); break;
     }
-    lifting=false;
+    lifting=false;loudness=1;
   }
   if(audio.state!=='running') await audio.resume();
-  return { audio, stream: recorder.stream, meter, play, weather, breaker, step, distantGull:()=>gull(.041) };
+  return { audio, stream: recorder.stream, meter, play, weather, fire, breaker, step, distantGull:()=>gull(.041,'call',environment) };
 }

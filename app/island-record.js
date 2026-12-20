@@ -149,6 +149,7 @@ const islandRecord = (() => {
         skyHour: Number.isFinite(start.skyHour) && start.skyHour >= 0 && start.skyHour < 24 ? start.skyHour : undefined,
         rain: Number.isFinite(start.rain) ? Math.max(0, Math.min(1, start.rain)) : undefined,
         moon: Number.isFinite(start.moon) ? Math.max(0, Math.min(1, start.moon)) : undefined,
+        palmRoute: start.palmRoute===2 ? 2 : undefined,
         startingLeftovers: things(start.startingLeftovers),
       }), {
         tick: scene.tick,

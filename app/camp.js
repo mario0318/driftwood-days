@@ -62,7 +62,7 @@ function* stow(s,thing,speed=.6) {
   const [px,base,foot,tilt]=behindBushes[thing.p], level=thing.y, lean=thing.a;
   thing.layer='back';
   yield* s.go(Math.min(780,thing.x+36),Math.min(ground,Math.max(350,thing.y)),-1);
-  yield* s.act(['reach',.8,'strain']);
+  yield* s.act(['reach',.8,'strain','push']);
   const from=thing.x, push=s.run(function*() {
     while(true) {
       thing.x=Math.max(px,Math.min(thing.x,s.x-34));
@@ -350,7 +350,8 @@ pastimes.set('A quiet while',{
       if(typeof eveningChore==='function') yield* eveningChore(s,360);
       const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','lieDown','walkTheBeach','shade','visitThings','visitThings',
         ...(s.world.chest ? ['visitChest','visitChest'] : []),
-        ...(s.world.hut>=6 ? ['atHome','atHome'] : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave','shade','atHome'].includes(way)));
+        ...(s.world.hut>=6 ? ['atHome','atHome'] : []),
+        ...(typeof addedWays==='function' ? addedWays(s) : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave','shade','atHome'].includes(way)));
       before=s.darkness>.55 && before!=='lieDown' && s.chance(.65) ? 'lieDown' : s.choose(ways);
       yield* idling[before](s,s.between(70,150)*slow);
       yield s.between(2,5)*slow;

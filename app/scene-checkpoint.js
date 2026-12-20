@@ -6,8 +6,8 @@ const sceneCheckpoint = (() => {
   const copy = value => JSON.parse(JSON.stringify(value));
   const tickAt = seconds => Math.floor(seconds*ticksPerSecond+1e-7);
 
-  function captureStart({title, seed, pace, darkness, skyHour, rain, moon, startedAt, from, before, startingLeftovers}) {
-    return copy({version, title, seed, pace, darkness, skyHour, rain, moon, startedAt, from, before, startingLeftovers});
+  function captureStart({title, seed, pace, darkness, skyHour, rain, moon, palmRoute, startedAt, from, before, startingLeftovers}) {
+    return copy({version, title, seed, pace, darkness, skyHour, rain, moon, palmRoute, startedAt, from, before, startingLeftovers});
   }
 
   function captureCheckpoint(start, {tick, savedAt, position, currentLeftovers}) {

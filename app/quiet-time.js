@@ -135,7 +135,7 @@ function* farAway(s) {
 // He has it. No, he doesn't.
 function* bigIdea(s) {
   yield* s.act(['ponder',s.between(4,6)],['gaze',s.between(4,6),'huh'],['rest',1.4,'gasp'],['ready',.7],['high',1.5,'laugh'],['offer',1.6,'mutter']);
-  yield* s.act(['wide',1.5,'mutter'],['ready',s.between(3,4)],['listen',1.5],['ready',1.4,'grumble'],['crouch',.8],['ponder',3,'sigh'],['rest',3]);
+  yield* s.act(['wide',1.5,'mutter'],['ready',s.between(3,4)],['listen',1.5],['ready',1.4,'grumble','scratch'],['crouch',.8],['ponder',3,'sigh'],['rest',3]);
 }
 
 // He picks something off the sand and turns it over for as long as it is interesting.
