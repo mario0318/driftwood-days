@@ -2,6 +2,7 @@
 
 ## 0.9.19
 
+- There are downloads for Linux and Mac now. On those it's an app you open, since only Windows can start it as a screen saver.
 - Nights are brighter, even without a moon. Fires flicker, the flashlight shines a steady cool white, and the mirror ball throws moving beams of color across the sand.
 - He puts his light in a different spot each evening and sleeps beside it.
 - Hats sit down on his head.

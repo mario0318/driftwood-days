@@ -1,0 +1,71 @@
+name: Linux and Mac builds
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package:linux
+      - name: Install it and look at the island
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb imagemagick ./build/*.deb
+          xvfb-run -a env DRIFTWOOD_CAPTURE="$PWD/linux-window.png" driftwood-days
+          xvfb-run -a -s '-screen 0 1280x720x24' bash -c '
+            driftwood-days --run & saver=$!
+            sleep 12
+            kill -0 $saver
+            import -window root linux-full.png
+            kill $saver'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: |
+            build/*.AppImage
+            build/*.deb
+            linux-*.png
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package:mac
+      - name: Open it from the disk image and look at the island
+        run: |
+          hdiutil attach build/*-arm64.dmg -mountpoint /tmp/island -nobrowse
+          cp -R "/tmp/island/Driftwood Days.app" /tmp/
+          codesign --verify --deep --strict "/tmp/Driftwood Days.app"
+          saver="/tmp/Driftwood Days.app/Contents/MacOS/Driftwood Days"
+          DRIFTWOOD_CAPTURE="$PWD/mac-window.png" "$saver"
+          "$saver" --run & pid=$!
+          sleep 12
+          kill -0 $pid
+          screencapture -x mac-full.png || true
+          kill $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            build/*.dmg
+            mac-*.png

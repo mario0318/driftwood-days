@@ -4,19 +4,19 @@
 
 <p align="center">
   <a href="https://github.com/mario0318/driftwood-days/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mario0318/driftwood-days?color=1e665d"></a>
-  <img alt="Windows 10 and 11, 64-bit" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-1e665d">
+  <img alt="Windows, Linux and Mac" src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20Mac-1e665d">
   <a href="https://github.com/mario0318/driftwood-days/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/mario0318/driftwood-days/actions/workflows/checks.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1e665d"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/mario0318/driftwood-days/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/mario0318/driftwood-days/releases/latest"><b>Download for Windows, Linux or Mac</b></a>
   &nbsp;·&nbsp; <a href="#what-goes-on-out-there">What happens</a>
   &nbsp;·&nbsp; <a href="#settings">Settings</a>
   &nbsp;·&nbsp; <a href="#build-it-yourself">Build it</a>
 </p>
 
-![A bearded castaway sitting by his camp on a small sandy island, with a palm tree, a hut and a raft](docs/images/island.jpg)
+![A bearded castaway sitting on a small sandy island, with a palm tree, a chest, a hut and a raft](docs/images/island.jpg)
 
 Driftwood Days is a screen saver about a man stuck on a very small island. He fishes, reads, naps, argues with crabs and slowly makes the place his own. It follows your clock, so it's night there when it's night where you are, and it remembers everything between visits.
 
@@ -34,12 +34,20 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
     <td>Some neighbors are bigger than others.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/night.jpg" alt="The island at night with a full moon and two lanterns lit"></td>
-    <td><img src="docs/images/storm.jpg" alt="The castaway sitting in the rain in front of his hut"></td>
+    <td><img src="docs/images/night.jpg" alt="The castaway sitting by a campfire under a full moon, with the sand lit around him"></td>
+    <td><img src="docs/images/storm.jpg" alt="The castaway sitting out in the rain"></td>
   </tr>
   <tr>
-    <td>Nights have real moon phases and lanterns.</td>
+    <td>Nights have real moon phases, and he lights something different each evening.</td>
     <td>Weather rolls in, and he puts up with it.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/disco.jpg" alt="A mirror ball in the palm throwing colored beams across the sand at night"></td>
+    <td><img src="docs/images/gulls.jpg" alt="Four gulls lifting a treasure chest off the beach while the castaway walks away"></td>
+  </tr>
+  <tr>
+    <td>Every so often there's a mirror ball in the palm.</td>
+    <td>He really liked that chest.</td>
   </tr>
 </table>
 
@@ -49,22 +57,42 @@ The big surprises are hours apart on purpose, and the same one stays away for da
 
 ### He's building something
 
-<img src="docs/images/camp.jpg" alt="A close look at the camp, with shells, a treasure sack, a trunk, a lantern and a finished hut" width="640">
+<img src="docs/images/camp.jpg" alt="The castaway sitting between a chest that washed in and his finished hut" width="640">
 
-Things wash up, he keeps the good ones, and over a few weeks four posts in the sand turn into a hut. Close the screen saver in the middle of a nap and he'll carry on from there next time.
+Things wash up, he keeps the good ones behind the palm, and over a few weeks four posts in the sand turn into a hut. Close the screen saver in the middle of a nap and he'll carry on from there next time.
 
 ## Install
 
-1. Download the setup file from the [latest release](https://github.com/mario0318/driftwood-days/releases/latest) and run it. It installs for your account only, so it doesn't need admin rights.
+Everything is on the [latest release](https://github.com/mario0318/driftwood-days/releases/latest) page. Only Windows can start it by itself when you've been away for a while. On Linux and Mac it's an app you open when you want the island up.
+
+### Windows 10 and 11
+
+1. Download `Driftwood-Days-0.9.19-Setup.exe` and run it. It installs for your account only, so it doesn't need admin rights.
 2. That's it. Setup picks Driftwood Days as your screen saver and keeps your current wait time, or uses five minutes if you didn't have one.
 
-The setup file isn't signed, so Windows may show a SmartScreen warning the first time. Every release lists a SHA-256 checksum if you want to check your download.
+The setup file isn't signed, so Windows may show a SmartScreen warning the first time.
 
 To remove it, use **Installed apps** in Windows Settings. Your previous screen saver comes back if Driftwood Days is still the selected one.
 
+### Linux
+
+You need a 64-bit Intel or AMD machine. On Debian, Ubuntu and their relatives, download the `.deb` file and install it with `sudo apt install ./Driftwood-Days-0.9.19-Linux-amd64.deb`. Anywhere else, use the `.AppImage`: make it executable and run it.
+
+### Mac
+
+Get the `arm64` disk image for Apple silicon (M1 and later) or `x64` for an Intel Mac, open it and drag Driftwood Days to Applications.
+
+The app isn't notarized by Apple, so macOS blocks it the first time. Open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**.
+
+Every release has a `SHA256SUMS.txt` if you want to check your download.
+
 ## Settings
 
-Search for "screen saver" in the Start menu, pick Driftwood Days and press **Settings**.
+On Windows, search for "screen saver" in the Start menu, pick Driftwood Days and press **Settings**. On Linux, right-click its icon in the app menu and choose **Settings**, or run `driftwood-days --settings`. On a Mac, run this in Terminal:
+
+```sh
+open -a "Driftwood Days" --args --settings
+```
 
 | Setting | What it does |
 | --- | --- |
@@ -80,13 +108,13 @@ Move the mouse or press any key to leave.
 
 With several monitors, the island shows on all of them and the sound comes from the main one.
 
-The program doesn't go online and doesn't collect anything. The island's memory is one small file, `episode-history.json` in `%APPDATA%\driftwood-days`. Delete that file and he starts over on an empty beach.
+The program doesn't go online and doesn't collect anything. The island's memory is one small file, `episode-history.json`. It's in `%APPDATA%\driftwood-days` on Windows, `~/.config/driftwood-days` on Linux and `~/Library/Application Support/driftwood-days` on a Mac. Delete that file and he starts over on an empty beach.
 
 It's still before 1.0, so if a shadow looks off or something floats that shouldn't, [open an issue](https://github.com/mario0318/driftwood-days/issues/new/choose).
 
 ## Build it yourself
 
-You need 64-bit Windows, [Node.js](https://nodejs.org) 22 or newer and [PowerShell 7](https://github.com/PowerShell/PowerShell).
+You need [Node.js](https://nodejs.org) 22 or newer, and on Windows also [PowerShell 7](https://github.com/PowerShell/PowerShell).
 
 ```powershell
 git clone https://github.com/mario0318/driftwood-days.git
@@ -97,7 +125,7 @@ npm start
 
 `npm start` opens the island in a small window and leaves your saved island alone. `npm test` runs the checks, which takes a few minutes.
 
-`npm run package` builds the screen saver into `build\win-unpacked`. After that, `npm run installer` makes the setup file, and it needs [NSIS](https://nsis.sourceforge.io).
+On Windows, `npm run package` builds the screen saver into `build\win-unpacked`. After that, `npm run installer` makes the setup file, and it needs [NSIS](https://nsis.sourceforge.io). `npm run package:linux` and `npm run package:mac` make the other downloads, each on its own system.
 
 There's more about how the scenes work in [docs/how-it-works.md](docs/how-it-works.md), and [CONTRIBUTING.md](CONTRIBUTING.md) if you'd like to add one.
 

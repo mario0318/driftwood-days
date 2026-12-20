@@ -2,7 +2,7 @@
   "name": "driftwood-days",
   "productName": "Driftwood Days",
   "version": "0.9.19",
-  "description": "A hand-tended island screen saver for Windows",
+  "description": "A hand-tended island screen saver",
   "license": "MIT",
   "author": "mario0318",
   "homepage": "https://github.com/mario0318/driftwood-days",
@@ -21,7 +21,9 @@
     "settings": "electron . /c",
     "test": "node test/run.cjs",
     "package": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
-    "installer": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+    "installer": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "package:linux": "electron-builder --linux --x64 --publish never",
+    "package:mac": "electron-builder --mac --x64 --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "^37.10.3",
@@ -31,7 +33,13 @@
     "appId": "com.driftwooddays.screensaver",
     "productName": "Driftwood Days",
     "win": {
-      "target": "dir"
+      "target": "dir",
+      "extraResources": [
+        {
+          "from": "app/windows-preview.exe",
+          "to": "windows-preview.exe"
+        }
+      ]
     },
     "compression": "normal",
     "directories": {
@@ -100,15 +108,40 @@
       "app/assets/night-things.png",
       "app/assets/island-low-rocks.png"
     ],
-    "extraResources": [
-      {
-        "from": "app/windows-preview.exe",
-        "to": "windows-preview.exe"
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "installer/icon.png",
+      "artifactName": "Driftwood-Days-${version}-Linux-${arch}.${ext}",
+      "category": "Utility",
+      "executableName": "driftwood-days",
+      "maintainer": "mario0318 <mario0318@users.noreply.github.com>",
+      "syncDesktopName": true,
+      "desktop": {
+        "desktopActions": {
+          "Settings": {
+            "Name": "Settings",
+            "Exec": "driftwood-days --settings"
+          }
+        }
       }
-    ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "installer/icon.png",
+      "artifactName": "Driftwood-Days-${version}-Mac-${arch}.${ext}",
+      "category": "public.app-category.entertainment",
+      "identity": "-",
+      "hardenedRuntime": false
+    }
   },
   "allowScripts": {
     "electron@37.10.3": true,
     "electron-winstaller@5.4.0": true
-  }
+  },
+  "desktopName": "driftwood-days.desktop"
 }
