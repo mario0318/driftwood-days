@@ -27,7 +27,7 @@ const storyHeads = {
   ready:[-2,-82], bend:[9,-83], 'bend-deep':[14.5,-75], 'grip-close':[7,-64], rising:[9,-70], 'lower-seat':[2,-65], 'hand-to-sand':[-8,-58.5],
   'half-reach':[-3,-83], 'brow-rise':[-5,-83], 'wave-out':[0,-82], 'wave-in':[-5,-82.5], 'arms-rise':[-5,-83], 'shrug-rise':[-5,-83],
   'throw-pull':[-6,-81], 'throw-through':[14,-78], 'hammer-down':[6,-79.5], 'hammer-rebound':[7,-78.5], 'push-brace':[11,-77], 'push-lean':[16,-76],
-  'nod-off':[9,-62], 'head-down':[9,-57], 'wake-seat':[3.5,-62], 'stretch-seat':[-5,-58], 'yawn-seat':[-3.5,-60], 'scratch-head':[0,-74],
+  'nod-off':[9,-62], 'head-down':[9,-57], 'wake-seat':[3.5,-62], 'stretch-seat':[-13,-66.5], 'yawn-seat':[-3.5,-60], 'scratch-head':[0,-74],
   reach:[14,-71], wave:[-2,-81], windup:[-10,-78], release:[13,-77], scan:[-2,-82],
   crouch:[6,-59], sit:[-4,-61], point:[2,-61], raise:[11,-60], strike:[11,-58], sleep:[2,-59],
   offer:[-5,-83], listen:[-2,-82], wide:[-4,-82], high:[-2,-81],

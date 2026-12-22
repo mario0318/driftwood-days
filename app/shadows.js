@@ -13,7 +13,7 @@ const flatThings=new Set(['paper','cloth','palm-mat','card-heart','tablet','tabl
 const unshaded=new Set(['beam','burst','bang','dust','drop','flame','heart','notes','puff','shine','spark','splash','spray','glow','zzz','raincloud']);
 const shadowLight={target:null,x:480,reach:.8,strength:.25,point:null};
 const outlines=new Map();
-let shadowsNow=[], shadowsNext=[], shadowSheet=null, himSheet=null, stillShadows=null, stillShadowsOf='', outlineCount=0;
+let shadowsNow=[], shadowsNext=[], shadowSheet=null, himSheet=null, cutSheet=null, hereSheet=null, stillShadows=null, stillShadowsOf='', outlineCount=0;
 
 // Things that hold still are painted once, at the size they have on the screen, and copied after that.
 // The copy lands on exactly the pixels the painting would have covered, so nothing looks different, and
@@ -270,17 +270,63 @@ function litEdgeOf(shape,angle,[r,g,b],keep) {
 }
 
 // "lights" are {x,y,reach,color:[r,g,b],strength}; "sky" is the far light, with x, color and strength.
+// Lays "draw" down as though he stood in front of it: wherever he is, none of it shows.
+function behindHim(ctx,draw,mode='source-over') {
+  const him=shadowsNext.find(thing=>thing.him);
+  if(!him || !document.createElement) {draw(ctx);return;}
+  const {width:w,height:h}=ctx.canvas;
+  hereSheet??=document.createElement('canvas');
+  if(hereSheet.width!==w || hereSheet.height!==h) {hereSheet.width=w;hereSheet.height=h;}
+  const pen=hereSheet.getContext('2d');
+  pen.setTransform(1,0,0,1,0,0);
+  pen.globalCompositeOperation='source-over';
+  pen.globalAlpha=1;
+  pen.clearRect(0,0,w,h);
+  pen.setTransform(ctx.getTransform());
+  draw(pen);
+  pen.globalCompositeOperation='destination-out';
+  pen.globalAlpha=1;
+  const {shape}=him;
+  pen.drawImage(shape.cuts[0].sheet,him.x+shape.left,him.y+shape.top,shape.wide,shape.high);
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalCompositeOperation=mode;
+  ctx.globalAlpha=1;
+  ctx.drawImage(hereSheet,0,0);
+  ctx.restore();
+}
+
 function drawLitEdges(ctx,lights,sky,hideHim=false) {
   if(typeof document==='undefined' || !document.createElement) return;
   const things=shadowsNext.filter(thing=>!thing.flat && thing.shape.cuts?.length && !(hideHim && thing.him));
   if(!things.length) return;
+  // The rims go on last, over everything. Where he stands in front of a thing, its rim is hidden by him.
+  const him=hideHim ? null : things.find(thing=>thing.him);
+  const box=({shape,x,y})=>[x+shape.left,y+shape.top,x+shape.left+shape.wide,y+shape.top+shape.high];
+  const hisBox=him && box(him);
+  const behindHim=thing=>{
+    if(!him || thing.him || thing.level>=him.level-4) return false;
+    const [left,top,right,bottom]=box(thing);
+    return left<hisBox[2] && right>hisBox[0] && top<hisBox[3] && bottom>hisBox[1];
+  };
   ctx.save();
   ctx.globalCompositeOperation='screen';
   for(const thing of things) {
     const {shape,x,y,opacity}=thing, midX=x+shape.left+shape.wide/2, midY=y+shape.top+shape.high/2;
+    const hidden=behindHim(thing);
     const lay=(angle,color,strength)=>{
       if(strength*opacity<.03) return;
-      const edge=litEdgeOf(shape,(Math.round(angle/(Math.PI/8))+16)%16,color,!thing.him);
+      let edge=litEdgeOf(shape,(Math.round(angle/(Math.PI/8))+16)%16,color,!thing.him);
+      if(hidden) {
+        cutSheet??=document.createElement('canvas');
+        if(cutSheet.width!==edge.width || cutSheet.height!==edge.height) {cutSheet.width=edge.width;cutSheet.height=edge.height;}
+        const pen=cutSheet.getContext('2d');
+        pen.globalCompositeOperation='copy';
+        pen.drawImage(edge,0,0);
+        pen.globalCompositeOperation='destination-out';
+        pen.drawImage(him.shape.cuts[0].sheet,(him.x+him.shape.left-x-shape.left)*shadowScale,(him.y+him.shape.top-y-shape.top)*shadowScale);
+        edge=cutSheet;
+      }
       ctx.globalAlpha=Math.min(1,strength*opacity);
       ctx.drawImage(edge,x+shape.left,y+shape.top,shape.wide,shape.high);
     };

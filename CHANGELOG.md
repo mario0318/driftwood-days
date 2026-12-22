@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.21
+
+- At night, a fire or lamp behind him stays behind him. Its light no longer shows through his legs when he walks past.
+- He stays the same size when he stretches awake.
+- Things he holds at a tilt rest on his hand.
+- A mistake in `app/added.js` is easier to find. Bad entries are left out with a reason, and a broken sound is switched off without taking the others with it.
+
 ## 0.9.20
 
 - He moves more smoothly. New painted pictures sit between his poses when he bends, reaches, waves, hammers, pushes, nods off and wakes, and they work in every costume and under every hat.

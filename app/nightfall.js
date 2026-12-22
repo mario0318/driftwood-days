@@ -444,11 +444,16 @@ function discoBeams(time) {
 // The front edge of the sand on the right, where the shallows glow.
 const glowingShallows=[[878,362],[888,376],[785,382],[736,386],[660,394],[601,398],[560,399]];
 
-function drawNightGlow(ctx,world,darkness,time,weather) {
+// part 'light' leaves out the flames and 'flames' draws only them, so each can be laid down on its own.
+function drawNightGlow(ctx,world,darkness,time,weather,part) {
   const lamp=world.nightLight;
   if(!lamp?.lit || lamp.held) return;
   const night=ease((darkness-.12)/.5);
   const {x,y}=nightPosition(lamp), kind=lamp.kind, fire=fireKinds.includes(kind), flare=lamp.flare ?? 0;
+  if(part==='flames') {
+    if(fire) drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
+    return;
+  }
   ctx.save();
   ctx.globalCompositeOperation='screen';
   const shimmer=.94+.06*Math.sin(time*3.1)*Math.sin(time*1.7);
@@ -475,7 +480,7 @@ function drawNightGlow(ctx,world,darkness,time,weather) {
     if(kind!=='disco') shimmerOnWater(ctx,x,ground,light,time);
   }
   glow(x,y-12,fire ? 13 : 11,'rgba('+color+','+.5*night+')');
-  if(fire) {
+  if(fire && part!=='light') {
     ctx.globalCompositeOperation='source-over';
     drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
   }

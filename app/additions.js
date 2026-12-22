@@ -2,7 +2,7 @@
 
 // How something new gets onto the island. Everything new is declared in added.js with the functions below, and each
 // one fills in every table that thing needs: its art, how he holds it, its shadow, its sounds, what he does with it.
-// A declaration with a mistake in it is left out and noted in additionProblems, so it can never stop the screen saver.
+// A declaration with a mistake in it is left out and noted in additionProblems.
 
 const added={objects:new Map(),sounds:new Map(),actions:new Map(),moves:new Map(),poses:new Map(),outfits:new Map(),
   activities:new Map(),scenes:new Map()};
@@ -11,11 +11,11 @@ const additionProblems=[], addedSheets=[];
 function declare(kind,name,build,taken=()=>false) {
   try {
     // The saved record only keeps names like these.
-    if(!['scenes'].includes(kind) && !/^[a-z-]{1,24}$/.test(name)) throw Error('names are small letters and dashes, 24 at most');
+    if(typeof name!=='string' || !name.trim() || name!==name.trim()) throw Error('it needs a name without surrounding spaces');
+    if(kind!=='scenes' && !/^[a-z-]{1,24}$/.test(name)) throw Error('names are small letters and dashes, 24 at most');
     if(added[kind].has(name) || taken()) throw Error('that name is already in use');
     added[kind].set(name,build());
   } catch(error) {
-    added[kind].delete(name);
     additionProblems.push(`${kind.slice(0,-1)} "${name}": ${error.message}`);
   }
 }
@@ -40,15 +40,30 @@ const madeOf={wood:['chess-wood','wood-thump'],shell:['shell','shell'],metal:['c
 //        behind the palm. behind: [x,lowest,foot,tilt] if he pushes it there, measured like behindBushes in camp.js
 // glow   {color:'255,196,112',size,flicker} if it gives light after dark
 // uses   {name:[[pose,seconds,sound,{a,s,o,p,empty,move}],...]} or {name:function*(s,thing)}: what he does with it
-function addObject(name,{art,draw,made,size=1,hold,wear,lies,light,foot,small,long,behind,glow,uses={}}) {
+function addObject(name,definition) {
+  const {art,draw,made,size=1,hold,wear,lies,light,foot,small,long,behind,glow,uses={}}=definition ?? {};
   declare('objects',name,()=>{
     need(Boolean(art)!==Boolean(draw),'it needs either art or draw');
-    need(!art || art.like || art.sheet && art.width>0 && art.anchor>=0 && art.anchor<=1,'art needs {sheet,width,anchor} or {like}');
+    need(!draw || typeof draw==='function','draw must be a function');
+    need(!art || Boolean(art.like)!==Boolean(art.sheet),'art must choose one sheet or one existing painting');
+    need(!art || typeof art.like==='string' && art.like.length>0 || typeof art.sheet==='string' && art.sheet.length>0 &&
+      Number.isFinite(art.width) && art.width>0 && Number.isFinite(art.anchor) && art.anchor>=0 && art.anchor<=1,
+      'art needs {sheet,width,anchor} or {like}');
+    if(art?.like && art.width!==undefined) need(Number.isFinite(art.width) && art.width>0,'art width must be positive and finite');
+    if(art?.sheet) {
+      const {columns=1,rows=1,cell=0,across=.5}=art;
+      need(Number.isSafeInteger(columns) && columns>0 && Number.isSafeInteger(rows) && rows>0 &&
+        Number.isSafeInteger(cell) && cell>=0 && cell<columns*rows && Number.isFinite(across) && across>=0 && across<=1,
+        'art needs a valid cell, rows, columns and horizontal anchor');
+    }
     need(madeOf[made] || light,'made has to be one of '+Object.keys(madeOf).join(', '));
+    need(Number.isFinite(size) && size>0,'size must be a positive finite number');
     need(!hold || point(hold.at) || Number.isFinite(hold.base) && Number.isFinite(hold.top) && hold.top<hold.base,
       'hold needs "at", or "base" with a "top" above it');
     need(!draw || light || Number.isFinite(foot ?? hold?.base),'a drawn object needs foot, so it stands on the sand and not in it');
     need(!wear || wear.hood || point(wear.depth),'wear needs {depth:[standing,sitting]} or {hood:true}');
+    need(!behind || Array.isArray(behind) && behind.length===4 && behind.every(Number.isFinite),'behind needs four finite coordinates');
+    need(uses && typeof uses==='object' && !Array.isArray(uses),'uses must be a collection of named uses');
     need(hold || !Object.keys(uses).length,'he cannot use what he cannot hold');
     if(draw) keepsakeArt[name]=draw;
     if(hold) propGrips[name]=hold;
@@ -59,12 +74,14 @@ function addObject(name,{art,draw,made,size=1,hold,wear,lies,light,foot,small,lo
     if(small) fittedPickups.add(name);
     if(long) tippedThings.add(name);
     if(behind) behindBushes[name]=behind;
-    return {name,art,made,size,foot,hold,wear,lies,light,glow,uses:{...uses}};
-  },()=>Boolean(keepsakeArt[name] || propGrips[name] || paintedObjects.has(name)));
+    return {name,art,draw,made,size,foot,hold,wear,lies,light,small,long,behind,glow,uses:{...uses}};
+  },()=>Boolean(keepsakeArt[name] || propGrips[name] || paintedObjects.has(name) || hatDepth[name] || hatMisfits[name] ||
+    flatThings.has(name) || unshaded.has(name) || fittedPickups.has(name) || tippedThings.has(name) || behindBushes[name]));
 }
 
 // New uses for something he already has.
-function addUses(name,{made,size=1,uses}) {
+function addUses(name,definition) {
+  const {made,size=1,uses}=definition ?? {};
   if(added.objects.has(name)) {Object.assign(added.objects.get(name).uses,uses);return;}
   declare('objects',name,()=>{
     need(propGrips[name],'he has nothing called that, or never holds it');
@@ -73,20 +90,45 @@ function addUses(name,{made,size=1,uses}) {
   });
 }
 
+function discardAddedObject(name,reason,removePainting=false) {
+  const object=added.objects.get(name);
+  if(!object || object.known) return;
+  if(removePainting) paintedObjects.delete(name);
+  if(object.draw) delete keepsakeArt[name];
+  if(object.hold) delete propGrips[name];
+  if(object.wear?.depth) delete hatDepth[name];
+  if(object.wear?.hood) delete hatMisfits[name];
+  if(object.lies) flatThings.delete(name);
+  if(object.light) unshaded.delete(name);
+  if(object.small) fittedPickups.delete(name);
+  if(object.long) tippedThings.delete(name);
+  if(object.behind) delete behindBushes[name];
+  added.objects.delete(name);
+  additionProblems.push(`object "${name}": ${reason}`);
+}
+
 // Run once the paintings he already has are loaded.
 async function addedArtwork() {
+  // Declarations run before the original atlases finish loading. Reject a name
+  // that turns out to belong to one of those pictures before it can replace it.
+  for(const [name,object] of added.objects) if(!object.known && paintedObjects.has(name))
+    discardAddedObject(name,'a painting already has that name');
   const sheets=new Map();
   for(const {name,art} of added.objects.values()) if(art?.sheet) {
     const {sheet,cell=0,columns=1,rows=1,width,anchor,across=.5,mirrored=false}=art, key=[sheet,columns,rows].join('|');
     if(!sheets.has(key)) sheets.set(key,[sheet,[],columns,rows]);
-    sheets.get(key)[1][cell]=[name,width,anchor,across,mirrored];
+    const cells=sheets.get(key)[1];
+    if(cells[cell]) {discardAddedObject(name,`cell ${cell} of ${sheet} is already used`);continue;}
+    cells[cell]=[name,width,anchor,across,mirrored];
   }
   // One missing picture costs that one thing and not the island.
-  await Promise.all([...sheets.values()].map(([sheet,cells,columns,rows])=>
-    loadObjectAtlas(sheet,Array.from(cells,cell=>cell ?? null),columns,rows).catch(error=>additionProblems.push(sheet+': '+error.message))));
+  await Promise.all([...sheets.values()].map(async ([sheet,cells,columns,rows])=>{
+    try {await loadObjectAtlas(sheet,Array.from(cells,cell=>cell ?? null),columns,rows);}
+    catch(error) {for(const cell of cells) if(cell) discardAddedObject(cell[0],`${sheet}: ${error.message}`,true);}
+  }));
   for(const {name,art} of added.objects.values()) if(art?.like) {
     const like=paintedObjects.get(art.like);
-    if(!like) {additionProblems.push(`object "${name}": there is no painting called ${art.like}`);continue;}
+    if(!like) {discardAddedObject(name,`there is no painting called ${art.like}`);continue;}
     const width=art.width ?? like.displayWidth;
     paintedObjects.set(name,{...like,displayWidth:width,displayHeight:like.displayHeight*width/like.displayWidth});
   }
@@ -165,9 +207,11 @@ function* takeOffHat(s) {
 
 // make(kit) builds it from the pieces in soundscape.js: contact, texture, grain, droplet, tone, splash, voice, breath...
 // loudness raises or lowers the whole of it.
-function addSound(name,make,{loudness=1}={}) {
+function addSound(name,make,options) {
+  const {loudness=1}=options ?? {};
   declare('sounds',name,()=>{
     need(typeof make==='function','it needs a function that makes the sound');
+    need(Number.isFinite(loudness) && loudness>=0 && loudness<=4,'loudness must be a number from 0 to 4');
     return {make,loudness};
   });
 }
@@ -177,7 +221,20 @@ function addSound(name,make,{loudness=1}={}) {
 function* playSteps(s,steps,name) {
   for(const [pose,seconds,sound,{move,empty,p,...how}={}] of steps) {
     if(empty) s.hold();
-    else if(name) holdIt(s,p ?? name,how);
+    else if(name) {
+      const current=s.held[0], target=p ?? name;
+      // A reaction can happen with more than one thing in hand. Leave those things
+      // alone unless this step explicitly changes the first one.
+      if(!current) holdIt(s,target,how);
+      else if(p!==undefined || Object.keys(how).length) {
+        const base=added.objects.get(target)?.size ?? 1;
+        const size=how.s!==undefined ? base*how.s : target===current.p ? current.s : base;
+        const angle=how.a ?? current.a ?? 0, offset=how.o ?? current.o;
+        const items=[[target,size,angle,...(offset ? [offset] : [])],
+          ...s.held.slice(1).map(({p,s:size,a,o})=>[p,size,a,...(o ? [o] : [])])];
+        s.hold(...items);
+      }
+    }
     yield* s.act([pose,seconds,sound,move]);
   }
 }
@@ -200,7 +257,8 @@ function* perform(s,name,...rest) {
 
 // frames:[[pose,seconds],...] shown at the start of the pose he goes to. from and to say when it happens by itself,
 // with empty hands. Without them a script asks for it by name, as the fourth item of an s.act step.
-function addMove(name,{frames,heldFrames,loop=false,from,to}) {
+function addMove(name,definition) {
+  const {frames,heldFrames,loop=false,from,to}=definition ?? {};
   declare('moves',name,()=>{
     need(Array.isArray(frames) && frames.length && [...frames,...(heldFrames ?? [])].every(([pose,time])=>storyPoses[pose] && time>0),'frames need known poses and times');
     need(Boolean(from)===Boolean(to),'from and to go together');
@@ -213,12 +271,17 @@ function addMove(name,{frames,heldFrames,loop=false,from,to}) {
 // New paintings of him. One sheet, cells of equal size, each pose with the middle of his feet (footX, in sheet pixels),
 // the top of his hair (head), how far his head tips (turn), where his hand closes (hand) and what rests on it (palm),
 // the fingers that belong in front (cover), and where a tail would start (tail). All but footX in stage units from his feet.
-function addPoses(sheet,{file,columns=3,rows=2,width,height=.45,poses}) {
+function addPoses(sheet,definition) {
+  const {file,columns=3,rows=2,width,height=.45,poses}=definition ?? {};
   declare('poses',sheet,()=>{
     need(file && width>0,'it needs the file and its width in pixels');
     const cells=Object.entries(poses);
     need(cells.length===columns*rows,'every cell of the sheet needs a pose');
-    for(const [name,{footX,head,hand}] of cells) need(!storyPoses[name] && footX>0 && point(head) && point(hand),name+' needs a new name, footX, head and hand');
+    for(const [name,{footX,head,hand,palm,cover,tail}] of cells) {
+      need(!storyPoses[name] && footX>0 && point(head) && point(hand),name+' needs a new name, footX, head and hand');
+      need((palm===undefined || point(palm)) && (tail===undefined || point(tail)),name+' needs valid palm and tail points');
+      need(cover===undefined || (Array.isArray(cover) && cover.length>=3 && cover.every(point)),name+' needs a finger outline of at least three points');
+    }
     grips[sheet]=[];
     cells.forEach(([name,{head,turn,hand,palm=[hand[0]+2,hand[1]+4],cover,tail,floor,lap}],frame)=>{
       storyPoses[name]=[sheet,frame];
@@ -234,16 +297,24 @@ function addPoses(sheet,{file,columns=3,rows=2,width,height=.45,poses}) {
 }
 const loadAddedPoses=()=>Promise.all(addedSheets.map(async ({sheet,file,columns,rows,width,height,cells})=>{
   const even=count=>Array.from({length:count+1},(_,i)=>i/count);
-  const book=await loadFlipbook(file,even(columns),cells.map(([,{footX}])=>footX/width),height,even(rows));
-  cells.forEach(([,{scale=1,chestHidden}],frame)=>{book.frames[frame].drawScale*=scale;book.frames[frame].chestHidden=chestHidden;});
-  return [sheet,book];
-}));
+  try {
+    const book=await loadFlipbook(file,even(columns),cells.map(([,{footX}])=>footX/width),height,even(rows));
+    cells.forEach(([,{scale=1,chestHidden}],frame)=>{book.frames[frame].drawScale*=scale;book.frames[frame].chestHidden=chestHidden;});
+    return [sheet,book];
+  } catch(error) {
+    // Keep scripts playable even when an added painting is missing or unreadable.
+    for(const [name] of cells) {storyPoses[name]=storyPoses.ready;storyHeads[name]=storyHeads.ready;delete tailAt[name];}
+    additionProblems.push(`pose sheet "${sheet}": ${error.message}`);
+    return null;
+  }
+})).then(books=>books.filter(Boolean));
 
 // Clothes -----------------------------------------------------------------------------------
 
 // colors as in wardrobe.js. hat: {p,s,a,o}. behind(ctx,s,body): a tail, a cape or a pack, as in costumeBacks. play(s): the
 // story he has in it, which puts it in his costume trunk. Without play it is only an outfit that a script can put on him.
-function addOutfit(name,{hat,behind,play,...colors}) {
+function addOutfit(name,definition) {
+  const {hat,behind,play,...colors}=definition ?? {};
   declare('outfits',name,()=>{
     need(['shirt','trousers','sash'].every(part=>colors[part]?.length===3),'it needs colors for shirt, trousers and sash');
     need(!hat || hatDepth[hat.p] || hatMisfits[hat.p],'its hat needs an object with "wear"');
@@ -259,9 +330,12 @@ function addOutfit(name,{hat,behind,play,...colors}) {
 
 // Something he does between stories. play(s,seconds) should take about that long and leave his hands empty. often: 1 is
 // as often as skipping stones. when: 'day', 'night' or a function of the island.
-function addActivity(name,{often=1,when,play}) {
+function addActivity(name,definition) {
+  const {often=1,when,play}=definition ?? {};
   declare('activities',name,()=>{
     need(typeof play==='function','it needs play');
+    need(Number.isSafeInteger(often) && often>=0 && often<=100,'often must be a whole number from 0 to 100');
+    need(when==null || when==='day' || when==='night' || typeof when==='function','when must be day, night or a function');
     idling[name]=play;
     return {often,when};
   },()=>Boolean(idling[name]));
@@ -271,17 +345,20 @@ const addedWays=s=>[...added.activities].flatMap(([name,{often,when}])=>
 
 // A scene of its own. kind 'calm' is a way to pass the day, 'happening' is something that happens to him and 'errand' is
 // something for the island, which needs "when". hours is the least time before it comes round again.
-function addScene(title,{mark=480,kind='calm',hours=12,minutes,when,play}) {
+function addScene(title,definition) {
+  const {mark=480,kind='calm',hours=12,minutes,when,play}=definition ?? {};
   declare('scenes',title,()=>{
     need(['calm','happening','errand'].includes(kind),'kind is calm, happening or errand');
-    need(mark>=300 && mark<=740,'mark is where he starts, from 300 to 740');
-    need(['relaxed','lively','wild'].every(pace=>minutes?.[pace]>0),'minutes needs relaxed, lively and wild');
+    need(Number.isFinite(mark) && mark>=300 && mark<=740,'mark is where he starts, from 300 to 740');
+    need(Number.isFinite(hours) && hours>0,'hours must be a positive finite number');
+    need(['relaxed','lively','wild'].every(pace=>Number.isFinite(minutes?.[pace]) && minutes[pace]>0),'minutes needs relaxed, lively and wild');
     need(typeof play==='function','it needs play');
-    need(kind!=='errand' || when,'an errand needs "when", or it would come round all the time');
+    need(when==null || typeof when==='function','when must be a function');
+    need(kind!=='errand' || typeof when==='function','an errand needs "when", or it would come round all the time');
     episodes.push([title,mark,'look','','bird','perch',kind==='errand' ? 'camp' : 'long']);
     if(kind==='calm') calmGaps[title]=hours*36e5;
     if(kind==='happening') happenings[title]=hours*36e5;
     pastimes.set(title,{length:minutes,...(when && {when}),play});
-    return {kind};
+    return {kind,hours};
   },()=>episodes.some(([known])=>known===title));
 }

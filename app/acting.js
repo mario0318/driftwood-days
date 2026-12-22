@@ -26,7 +26,7 @@ const grips = {
   moveDown: [[20,-38],[29,-12],[19,-4],[28,-25],[27,-18],[-23,-2]],
   moveArms: [[28,-62],[15,-73],[25,-78],[22,-74],[28,-57],[25,-53]],
   moveWork: [[-27,-67],[31,-64],[27,-56],[-13,-75],[26,-54],[32,-57]],
-  moveRest: [[8,-28],[8,-28],[8,-28],[10,-45],[12,-48],[12,-73]],
+  moveRest: [[8,-28],[8,-28],[8,-28],[4,-52],[12,-48],[12,-73]],
   hands: [[9,-40],[41,-51],[22,-81],[-23,-69],[42,-56],[12,-79]],
   ground: [[20,-3],[13,-33],[34,-38],[-1,-60],[12,-8],[12,-19],[12,-19],[12,-19],[12,-19],[12,-19]],
   play: [[15,-62],[33,-61],[21,-76],[10,-50],[26,-54],[-9,-68]],
@@ -58,7 +58,7 @@ const poseGrips = {
   moveRest0: {fist:[8,-28],palm:[10,-24]},
   moveRest1: {fist:[8,-28],palm:[10,-24]},
   moveRest2: {fist:[8,-28],palm:[10,-24]},
-  moveRest3: {fist:[10,-45],palm:[12,-41]},
+  moveRest3: {fist:[4,-52],palm:[6,-48]},
   moveRest4: {fist:[12,-48],palm:[14,-44]},
   moveRest5: {fist:[12,-73],palm:[14,-69]},
   hands0: {fist:[10,-41],palm:[15,-34],cover:[[4,-47],[14,-47],[15.5,-38],[9,-35],[4,-38]]},
@@ -139,7 +139,9 @@ function placeHeld(prop,book,frame,scale=1,angle=0) {
   }
   // The small cup and coconut otherwise disappear behind the fingers in the rising painting.
   const visibleTip=book==='moveDown' && frame===3 && ['cup','coconut'].includes(prop) ? 6 : 0;
-  return {x:onPalm[0]+visibleTip,y:onPalm[1]-(pose.under ? object.top ?? -(object.base ?? 5) : object.base)*scale,angle,
+  // Rotate about the point resting on his hand, just as a handle rotates about his fist.
+  const support=(pose.under ? object.top ?? -(object.base ?? 5) : object.base)*scale;
+  return {x:onPalm[0]+visibleTip+support*Math.sin(angle),y:onPalm[1]-support*Math.cos(angle),angle,
     cover:pose.lap ? undefined : pose.cover};
 }
 

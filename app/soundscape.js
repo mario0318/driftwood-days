@@ -318,7 +318,8 @@ async function startSoundscape(volume, ambience) {
   function play(cue) {
     register=.93+Math.random()*.14;
     lifting=true;const extra=typeof added==='undefined' ? undefined : added.sounds.get(cue);
-    loudness=cueLoudness[cue] ?? extra?.loudness ?? 1;
+    loudness=cueLoudness[cue] ?? 1;
+    let builtIn=true;
     switch(cue) {
       // The castaway
       case 'hey': voice(choose([[[150,235,.20,'e'],[225,150,.28,'i']],[[170,240,.16,'o'],[240,165,.34,'a']],[[140,220,.30,'a']]]),.17); break;
@@ -458,7 +459,20 @@ async function startSoundscape(volume, ambience) {
       case 'star': tone(1580,1040,.48,.068); tone(2340,1590,.23,.03,.07); break;
       case 'bird': gull(.082); break;
       case 'kite': splash(.55,.19,1800); break;
-      default: extra?.make({audio,master,tone,splash,grain,contact,texture,droplet,smallClick,pianoNote,voice,breath,gull,phrase,choose}); break;
+      default:
+        builtIn=false;
+        loudness=extra?.loudness ?? 1;
+        if(extra && !extra.failed && loudness!==0) try {
+          extra.make({audio,master,tone,splash,grain,contact,texture,droplet,smallClick,pianoNote,voice,breath,gull,phrase,choose});
+        } catch(error) {
+          extra.failed=true;
+          if(typeof additionProblems!=='undefined') additionProblems.push(`sound "${cue}": ${error.message}`);
+        }
+        break;
+    }
+    if(builtIn && extra && !extra.failed) {
+      extra.failed=true;
+      if(typeof additionProblems!=='undefined') additionProblems.push(`sound "${cue}": that name is already in use`);
     }
     lifting=false;loudness=1;
   }

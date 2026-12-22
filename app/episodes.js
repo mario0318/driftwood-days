@@ -240,7 +240,10 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
     const lastEvent = newest(eventful);
     if (now() >= settled && due(lastEvent,since-12*minute*scale,9*minute,20*minute)) {
       // Something for the island: a find, a costume, the chest, the next part of the hut. A few a day at most.
-      const errand = errands.filter(event => possible(event[0],darkness));
+      const errand = errands.filter(event => {
+        const hours=typeof added==='undefined' ? undefined : added.scenes.get(event[0])?.hours;
+        return possible(event[0],darkness) && (hours===undefined || age(event)>hours*hour*scale);
+      });
       if (errand.length && due(newest(errands),since-day,4*hour,7*hour)) return oldestOf(errand);
       // Three or four times a day before a holiday, and every couple of hours on the day itself.
       const holiday = holidayAt(typeof date === 'function' ? date() : date);

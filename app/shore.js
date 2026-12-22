@@ -987,7 +987,13 @@ function draw(now) {
   },lights);
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
-  drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
+  // A lamp or fire farther back than he is stays behind him, flames and glow alike.
+  const lamp=islandWorld.nightLight, lampFoot=lamp?.lit && !lamp.held && nightFoot(lamp);
+  if(lampFoot && !behindPalm && lampFoot.y<locomotion.controller.y-4 && Math.abs(nightPosition(lamp).x-x)<70) {
+    const glowWith=part=>pen=>{brush=pen;drawNightGlow(pen,islandWorld,clock.darkness,time,weather,part);brush=ctx;};
+    behindHim(ctx,glowWith('light'),'screen');
+    behindHim(ctx,glowWith('flames'));
+  } else drawNightGlow(ctx,islandWorld,clock.darkness,time,weather);
   drawLitEdges(ctx,lights,skyEdgeLight(clock,weather),behindPalm);
   drawHolidayGlow(ctx,holiday?.tag,clock.darkness,time);
   if(story) storyEvent(ctx,story,x,ground,settle,true);
@@ -1033,7 +1039,9 @@ const moveDownBook=loadFlipbook('assets/move-down-v2.png',grid,[260,735,1284,260
   .then(book=>{for(const [frame,factor] of [[3,.94],[4,.9],[5,.86]]) book.frames[frame].drawScale*=factor; return book;});
 const moveArmsBook=loadFlipbook('assets/move-arms.png',grid,[256,741,1233,257,738,1249].map(x=>x/1536),.45,rows);
 const moveWorkBook=loadFlipbook('assets/move-work.png',grid,[250,717,1245,240,712,1219].map(x=>x/1536),.45,rows);
-const moveRestBook=loadFlipbook('assets/move-rest.png',grid,[230,740,1254,235,742,1260].map(x=>x/1536),.52,rows);
+const moveRestBook=loadFlipbook('assets/move-rest.png',grid,[230,740,1254,275,742,1260].map(x=>x/1536),.52,rows)
+  // The stretch was painted smaller than the pictures either side of it.
+  .then(book=>{book.frames[3].drawScale*=1.15; return book;});
 // Where his open collar cannot be seen, so a bib never lands on the hole in his shoulder or on his elbow.
 for(const [book,hidden] of [[moveDownBook,[1]],[moveWorkBook,[1,4,5]],[moveRestBook,[4]]])
   book.then(({frames})=>{for(const frame of hidden) frames[frame].chestHidden=true;});
