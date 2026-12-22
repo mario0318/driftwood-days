@@ -292,8 +292,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       const angle=a+(1.2-a)*near;
       const grip=o ? story.holdAt(first.p,first.s,first.a) : story.holdAt(p,s,angle);
       const px=grip.x+(o ? o[0]*flip : 0), py=grip.y+(o ? o[1] : 0), turn=o ? angle : grip.angle;
-      if(p==='bucket' && scene.catch) drawCatch(ctx,px,py,s,scene.catch);
-      drawProp(ctx,p,px,py,s*flip,turn*flip,1,scene.t*11);
+      if(p==='bucket' && scene.catch) drawFishBucket(ctx,px,py,s*flip,turn*flip,scene.catch);
+      else drawProp(ctx,p,px,py,s*flip,turn*flip,1,scene.t*11);
       if(p.startsWith('tablet')) scene.screenAt={x:px,y:py};
       if(p==='rod') {
         const c=Math.cos(turn), sn=Math.sin(turn);
@@ -330,11 +330,21 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
 
 // Fish standing in the bucket, heads down. The bucket is drawn over them.
 function drawCatch(ctx,px,py,s,count) {
-  for(let i=0;i<Math.min(count,9);i++) {
-    const row=Math.floor(i/4), across=(i%4-1.5)*3.4+(row%2 ? 1.5 : 0);
-    const rise=Math.min(count,9)>4 ? 2.5+row*2.4 : 1+count*.5;
-    drawProp(ctx,'fish',px+across*s,py-(12+rise)*s,.5*s,1.45+Math.sin(i*5.1)*.28,1,0);
+  const visible=Math.max(0,Math.min(9,Math.floor(count)));
+  for(let i=0;i<visible;i++) {
+    const row=Math.floor(i/4), columns=Math.min(4,visible-row*4);
+    const across=(i%4-(columns-1)/2)*3.4+(row%2 ? .6 : 0);
+    drawProp(ctx,'fish',px+across*s,py-(4.5+row*.65)*s,.5*s,1.45+Math.sin(i*5.1)*.28,1,0);
   }
+}
+
+// Keep the contents in the bucket's own coordinates when he turns or tips it.
+function drawFishBucket(ctx,px,py,scale,angle,count) {
+  ctx.save();
+  ctx.translate(px,py);ctx.rotate(angle);ctx.scale(scale,Math.abs(scale));
+  drawCatch(ctx,0,0,1,count);
+  drawProp(ctx,'bucket',0,0,1,0,1,0);
+  ctx.restore();
 }
 
 // Scripts shared by several scenes -------------------------------------------
@@ -489,9 +499,9 @@ function* toBucket(s,p='fish',size=1) {
   s.face=-1;
   yield* s.act(['ready',.5],['offer',.45]);
   s.hold();
-  const fish=s.add(p,s.x-22,s.y-55,{s:size});
+  const fish=s.add(p,s.x-22,s.y-55,{s:size,clip:bucketSpot[1]-18});
   s.strike('crouch');
-  yield s.to(fish,{x:bucketSpot[0],y:bucketSpot[1]-18,a:-1.4},.45,{arc:8});
+  yield s.to(fish,{x:bucketSpot[0],y:bucketSpot[1]-18,a:1.45},.45,{arc:8});
   s.remove(fish);
   s.bucket.count++;
   s.play('bucket');
@@ -513,10 +523,9 @@ function* pickUpRod(s) {
 
 function addBucket(s,count=0) {
   return s.add('bucket',...bucketSpot,{s:1.15,count,shadow:true,draw(ctx,{x:px,y:py,s:size,a,count:n}) {
-    ctx.save();
-    ctx.translate(px,py);ctx.rotate(a);ctx.translate(-px,-py);
-    drawCatch(ctx,px,py-10*size,size,n);
-    drawProp(ctx,'bucket',px,py-10*size,size,0,1,0);
+    // Rotate around the sand contact, as the original rocking bucket does.
+    ctx.save();ctx.translate(px,py);ctx.rotate(a);
+    drawFishBucket(ctx,0,-10*size,size,0,n);
     ctx.restore();
   }});
 }

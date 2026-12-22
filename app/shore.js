@@ -957,7 +957,7 @@ function draw(now) {
       drawProp(ctx,p,head.x+dx*direction,head.y-10+dy,size*direction,angle*direction);
     }
   }
-  const behindPalm=x<320 && (locomotion.controller.y<=350 || pastime?.palmPassing && x<245 && locomotion.controller.y<370);
+  const behindPalm=x<320 && (locomotion.controller.y<=350 || pastime?.palmPassing && locomotion.controller.y<370);
   if(behindPalm && story?.pastime) pastime.drawHeld(ctx,story);
   if(behindPalm) drawPalmInFront();
   if(hutNearer) drawHut(ctx,islandWorld,'rear',pastime?.hut);
