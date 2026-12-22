@@ -67,7 +67,7 @@ Everything is on the [latest release](https://github.com/mario0318/driftwood-day
 
 ### Windows 10 and 11
 
-1. Download `Driftwood-Days-0.9.20-Setup.exe` and run it. It installs for your account only, so it doesn't need admin rights.
+1. Download `Driftwood-Days-0.9.21-Setup.exe` and run it. It installs for your account only, so it doesn't need admin rights.
 2. That's it. Setup picks Driftwood Days as your screen saver and keeps your current wait time, or uses five minutes if you didn't have one.
 
 The setup file isn't signed, so Windows may show a SmartScreen warning the first time.
@@ -76,7 +76,7 @@ To remove it, use **Installed apps** in Windows Settings. Your previous screen s
 
 ### Linux
 
-You need a 64-bit Intel or AMD machine. On Debian, Ubuntu and their relatives, download the `.deb` file and install it with `sudo apt install ./Driftwood-Days-0.9.20-Linux-amd64.deb`. Anywhere else, use the `.AppImage`: make it executable and run it.
+You need a 64-bit Intel or AMD machine. On Debian, Ubuntu and their relatives, download the `.deb` file and install it with `sudo apt install ./Driftwood-Days-0.9.21-Linux-amd64.deb`. Anywhere else, use the `.AppImage`: make it executable and run it.
 
 ### Mac
 
