@@ -114,7 +114,9 @@ function* farAway(s) {
     const px=s.between(620,820), spout=s.add('splash',px,262,{s:.1,o:0,layer:'back'});
     const whale=s.add('whale',px,276,{s:.2,layer:'back',clip:262});
     s.to(whale,{y:261},3);
-    yield* s.act(['rest',2.2],['point',1.6,'huh']);
+    yield* s.act(['rest',2.2]);
+    if(typeof showThought==='function') showThought(s,'sky-whale',5.8);
+    yield* s.act(['point',1.6,'huh']);
     s.play('whale-spout');
     s.to(spout,{s:.3,o:.9,y:246},.5);
     yield .6;
@@ -126,7 +128,9 @@ function* farAway(s) {
   } else {
     const west=s.chance(.5), ship=s.add('ship',west ? -30 : 990,259,{s:.2,flip:west ? 1 : -1,layer:'back',bob:.5});
     s.run(function*() {yield s.to(ship,{x:west ? 1000 : -40},95,{smooth:false});s.remove(ship);}());
-    yield* s.act(['rest',5],['ponder',3],['rest',1,'huh'],['point',2.2],['ready',1],['scan',4.5]);
+    yield* s.act(['rest',5],['ponder',3],['rest',1,'huh']);
+    if(typeof showThought==='function') showThought(s,'shore');
+    yield* s.act(['point',2.2],['ready',1],['scan',4.5]);
     yield* s.act(['wave',2,'hey'],['high',1.2],['wave',1.6],['scan',5],['ready',3,'sigh']);
     yield* s.act(['crouch',.8],['rest',4]);
   }
@@ -134,7 +138,9 @@ function* farAway(s) {
 
 // He has it. No, he doesn't.
 function* bigIdea(s) {
-  yield* s.act(['ponder',s.between(4,6)],['gaze',s.between(4,6),'huh'],['rest',1.4,'gasp'],['ready',.7],['high',1.5,'laugh'],['offer',1.6,'mutter']);
+  yield* s.act(['ponder',s.between(4,6)],['gaze',s.between(4,6),'huh']);
+  if(typeof showThought==='function') showThought(s);
+  yield* s.act(['rest',1.4,'gasp'],['ready',.7],['high',1.5,'laugh'],['offer',1.6,'mutter']);
   yield* s.act(['wide',1.5,'mutter'],['ready',s.between(3,4)],['listen',1.5],['ready',1.4,'grumble','scratch'],['crouch',.8],['ponder',3,'sigh'],['rest',3]);
 }
 
@@ -210,7 +216,7 @@ function* skipStones(s,seconds) {
 
 // He knots dry fronds into a mat, strip by strip.
 function* weave(s,seconds) {
-  yield* s.stash(['dry-frond',.95,.5],['dry-frond',.85,.2,[-3,2]]);
+  yield* gatherPalmFrond(s);
   yield* s.go(s.between(470,560),s.between(378,388),1,.75);
   yield* s.act(['ready',1],['crouch',.9]);
   const pile=s.add('dry-frond',s.x-21,s.y-4,{s:.9,a:1.5,layer:'back'});
@@ -656,15 +662,15 @@ const hutStages=[
     {at:[0,-64],rear:[['pole',-47,-65,47,-65]]},{at:[0,-58],front:[['pole',-58,-58,58,-58]]},
     {at:[-46,-72],front:[['pole',-57,-55,-36,-96]]},{at:[46,-72],front:[['pole',57,-55,36,-96]]},
     {at:[0,-80],front:[['pole',0,-57,0,-95]]},{at:[0,-92],front:[['pole',-45,-93,45,-93]]}]},
-  {name:'low wall',from:'sea',bring:'board',jobs:[0,1,2].flatMap(row=>bothWays.map(side=>
-    ({at:[side*20,-9-row*9],rear:[['board',side<0 ? -42 : -1+row%2,-17-row*9.4,42,9]]})))},
-  {name:'high wall',from:'sea',bring:'board',jobs:[3,4].flatMap(row=>bothWays.map(side=>
-    ({at:[side*20,-9-row*9],rear:[['board',side<0 ? -41 : 1-row%2*2,-17-row*9.4,41,9]]})))},
+  {name:'low wall',from:'palm',bring:'dry-frond',jobs:[0,1,2].flatMap(row=>bothWays.map(side=>
+    ({at:[side*20,-9-row*9],rear:[['weave',side<0 ? -42 : -1+row%2,-17-row*9.4,42,9]]})))},
+  {name:'high wall',from:'palm',bring:'dry-frond',jobs:[3,4].flatMap(row=>bothWays.map(side=>
+    ({at:[side*20,-9-row*9],rear:[['weave',side<0 ? -41 : 1-row%2*2,-17-row*9.4,41,9]]})))},
   {name:'low thatch',from:'palm',bring:'dry-frond',jobs:[0,1,2,3,4].map(i=>
     ({at:[-44+i*22,-62],front:[['thatch',-53+i*22,-76,32],['thatch',-42+i*22,-76,32]]}))},
   {name:'high thatch',from:'palm',bring:'dry-frond',jobs:[...[0,1,2,3].map(i=>
     ({at:[-36+i*24,-82],front:[['thatch',-43+i*24,-97,34],['thatch',-31+i*24,-97,34]]})),
-    {at:[0,-95],bring:'drift-pole',front:[['pole',-49,-95,49,-95]]}]},
+    {at:[0,-95],front:[['ridge',0,-97,100]]}]},
   {name:'ropes',from:'chest',bring:'spool',jobs:[
     {at:[-49,-57],front:[['rope',-49,-57]]},{at:[49,-57],front:[['rope',49,-57]]},
     {at:[-40,-92],front:[['rope',-40,-95]]},{at:[40,-92],front:[['rope',40,-95]]},
@@ -683,6 +689,20 @@ const hutIsDue=world=>Date.now()>=(world.nextHut ?? 0);
 function drawHutPart(ctx,[kind,...v]) {
   if(kind==='pole') pole(ctx,...v);
   else if(kind==='board') board(ctx,...v);
+  else if(kind==='weave') {
+    const [px,py,wide,high]=v,mat=paintedObjects.get('palm-mat'),frond=paintedObjects.get('dry-frond');
+    ctx.fillStyle='#766b43';ctx.fillRect(px,py,wide,high+1);
+    if(mat)ctx.drawImage(mat.image,mat.left+mat.width*.04,mat.top+mat.height*.16,mat.width*.92,mat.height*.68,px,py,wide,high);
+    if(frond)for(let i=0;i<7;i++)ctx.drawImage(frond.image,0,frond.height*.2,frond.width,frond.height*.8,
+      px-2+i*(wide-3)/6,py+high-4,9,12+(i%3)*.8);
+  } else if(kind==='ridge') {
+    const [px,py,wide]=v,frond=paintedObjects.get('dry-frond');if(!frond)return;
+    for(const side of [-1,1])for(const offset of [-2,2]) {
+      // One half mirrors the other, so the ridge is as thick on the left as on the right. They overlap in the middle.
+      ctx.save();ctx.translate(px,py+offset);ctx.scale(side,1);ctx.rotate(-Math.PI/2);
+      ctx.drawImage(frond.image,0,0,frond.width,frond.height,-6,-8,12,wide*.52+8);ctx.restore();
+    }
+  }
   else if(kind==='thatch' || kind==='side') {
     const [px,py,long]=v, p=paintedObjects.get('dry-frond');
     if(!p) return;
@@ -789,6 +809,32 @@ function paintHut(ctx,level,layer,site,charms) {
 const underHisRoof=(px,py)=>Math.abs(px-hutAt[0])<30 && py<hutAt[1]+10;
 
 const buildSize={shell:.55,pebble:.6,'mat-roll':.7,'drift-pole':.95,board:.95,'dry-frond':.95,spool:.9};
+// Dry leaves wait out of sight behind the crown, slip out from under it when he pushes, fall in view, and
+// are picked up in front of the palm. The painted tree stays intact; he gathers its old fronds.
+function* gatherPalmFrond(s,count=1) {
+  const crown=typeof palmPoint==='function' ? palmPoint(275,157) : [300,98];
+  const leaves=Array.from({length:count},(_,i)=>s.add('dry-frond',crown[0]+i*6,crown[1]+i*2,
+    {s:i ? .9 : .95,a:-.08-i*.13,layer:'back',behind:'palm'}));
+  const lower=(x,y,a,seconds)=>leaves.map((leaf,i)=>s.to(leaf,{x:x+i*6,y,a:a-i*.08},seconds,{smooth:false}))[0];
+  yield* s.go(255,385,-1,.75);
+  yield* s.act(['scan',1.8,'huh'],['reach',.8]);
+  leaves.forEach((leaf,i)=>s.to(leaf,{a:.12-i*.13},.8));
+  yield* s.act(['offer',.8,'palm-rustle','pull'],['reach',.6]);
+  leaves.forEach((leaf,i)=>s.to(leaf,{a:-.1-i*.13},.6));
+  yield* s.act(['offer',.6,'palm-rustle','pull'],['scan',.5]);
+  leaves.forEach(leaf=>{leaf.shadow=379;});
+  yield lower(303,190,.4,.9);
+  yield lower(310,270,.9,.8);
+  // Clear of the tree, so from here they come down on this side of it.
+  leaves.forEach(leaf=>{leaf.behind=null;});
+  yield lower(300,379,Math.PI/2,.7);
+  s.play('paper');
+  yield* s.go(325,390,-1,.65);
+  yield* s.act(['crouch',1,'paper']);
+  leaves.forEach(leaf=>s.remove(leaf));
+  s.hold(...leaves.map((leaf,i)=>['dry-frond',leaf.s,-Math.PI+.4-i*.1,[-2*i,-4*i]]));
+  yield* s.act(['offer',1.1],['ready',.8]);
+}
 // Two loads from wherever the next part comes from, put down in a heap beside the hut.
 function* fetchMaterials(s,{from,bring,jobs},heap) {
   const [hx,hy]=[hutAt[0]-92,378], loads=from==='chest' ? 1 : from==='sea' ? Math.min(3,Math.ceil(jobs.length/2)) : 2, leafy=bring==='dry-frond';
@@ -809,9 +855,11 @@ function* fetchMaterials(s,{from,bring,jobs},heap) {
       yield s.to(wood,{x:768,y:398,a:.1},1.6);
       yield* s.act(['crouch',1,'wood-drag']);
       s.remove(wood);
-    } else yield* s.stash([bring,buildSize[bring],leafy ? .4 : 0]);
-    s.hold([bring,buildSize[bring],leafy ? .5 : -.1],
-      ...(count>1 && from!=='chest' ? [[bring,.9,leafy ? .15 : .05,[-2,-4]]] : []));
+    } else if(from==='palm' && leafy) yield* gatherPalmFrond(s,count);
+    else yield* s.stash([bring,buildSize[bring],leafy ? .4 : 0]);
+    s.hold([bring,buildSize[bring],leafy ? -Math.PI+.5 : -.1],
+      ...(count>1 && from!=='chest' ? [[bring,.9,leafy ? -Math.PI+.15 : .05,[-2,-4]]] : []),
+      ...(leafy && count>2 ? [[bring,.85,-Math.PI+.1,[-4,-8]]] : []));
     yield* s.act(['ready',.8,from==='sea' ? 'boot-drip' : 'hum']);
     yield* s.go(hx-26,hy+2,1,.75);
     yield* s.act(['crouch',1.2]);
@@ -834,7 +882,7 @@ function* fitPart(s,stage,i,heap) {
   yield* s.act(['crouch',1.1]);
   const next=heap.pop();
   if(next) s.remove(next);
-  s.hold([bring,buildSize[bring],leafy ? .4 : -.05]);
+  s.hold([bring,buildSize[bring],leafy ? -Math.PI+.4 : -.05]);
   s.play(leafy ? 'paper' : 'wood-thump');
   yield* s.go(hutAt[0]+jx-side*27,hutAt[1]+(jy<-40 ? 14 : 18),side,.6);
   yield* s.act(['offer',s.between(.8,1.6)]);
@@ -958,7 +1006,8 @@ function* mendTheRoof(s) {
   yield* s.act(['rest',1.4,'huh'],['point',1.6,'grumble'],['crouch',.8],['ready',2]);
   yield* s.go(hx+job.at[0]-side*30,hy+16,side,.8);
   yield* s.act(['scan',2.4],['reach',1.8,'rope-creak'],['ready',1.5,'sigh']);
-  yield* s.stash(['dry-frond',.95,.4],['spool',.9,0,[4,3]]);
+  yield* gatherPalmFrond(s);
+  yield* s.stash(['dry-frond',.95,-Math.PI+.4],['spool',.9,0,[4,3]]);
   yield* s.go(hx+job.at[0]-side*27,hy+14,side,.8);
   yield* s.act(['offer',1.6],['ready',.8]);
   s.hold(['spool',.9]);

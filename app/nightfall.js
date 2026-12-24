@@ -375,6 +375,13 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
   const lamp=world.nightLight, p=lamp && nightProp(lamp.kind);
   if(!p || lamp.held || !visible(nightFoot(lamp).y)) return;
   const {x,y}=nightPosition(lamp), size=nightSize(lamp);
+  if(lamp.kind==='battery') {
+    const local=torchGeometry(lamp,{x:0,y:0}),torch=torchGeometry(lamp);
+    castShadow(ctx,'night battery '+torch.way+' '+torch.aim.toFixed(2),pen=>
+      drawProp(pen,'flashlight',local.x,local.y,local.scale,local.angle),x,y,{level:nightFoot(lamp).y});
+    drawProp(ctx,'flashlight',torch.x,torch.y,torch.scale,torch.angle);
+    return;
+  }
   if(lamp.kind==='disco' && lamp.lift>0) {
     const [px,py]=palmPoint(246,240);
     ctx.save();ctx.strokeStyle='#a99772';ctx.lineWidth=.75;
@@ -398,6 +405,16 @@ const fireFlicker=time=>.89+.055*Math.sin(time*7.3)+.035*Math.sin(time*13.1+1.3)
   -.07*Math.max(0,Math.sin(time*1.37)*Math.sin(time*4.9))**4;
 // It points along the sand at the middle of the island, wherever he has put it.
 const torchWay=lamp=>nightFoot(lamp).x>500 ? -1 : 1;
+// The painting's lens is at its right end. Body, lens and beam share this
+// transform, including when it points left or he tips it to sweep the water.
+function torchGeometry(lamp,at=nightPosition(lamp)) {
+  const size=nightSize(lamp),way=torchWay(lamp),aim=(lamp.aim ?? 0)-.07;
+  const art=typeof paintedObjects==='undefined' ? null : paintedObjects.get('flashlight');
+  const wide=(art?.displayWidth ?? 25)*size,high=(art?.displayHeight ?? 13)*size;
+  const c=Math.cos(aim),sn=Math.sin(aim),x=at.x,y=at.y-wide*.5*Math.abs(sn);
+  const lens={x:x+way*(wide*.48*c+high*.5*sn),y:y+wide*.48*sn-high*.5*c};
+  return {x,y,scale:way*size,angle:way*aim,way,aim,lens};
+}
 function nightLights(world,darkness,time,weather) {
   const lights=[], night=ease((darkness-.12)/.5);
   if(night<.02) return lights;
@@ -413,13 +430,14 @@ function nightLights(world,darkness,time,weather) {
       const [reach,color,strength]=nightLook[lamp.kind], {x,y}=nightPosition(lamp), fire=fireKinds.includes(lamp.kind);
       const flare=lamp.flare ?? 0, own=lamp.kind==='lantern' && lamp.own ? .92 : 1, ground=nightFoot(lamp).y;
       const flicker=fire ? fireFlicker(time) : lamp.kind==='lantern' ? .97+.03*Math.sin(time*5.1) : 1;
-      lights.push({x,y:y-12,ground,reach:reach*own*(1+flare*.4)*(fire ? .9+.1*flicker : 1),color,fire,tint:nightTint[lamp.kind],
+      const torch=lamp.kind==='battery' ? torchGeometry(lamp) : null;
+      lights.push({x:torch?.lens.x ?? x,y:torch?.lens.y ?? y-12,ground,reach:reach*own*(1+flare*.4)*(fire ? .9+.1*flicker : 1),color,fire,tint:nightTint[lamp.kind],
         strength:Math.min(.98,strength*own*flicker*(1+flare*.2))*night*(fire ? 1-.35*(weather?.rain ?? 0) : 1)});
       if(lamp.kind==='battery') {
         // The beam opens as it goes and lights whatever stands in its way.
-        const way=torchWay(lamp), aim=lamp.aim ?? 0;
+        const {way,aim,lens}=torch;
         for(const [far,wide,bright] of [[95,150,.85],[200,200,.8],[320,230,.66]])
-          lights.push({x:x+way*far*Math.cos(aim),y:ground-34+far*Math.sin(aim)*.5,ground:ground-10+far*Math.sin(aim)*.4,
+          lights.push({x:lens.x+way*far*Math.cos(aim),y:ground-34+far*Math.sin(aim)*.5,ground:ground-10+far*Math.sin(aim)*.4,
             reach:wide,color,tint:nightTint.battery,strength:bright*night});
       }
       if(lamp.kind==='disco') for(const {x:bx,y:by,color:tint,strength:bright} of discoBeams(time))
@@ -456,7 +474,7 @@ function drawNightGlow(ctx,world,darkness,time,weather,part) {
   }
   ctx.save();
   ctx.globalCompositeOperation='screen';
-  const shimmer=.94+.06*Math.sin(time*3.1)*Math.sin(time*1.7);
+  const shimmer=kind==='battery' ? 1 : .94+.06*Math.sin(time*3.1)*Math.sin(time*1.7);
   if(kind==='plankton') {
     for(let i=0;i<glowingShallows.length-1;i++) for(let j=0;j<6;j++) {
       const [ax,ay]=glowingShallows[i], [bx,by]=glowingShallows[i+1], k=(j+.5)/6;
@@ -472,23 +490,24 @@ function drawNightGlow(ctx,world,darkness,time,weather,part) {
     // The sand it lights, as wide and shallow as the dark's hole in lighting.js, then a little air around the flame.
     const ground=light.ground, rx=light.reach*.75;
     ctx.save();
-    ctx.translate(x,ground);
+    ctx.translate(light.x,ground);
     ctx.scale(1,.4);
     glow(0,0,rx,'rgba('+light.color+','+(fire ? .3 : .24)*light.strength+')');
     ctx.restore();
-    glow(x,y-12,(fire ? 52 : 34)*shimmer*(1+flare*.5),'rgba('+color+','+.34*night+')');
-    if(kind!=='disco') shimmerOnWater(ctx,x,ground,light,time);
+    glow(light.x,light.y,(fire ? 52 : 34)*shimmer*(1+flare*.5),'rgba('+color+','+.34*night+')');
+    if(kind!=='disco') shimmerOnWater(ctx,light.x,ground,light,time);
   }
-  glow(x,y-12,fire ? 13 : 11,'rgba('+color+','+.5*night+')');
+  glow(light?.x ?? x,light?.y ?? y-12,fire ? 13 : 11,'rgba('+color+','+.5*night+')');
   if(fire && part!=='light') {
     ctx.globalCompositeOperation='source-over';
     drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
   }
   if(kind==='battery') {
     // Widest and faintest at the far end, with a brighter core, and it never wavers.
-    ctx.translate(x+torchWay(lamp)*8,y-6);
-    ctx.scale(torchWay(lamp),1);
-    ctx.rotate((lamp.aim ?? 0)-.07);
+    const {lens,way,aim}=torchGeometry(lamp);
+    ctx.translate(lens.x,lens.y);
+    ctx.scale(way,1);
+    ctx.rotate(aim);
     for(const [long,wide,bright] of [[430,58,.17],[330,26,.17]]) {
       const beam=ctx.createLinearGradient(0,0,long,0);
       beam.addColorStop(0,'rgba(222,236,255,'+bright*1.1*night+')');

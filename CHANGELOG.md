@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.23 (unreleased)
+
+- The flashlight's beam follows its lens when it points either way or tilts.
+- Occasional painted thought bubbles show what he imagines, from supper and the horizon to stranger daydreams, without words.
+- The hut has woven palm-leaf walls and a frond ridge. He visibly gathers fallen fronds from the palm for building, repairs and mat weaving.
+
+## 0.9.22 (unreleased)
+
+- Carried things and clothes stay behind the palm as he passes it.
+- Fish sit inside the bucket, with its rim and sides in front of them.
+
 ## 0.9.21
 
 - At night, a fire or lamp behind him stays behind him. Its light no longer shows through his legs when he walks past.

@@ -129,4 +129,5 @@ const worldArtwork = () => Promise.all([
     ['pancake',20.8,.407],['green-hat',24.8,.838],
     ['star',21.5,.5],['ghost-hat',34,.95],
   ],2),
-]).then(()=>typeof addedArtwork==='function' ? addedArtwork() : undefined);
+]).then(()=>typeof addedArtwork==='function' ? addedArtwork() : undefined)
+  .then(()=>{if(typeof prepareThoughtArtwork==='function') prepareThoughtArtwork();});

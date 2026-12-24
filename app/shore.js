@@ -1003,6 +1003,7 @@ function draw(now) {
     const grip=handFor(cue,acting,duration-elapsed);
     glow(x+grip.offsetX*direction,ground+grip.offsetY,33,'rgba(255,201,121,'+(.52*settle)+')');
   }
+  if(story && typeof drawThoughtBubble==='function') drawThoughtBubble(ctx,pastime,story);
   drawWeather(ctx,weatherTime,weather,'foreground',weatherPhases);
   ctx.restore();
   if(inspect!==null) {

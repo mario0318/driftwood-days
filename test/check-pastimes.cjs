@@ -9,7 +9,7 @@ const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf
 const cases=name=>new Set([...source(name).matchAll(/case '([^']+)':/g)].map(match=>match[1]));
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor}=vm.runInContext(
-  ['episodes','acting','stories','moves','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','quiet-time','sea-chest','lighting','nightfall'].map(source).join('\n')+
+  ['episodes','acting','stories','moves','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','thoughts','quiet-time','sea-chest','lighting','nightfall'].map(source).join('\n')+
   '\n({pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor})',context);
 const sounds=cases('soundscape'), props=new Set([...cases('props'),...Object.keys(keepsakeArt)]);
 const listed=episodes.filter(event=>['long','camp'].includes(event[6])).map(event=>event[0]);

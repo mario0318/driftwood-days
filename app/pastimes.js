@@ -260,8 +260,9 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     if(ripple) {ctx.save();ctx.globalAlpha*=o;waterfallRipples(px,clip ?? py,beat);ctx.restore();}
   }
 
-  // Flying birds are beyond the palm; grounded birds and other loose things keep their own depth.
-  const birdBehindPalm=thing=>!thing.layer && thing.p==='bird' && !thing.rests && thing.x>30 && thing.x<400 && thing.y<352;
+  // Flying birds are beyond the palm, and so is anything marked behind:'palm'. Grounded birds and other
+  // loose things keep their own depth.
+  const birdBehindPalm=thing=>thing.behind==='palm' || !thing.layer && thing.p==='bird' && !thing.rests && thing.x>30 && thing.x<400 && thing.y<352;
   scene.drawBirdsBehindPalm=ctx=>{
     let any=false;
     for(const thing of things) if(birdBehindPalm(thing)) {paint(ctx,thing);any=true;}
@@ -269,7 +270,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
   };
   scene.drawBack=ctx=>{
     for(const thing of things) if(thing.on) [thing.x,thing.y]=raftPoint(...thing.on);
-    for(const thing of things) if(thing.layer==='back') paint(ctx,thing);
+    for(const thing of things) if(thing.layer==='back' && !birdBehindPalm(thing)) paint(ctx,thing);
     drawCostumeBack(ctx,scene);
   };
   // While he is behind the palm it is drawn over him, so what stands in front of it goes on again.
