@@ -5,7 +5,7 @@
 const raftBox=[755.02,265.84,135.5,110.24];
 // Where the sea meets the logs. It stays level while the raft moves behind it.
 const raftWaterline=[[900,364],[884,366],[858,368.4],[836,371],[826,369.6],[814,366.4],[800,362.6],[784,359],[772,357.8],[764,356],[754,353]];
-let raftSheet, raftReflection, raftSail;
+let raftSheet, raftReflection, raftWaves, raftSail;
 let raftPose={x:0,roll:0,heave:0,pivot:768,phase:0,wind:.16};
 
 function rigRaft(sheet) {
@@ -32,7 +32,7 @@ function rigRaft(sheet) {
   paint.fillRect(0,0,w,deep);
   paint.globalCompositeOperation='destination-in';
   const down=paint.createLinearGradient(0,0,0,deep);
-  down.addColorStop(0,'rgba(0,0,0,.62)');down.addColorStop(.25,'rgba(0,0,0,.4)');down.addColorStop(1,'rgba(0,0,0,.14)');
+  down.addColorStop(0,'rgba(0,0,0,.62)');down.addColorStop(.25,'rgba(0,0,0,.4)');down.addColorStop(.75,'rgba(0,0,0,.18)');down.addColorStop(1,'rgba(0,0,0,0)');
   paint.fillStyle=down;
   paint.fillRect(0,0,w,deep);
   const across=paint.createLinearGradient(40*scale,0,62*scale,0);
@@ -61,12 +61,17 @@ function raftPoint(px,py) {
 function drawRaftReflection(ctx) {
   if(!raftReflection) return;
   const [left,,w]=raftBox, {x,phase,roll}=raftPose;
-  const rows=29, source=raftReflection.height/rows;
-  for(let i=0;i<rows;i++) {
-    const ripple=Math.sin(phase*1.7+i*.9)*.7+Math.sin(phase*2.6-i*1.7)*.5;
-    ctx.drawImage(raftReflection,0,i*source,raftReflection.width,source,
-      left+x+ripple*(.5+i*.07)-roll*i*2,368+i*2,w,2.15);
+  // The rows are laid side by side on a sheet of their own first. Drawn straight onto the sea they would overlap a little,
+  // and as they are half clear every seam would show as a line.
+  const {width:wide,height:high}=raftReflection, scale=wide/w, room=Math.ceil(8*scale), row=2;
+  raftWaves??=Object.assign(document.createElement('canvas'),{width:wide+room*2,height:high});
+  const pen=raftWaves.getContext('2d');
+  pen.clearRect(0,0,raftWaves.width,high);
+  for(let y=0;y<high;y+=row) {
+    const i=y/high*29, tall=Math.min(row,high-y), ripple=Math.sin(phase*1.7+i*.9)*.7+Math.sin(phase*2.6-i*1.7)*.5;
+    pen.drawImage(raftReflection,0,y,wide,tall,room+(ripple*(.5+i*.07)-roll*i*2)*scale,y,wide,tall);
   }
+  ctx.drawImage(raftWaves,left+x-room/scale,368,w+room*2/scale,58);
 }
 
 // The cloth is tied at the yard, the boom and the mast, so the middle and the loose edge move.
@@ -109,8 +114,14 @@ function drawSail(ctx) {
   ctx.drawImage(cloth,left,top,w,h);
 }
 
-function drawRaft(ctx) {
+// "shape" lays down only the raft as it is now, without its foam, to hide what is behind it. "still" is the raft at rest.
+function drawRaft(ctx,part) {
   if(!raftSheet) return;
+  if(part==='still') {
+    const [left,top,w,h]=raftBox, half=raftSheet.naturalWidth/2;
+    for(const from of [0,half]) ctx.drawImage(raftSheet,from,0,half,raftSheet.naturalHeight,left,top,w,h);
+    return;
+  }
   const [left,top,w,h]=raftBox, {x,roll,heave,pivot,phase,wind}=raftPose;
   const line=raftWaterline.map(([px,py],i)=>[px+x,py+Math.sin(phase*1.5+i*1.3)*.35]);
   ctx.save();
@@ -122,8 +133,10 @@ function drawRaft(ctx) {
   ctx.translate(-pivot,-360);
   const sheetWidth=raftSheet.naturalWidth/2;
   ctx.drawImage(raftSheet,0,0,sheetWidth,raftSheet.naturalHeight,left,top,w,h);
-  drawSail(ctx);
+  if(part && raftSail) ctx.drawImage(raftSail.cloth,left,top,w,h);
+  else drawSail(ctx);
   ctx.restore();
+  if(part) return;
   // Water breaks along the logs, more as they settle into it.
   ctx.save();
   ctx.lineCap='round';

@@ -20,6 +20,13 @@ function declare(kind,name,build,taken=()=>false) {
   }
 }
 const need=(ok,message)=>{if(!ok) throw Error(message);};
+// The visual rules, as far as a declaration can be held to them. The rest is measured.
+const widest=62;
+const steady=(steps,food)=>{
+  if(!Array.isArray(steps) || food) return;
+  for(const [pose,,,{s}={}] of steps) need(s===undefined || s>=.87 && s<=1.13,
+    `in the step "${pose}" it is suddenly ${s} times its size; a thing has one size everywhere, so set "size" instead of "s" (only food gets smaller)`);
+};
 const point=value=>Array.isArray(value) && value.length===2 && value.every(Number.isFinite);
 
 // Objects ------------------------------------------------------------------------------
@@ -62,28 +69,60 @@ function addObject(name,definition) {
       'hold needs "at", or "base" with a "top" above it');
     need(!draw || light || Number.isFinite(foot ?? hold?.base),'a drawn object needs foot, so it stands on the sand and not in it');
     need(!wear || wear.hood || point(wear.depth),'wear needs {depth:[standing,sitting]} or {hood:true}');
+    need(!wear || hold,'he takes a hat in his hand before he puts it on, so it needs hold as well');
+    need(!wear?.depth || wear.depth.every(deep=>deep>=0 && deep<=20),'wear.depth is how many units it comes down over his hair, from 0 to 20');
+    need(!hold || !art?.width || art.width*size<=widest,`it is ${Math.round(art?.width*size)} wide, and nothing over ${widest} fits in his hands (he is 84 tall); make width or size smaller, or leave out hold and let him stand in front of it`);
+    need(!hold?.at || !art?.width || Math.abs(hold.at[0])<=art.width/2+3,'his hand would close beside it: hold.at is measured from the middle of the thing at size 1, in units of the island');
+    need(!light || !hold || !lies,'what is made of light has no weight, so it does not lie on the sand');
+    need(!glow || glow.color===undefined || /^\d{1,3},\d{1,3},\d{1,3}$/.test(glow.color),'glow.color is written like \'255,196,112\'');
+    for(const steps of Object.values(uses)) steady(steps,made==='food');
     need(!behind || Array.isArray(behind) && behind.length===4 && behind.every(Number.isFinite),'behind needs four finite coordinates');
     need(uses && typeof uses==='object' && !Array.isArray(uses),'uses must be a collection of named uses');
     need(hold || !Object.keys(uses).length,'he cannot use what he cannot hold');
     if(draw) keepsakeArt[name]=draw;
-    if(hold) propGrips[name]=hold;
-    if(wear?.depth) hatDepth[name]=wear.depth;
-    if(wear?.hood) hatMisfits[name]=hatMisfits.hood;
+    if(hold) {propGrips[name]=hold;propSize[name]=size;}
+    if(wear?.depth) hatFits[name]={at:[0,0],on:[-3.5,wear.depth[0]-13],hair:2,...wear.fit};
+    if(wear?.hood) {hatMisfits[name]=hatMisfits.hood;hatFits[name]=hatFits.hood;}
     if(lies) flatThings.add(name);
     if(light) unshaded.add(name);
     if(small) fittedPickups.add(name);
     if(long) tippedThings.add(name);
     if(behind) behindBushes[name]=behind;
     return {name,art,draw,made,size,foot,hold,wear,lies,light,small,long,behind,glow,uses:{...uses}};
-  },()=>Boolean(keepsakeArt[name] || propGrips[name] || paintedObjects.has(name) || hatDepth[name] || hatMisfits[name] ||
+  },()=>Boolean(keepsakeArt[name] || propGrips[name] || paintedObjects.has(name) || hatFits[name] ||
     flatThings.has(name) || unshaded.has(name) || fittedPickups.has(name) || tippedThings.has(name) || behindBushes[name]));
+}
+
+// An animal. One size and one spot it stands on, for every scene, in creatureStandard with the others.
+// art    {sheet,cell,columns,rows,width,anchor,across}: how wide it is on the island and where its feet are in the picture
+// looks  1 if it is painted facing right, -1 if left. The shared code turns it the way it goes.
+function addCreature(name,definition) {
+  const {art,looks}=definition ?? {};
+  declare('objects',name,()=>{
+    need(typeof art?.sheet==='string' && art.sheet.length>0,'an animal is painted, so it needs art with a sheet');
+    need(Number.isFinite(art.width) && art.width>=8 && art.width<=130,'art.width is how wide it is on the island, from 8 (a small crab) to 130 (a whale is 97)');
+    need([art.anchor,art.across].every(at=>Number.isFinite(at) && at>=0 && at<=1),'art needs anchor and across, the height and the place along the picture where its feet are, from 0 to 1');
+    need(looks===1 || looks===-1,'looks says which way it is painted: 1 for right, -1 for left');
+    const {columns=1,rows=1,cell=0}=art;
+    need([columns,rows].every(n=>Number.isSafeInteger(n) && n>0) && Number.isSafeInteger(cell) && cell>=0 && cell<columns*rows,'art needs a valid cell, rows and columns');
+    creatureStandard[name]={wide:art.width,stands:[art.across,art.anchor],looks};
+    return {name,art,size:1,creature:true,uses:{}};
+  },()=>Boolean(creatureStandard[name] || propGrips[name] || keepsakeArt[name] || paintedObjects.has(name)));
 }
 
 // New uses for something he already has.
 function addUses(name,definition) {
-  const {made,size=1,uses}=definition ?? {};
-  if(added.objects.has(name)) {Object.assign(added.objects.get(name).uses,uses);return;}
+  const {made,size=propSize[name] ?? 1,uses}=definition ?? {};
+  const known=added.objects.get(name);
+  if(known) {
+    try {for(const steps of Object.values(uses ?? {})) steady(steps,known.made==='food');Object.assign(known.uses,uses);}
+    catch(error) {additionProblems.push(`object "${name}": ${error.message}`);}
+    return;
+  }
   declare('objects',name,()=>{
+    for(const steps of Object.values(uses ?? {})) steady(steps,made==='food');
+    // What he has already has its size, and that is the one it keeps.
+    need(definition?.size===undefined || !propSize[name] || Math.abs(size/propSize[name]-1)<=.13,`he holds it at ${propSize[name]} everywhere else; leave size out`);
     need(propGrips[name],'he has nothing called that, or never holds it');
     need(madeOf[made],'made has to be one of '+Object.keys(madeOf).join(', '));
     return {name,made,size,hold:propGrips[name],lies:flatThings.has(name),uses:{...uses},known:true};
@@ -95,14 +134,15 @@ function discardAddedObject(name,reason,removePainting=false) {
   if(!object || object.known) return;
   if(removePainting) paintedObjects.delete(name);
   if(object.draw) delete keepsakeArt[name];
-  if(object.hold) delete propGrips[name];
-  if(object.wear?.depth) delete hatDepth[name];
+  if(object.hold) {delete propGrips[name];delete propSize[name];}
+  if(object.wear) delete hatFits[name];
   if(object.wear?.hood) delete hatMisfits[name];
   if(object.lies) flatThings.delete(name);
   if(object.light) unshaded.delete(name);
   if(object.small) fittedPickups.delete(name);
   if(object.long) tippedThings.delete(name);
   if(object.behind) delete behindBushes[name];
+  if(object.creature) delete creatureStandard[name];
   added.objects.delete(name);
   additionProblems.push(`object "${name}": ${reason}`);
 }
@@ -244,6 +284,7 @@ function* playSteps(s,steps,name) {
 function addAction(name,steps) {
   declare('actions',name,()=>{
     need(typeof steps==='function' || Array.isArray(steps) && steps.length,'it needs steps or a generator');
+    steady(steps);
     return steps;
   });
 }
@@ -270,7 +311,9 @@ function addMove(name,definition) {
 
 // New paintings of him. One sheet, cells of equal size, each pose with the middle of his feet (footX, in sheet pixels),
 // the top of his hair (head), how far his head tips (turn), where his hand closes (hand) and what rests on it (palm),
-// the fingers that belong in front (cover), and where a tail would start (tail). All but footX in stage units from his feet.
+// the fingers that belong in front (cover), and where a tail would start (tail). All but footX in stage units from his feet,
+// measured on the painting as it is. fit:[wide,tall,shift] makes him the size of the standing picture and moves all of
+// those along, the same as a row in frame-standard.js. What it has to be is measured on the paintings.
 function addPoses(sheet,definition) {
   const {file,columns=3,rows=2,width,height=.45,poses}=definition ?? {};
   declare('poses',sheet,()=>{
@@ -282,28 +325,43 @@ function addPoses(sheet,definition) {
       need((palm===undefined || point(palm)) && (tail===undefined || point(tail)),name+' needs valid palm and tail points');
       need(cover===undefined || (Array.isArray(cover) && cover.length>=3 && cover.every(point)),name+' needs a finger outline of at least three points');
     }
+    for(const [name,{head,hand,fit=[1,1,0],scale}] of cells) {
+      need(scale===undefined,name+' has "scale", which would leave his hand and head behind; use fit:[wide,tall,shift]');
+      need(Array.isArray(fit) && fit.length===3 && fit.every(Number.isFinite) && fit[0]>=.8 && fit[0]<=1.25 && Math.abs(fit[0]-fit[1])<=.051 && Math.abs(fit[2])<=12,
+        name+' needs fit as [wide,tall,shift], wide and tall from .8 to 1.25 and no more than .05 apart');
+      need(head[1]<=-20 && head[1]>=-100 && Math.abs(head[0])<=45,name+': head is the top of his hair in island units from his feet, about [-2,-82] when he stands');
+      need(hand[1]<=8 && hand[1]>=-110 && Math.abs(hand[0])<=60,name+': hand is where his fist closes in island units from his feet, about [9,-40] when he stands');
+    }
+    frameStandard.sheets[sheet]={file,frames:cells.map(([,{fit=[1,1,0]}])=>fit)};
     grips[sheet]=[];
-    cells.forEach(([name,{head,turn,hand,palm=[hand[0]+2,hand[1]+4],cover,tail,floor,lap}],frame)=>{
+    cells.forEach(([name,at],frame)=>{
+      const moved=spot=>spot && fitPoint(sheet,frame,spot), {turn,lap}=at;
+      const floor=point(at.floor) ? moved(at.floor) : at.floor;
+      const head=moved(at.head), hand=moved(at.hand), palm=moved(at.palm ?? [at.hand[0]+2,at.hand[1]+4]), cover=at.cover?.map(moved), tail=moved(at.tail);
       storyPoses[name]=[sheet,frame];
       storyHeads[name]=head;
       grips[sheet][frame]=hand;
       poseGrips[sheet+frame]={fist:hand,palm,...(cover && {cover}),...(floor && {floor}),...(lap && {lap})};
-      if(turn) headTurnAt.set(sheet+frame,turn);
+      const c=Math.cos(turn ?? 0), n=Math.sin(turn ?? 0);
+      // The top of his hair is 4 behind the middle of his face and 13 above it.
+      faceAt[sheet+frame]=[head[0]+4*c-13*n,head[1]+4*n+13*c,turn ?? 0];
       if(tail) tailAt[name]=tail;
     });
     addedSheets.push({sheet,file,columns,rows,width,height,cells});
     return cells.map(([name])=>name);
-  },()=>Boolean(grips[sheet]));
+  },()=>Boolean(grips[sheet] || frameStandard.sheets[sheet]));
 }
 const loadAddedPoses=()=>Promise.all(addedSheets.map(async ({sheet,file,columns,rows,width,height,cells})=>{
   const even=count=>Array.from({length:count+1},(_,i)=>i/count);
   try {
-    const book=await loadFlipbook(file,even(columns),cells.map(([,{footX}])=>footX/width),height,even(rows));
-    cells.forEach(([,{scale=1,chestHidden}],frame)=>{book.frames[frame].drawScale*=scale;book.frames[frame].chestHidden=chestHidden;});
+    const book=await loadFlipbook(file,even(columns),cells.map(([,{footX}])=>footX/width),height,even(rows),
+      {fits:frameStandard.sheets[sheet].frames,palette:frameStandard.palette,outline:frameStandard.outline});
+    cells.forEach(([,{chestHidden}],frame)=>{book.frames[frame].chestHidden=chestHidden;});
     return [sheet,book];
   } catch(error) {
     // Keep scripts playable even when an added painting is missing or unreadable.
     for(const [name] of cells) {storyPoses[name]=storyPoses.ready;storyHeads[name]=storyHeads.ready;delete tailAt[name];}
+    delete frameStandard.sheets[sheet];
     additionProblems.push(`pose sheet "${sheet}": ${error.message}`);
     return null;
   }
@@ -317,7 +375,7 @@ function addOutfit(name,definition) {
   const {hat,behind,play,...colors}=definition ?? {};
   declare('outfits',name,()=>{
     need(['shirt','trousers','sash'].every(part=>colors[part]?.length===3),'it needs colors for shirt, trousers and sash');
-    need(!hat || hatDepth[hat.p] || hatMisfits[hat.p],'its hat needs an object with "wear"');
+    need(!hat || hatFits[hat.p],'its hat needs an object with "wear"');
     outfits[name]={...colors,...(hat && {hat})};
     if(hat) headwear[name]=hat;
     if(behind) costumeBacks[name]=behind;
@@ -325,6 +383,13 @@ function addOutfit(name,definition) {
     return {play:Boolean(play)};
   },()=>Boolean(outfits[name]));
 }
+
+// A scene that throws other dice or paints its own shade cannot be resumed, or falls out of the light of the island.
+const ownDice=play=>{
+  const code=String(play).replace(/\/\/.*$/gm,'');
+  need(!/\bMath\.random\b/.test(code),'use s.random, s.between, s.choose or s.chance, never Math.random, or he cannot pick up where he was');
+  need(!/\b(castShadow|castProp|perchShadow|joinHim)\s*\(/.test(code),'a scene does not draw shadows; use standThing, or s.add with shadow:true');
+};
 
 // Scenes and quiet time -----------------------------------------------------------------------
 
@@ -334,6 +399,7 @@ function addActivity(name,definition) {
   const {often=1,when,play}=definition ?? {};
   declare('activities',name,()=>{
     need(typeof play==='function','it needs play');
+    ownDice(play);
     need(Number.isSafeInteger(often) && often>=0 && often<=100,'often must be a whole number from 0 to 100');
     need(when==null || when==='day' || when==='night' || typeof when==='function','when must be day, night or a function');
     idling[name]=play;
@@ -353,6 +419,7 @@ function addScene(title,definition) {
     need(Number.isFinite(hours) && hours>0,'hours must be a positive finite number');
     need(['relaxed','lively','wild'].every(pace=>Number.isFinite(minutes?.[pace]) && minutes[pace]>0),'minutes needs relaxed, lively and wild');
     need(typeof play==='function','it needs play');
+    ownDice(play);
     need(when==null || typeof when==='function','when must be a function');
     need(kind!=='errand' || typeof when==='function','an errand needs "when", or it would come round all the time');
     episodes.push([title,mark,'look','','bird','perch',kind==='errand' ? 'camp' : 'long']);

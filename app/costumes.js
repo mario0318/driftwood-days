@@ -122,12 +122,129 @@ Object.assign(keepsakeArt,{
   },
 });
 
+// The same things while he faces you. wornArt in stories.js picks "-front" then.
+function hoodFront(ctx,[light,dark,ink='#2b1d15']) {
+  const outer=new Path2D('M-7 28C-13 22-14 4-9.6-3C-5-10.5 13-10.5 17.6-3C22 4 21 22 15 28C9 31-1 31-7 28Z'), opening=new Path2D('M4 4.4C10 4.4 12.6 8.6 12.6 13.2C12.6 18.6 9 22.2 4 22.2C-1 22.2-4.6 18.6-4.6 13.2C-4.6 8.6-2 4.4 4 4.4Z');
+  const cloth=new Path2D(outer), tone=ctx.createLinearGradient(-6,-9,14,30);
+  cloth.addPath(opening);
+  tone.addColorStop(0,light);tone.addColorStop(1,dark);
+  ctx.fillStyle=tone;ctx.fill(cloth,'evenodd');
+  ctx.save();ctx.clip(cloth,'evenodd');
+  brushwork(ctx,90,(u,v)=>[-13+u*34,-9+v*39,-13.6+u*34,-5+v*39],dark,light);
+  ctx.restore();
+  ctx.strokeStyle=ink;ctx.lineWidth=1;ctx.lineJoin='round';ctx.stroke(outer);ctx.stroke(opening);
+}
+function tanukiHoodFront(ctx,fur,mask,leaf) {
+  for(const side of [-1,1]) {
+    ctx.save();ctx.translate(4+side*9.4,-6.5);ctx.rotate(side*.45);
+    ball(ctx,0,0,4.6,5,...fur,.9);ball(ctx,0,.8,2.5,3,mask,mask,0);
+    ctx.restore();
+  }
+  hoodFront(ctx,fur);
+  for(const side of [-1,1]) {
+    ctx.save();ctx.globalAlpha*=.85;ctx.fillStyle=mask;
+    ctx.beginPath();ctx.ellipse(4+side*6,-2.6,3.9,2.4,side*.3,0,7);ctx.fill();ctx.restore();
+    ball(ctx,4+side*5.6,-2.9,1,1.1,'#fffdf2','#e8e0c8',.3);ball(ctx,4+side*5.4,-2.8,.55,.65,'#151010','#151010',0);
+  }
+  leafShape(ctx,4,-11,.95,.1,leaf);
+}
+
+// A cloth that is on him: the weave of the painted one inside an outline of its own.
+function clothPiece(ctx,outline,folds,[left,top,wide,high]) {
+  const shape=new Path2D(outline), p=paintedObjects.get('cloth');
+  ctx.fillStyle='#c23a2a';ctx.fill(shape);
+  ctx.save();ctx.clip(shape);
+  if(p) ctx.drawImage(p.image,p.left+p.width*.13,p.top+p.height*.12,p.width*.28,p.height*.45,left,top,wide,high);
+  ctx.lineCap='round';
+  for(const fold of folds) {
+    const line=new Path2D(fold);
+    ctx.strokeStyle='#7d1c1666';ctx.lineWidth=1.5;ctx.stroke(line);
+    ctx.strokeStyle='#4c100c99';ctx.lineWidth=.5;ctx.stroke(line);
+  }
+  ctx.restore();
+  ctx.strokeStyle='#34120d';ctx.lineWidth=.8;ctx.lineJoin='round';ctx.stroke(shape);
+}
+
+Object.assign(keepsakeArt,{
+  // Tied behind his head. From the middle of his face, like the next three.
+  'head-scarf'(ctx) {
+    clothPiece(ctx,'M-13-5.4C-16-4.6-19.4-1.6-20.6 3.4L-18.4 2.6L-17 5.2C-16.4 1-14.6-2.4-12.2-4Z',['M-13.4-4.6C-16-3-18-.4-18.8 2.4'],[-21,-6,10,12]);
+    clothPiece(ctx,'M-12.6-5C-14.6-2.6-15.4 1.8-14.4 7.2L-12.6 5.8L-10.8 7.4C-11.4 3-11-1.6-10.8-4.4Z',['M-12.2-4C-13.2-.6-13.2 2.6-12.7 5'],[-16,-6,8,14]);
+    clothPiece(ctx,'M8-8.8C9.4-13.4 4.6-16.4-2.4-16.2C-10.4-16-15.2-11.6-13.8-4.4C-10-4.6-6.6-5.6-3-6.6C.8-7.6 4.4-8.4 8-8.8Z',
+      ['M-12.8-5.2C-8-8-1-11.6 7.4-11.4','M-13.2-6.4C-9.4-11-4-13.6 3.4-14.2','M-12.6-4.8C-8.6-6.6-3-9 3-9.6'],[-16,-18,26,16]);
+    clothPiece(ctx,'M-14.8-6.6C-12.8-7.8-10.9-6.4-11.2-4.4C-11.6-2.8-14-2.6-15-4C-15.6-5-15.5-6-14.8-6.6Z',['M-14.4-5.4L-12-4.4'],[-16,-9,7,8]);
+  },
+  'head-scarf-front'(ctx) {
+    clothPiece(ctx,'M11.4-6.4C13.4-3.4 14.8 1 14.4 5.4L12.6 4L10.8 5.6C11.4 1.6 10.8-2 9.8-4.4Z',['M11-4.4C12.4-1.6 12.8 1.2 12.6 3.4'],[8,-7,8,13]);
+    clothPiece(ctx,'M-10.8-5.8C-12.2-12.4-7-16.4 0-16.4C7-16.4 12.2-12.4 10.8-5.8C7-7.2 3.6-7.6 0-7.6C-3.6-7.6-7-7.2-10.8-5.8Z',
+      ['M10.6-6.4C6-10.4 0-12-7.4-11.6','M10.8-7.4C8-12-1-14.4-5.4-14.2','M10-6.4C6-8.8 0-9.8-5-9.4'],[-13,-18,26,16]);
+  },
+  // The wind has put it over the whole of his head.
+  'cloth-over'(ctx) {
+    clothPiece(ctx,'M-4-16.4C4-17 9.6-13 10.2-7.6C10.4-5.6 11.8-5 12.4-2.6C12.8-.8 11.2.4 11.4 2.6C12 6 13.4 9.4 12.4 13.6L8.6 12.2L5.6 15.8L1.4 13.4L-2.8 16.6L-7 13.6L-11.6 16L-14.6 12.4L-19.4 13C-20.4 6-19.4-1-17-7C-14.8-12.8-10.4-16-4-16.4Z',
+      ['M-3-15C-10-10-14 0-14.6 11','M0-14.6C-5-4-6 4-6.8 12','M4-13.6C5-6 3 4 1.6 12','M9.4-7C7-3 8 6 8.6 11','M11.8-3C8-1.4 4-1.8 1-4'],[-22,-19,38,37]);
+  },
+  'capybara-hood-front'(ctx) {
+    const fur=['#b98350','#78502f'];
+    for(const side of [-1,1]) {ball(ctx,4+side*9.2,-6.4,2.9,3.1,...fur,.9);ball(ctx,4+side*9.2,-6,1.4,1.6,'#5d3b27','#4b2e1f',0);}
+    hoodFront(ctx,fur);
+    const nose=new Path2D('M-3.4-5C-3-10 11-10 11.4-5C12.6-1 12 3.4 9 4C6 4.6 2 4.6-1 4C-4 3.4-4.6-1-3.4-5Z'), tone=ctx.createLinearGradient(4,-9,4,5);
+    tone.addColorStop(0,'#c08a57');tone.addColorStop(1,'#80532f');
+    ctx.fillStyle=tone;ctx.fill(nose);
+    ctx.save();ctx.clip(nose);brushwork(ctx,26,(u,v)=>[-4+u*16,-9+v*13,-4.4+u*16,-6+v*13],'#5f3d25','#d8a570');ctx.restore();
+    ctx.strokeStyle='#2b1d15';ctx.lineWidth=1;ctx.stroke(nose);
+    ball(ctx,1.6,-.6,1.3,1.1,'#4a3226','#2a1b14',.4);ball(ctx,6.4,-.6,1.3,1.1,'#4a3226','#2a1b14',.4);
+    ctx.lineCap='round';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(4,.6);ctx.lineTo(4,2.2);ctx.moveTo(1.4,3);ctx.quadraticCurveTo(4,1.6,6.6,3);ctx.stroke();
+    ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-7.4,-3);ctx.lineTo(-4.6,-3.4);ctx.moveTo(15.4,-3);ctx.lineTo(12.6,-3.4);ctx.stroke();
+  },
+  'capybara-yuzu-front'(ctx) {keepsakeArt['capybara-hood-front'](ctx);yuzuArt(ctx,4,-13,4.4);},
+  'tanuki-hood-front':ctx=>tanukiHoodFront(ctx,['#cf9a60','#80532f'],'#3d2a21'),
+  'statue-hood-front':ctx=>tanukiHoodFront(ctx,['#b9b9b4','#767673'],'#5a5a58',['#a8a8a2','#6c6c69']),
+  'shark-hood-front'(ctx) {
+    hoodFront(ctx,['#8aa7ba','#4c6a80','#1d2a33']);
+    const snout=new Path2D('M-7.6 1.4C-7-6-1.4-13 4-13.6C9.4-13 15-6 15.6 1.4C11 4 7 4.4 4 4.4C1 4.4-3 4-7.6 1.4Z'), tone=ctx.createLinearGradient(4,-13,4,5);
+    tone.addColorStop(0,'#94b1c3');tone.addColorStop(.72,'#5f7f95');tone.addColorStop(.82,'#e4ecec');
+    ctx.fillStyle=tone;ctx.fill(snout);ctx.strokeStyle='#1d2a33';ctx.lineWidth=1;ctx.stroke(snout);
+    for(const side of [-1,1]) {ball(ctx,4+side*7,-3.6,1.4,1.5,'#20262b','#0a0c0e',.3);ball(ctx,4+side*7+.4,-4.1,.45,.45,'#fff','#fff',0);}
+    ctx.fillStyle='#f8f6ea';ctx.lineWidth=.45;
+    for(let i=0;i<14;i++) {
+      const turn=(i-6.5)*.36;
+      ctx.save();ctx.translate(4+Math.sin(turn)*8.6,13.2-Math.cos(turn)*8.8);ctx.rotate(turn);
+      ctx.beginPath();ctx.moveTo(-1.5,0);ctx.lineTo(0,3);ctx.lineTo(1.5,0);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.restore();
+    }
+  },
+  'hero-mask-front'(ctx) {
+    const band=new Path2D('M-4.8 8C-1.5 7 1 7 3 8C5 7 7.5 7 10.8 8C11.4 11 9.6 13.6 6.8 13.4C5.2 13.4 4 12.8 3 12C2 12.8.8 13.4-.8 13.4C-3.6 13.6-5.4 11-4.8 8Z');
+    for(const px of [.8,5.2]) band.addPath(new Path2D(`M${px-1.75} 10.8a1.75 1.5 0 1 0 3.5 0a1.75 1.5 0 1 0-3.5 0Z`));
+    ctx.fillStyle='#23305c';ctx.fill(band,'evenodd');
+    ctx.strokeStyle='#10162c';ctx.lineWidth=.6;ctx.stroke(band);
+  },
+  // The band goes down into his hair, so only the top of it is to be seen.
+  // Upside down on his head, without the inside and the far edge, because his head is in there.
+  'bucket-worn'(ctx,phase) {
+    ctx.beginPath();ctx.moveTo(-14,-6.7);ctx.lineTo(-8.7,-6.7);ctx.ellipse(0,-6.7,8.7,2.9,0,Math.PI,0,true);
+    ctx.lineTo(14,-6.7);ctx.lineTo(14,16);ctx.lineTo(-14,16);ctx.clip();
+    renderPaintedObject(ctx,'bucket',phase);
+  },
+  'antennae-worn'(ctx,phase) {
+    ctx.beginPath();ctx.rect(-20,-60,40,54.4);ctx.clip();
+    renderPaintedObject(ctx,'antennae',phase);
+  },
+});
+
 // What hangs behind him: a tail from his hips, a cape or a pack from his shoulders.
-const tailAt={crouch:[-19,-20],sit:[-17,-11],point:[-17,-11],sleep:[-20,-13],raise:[-12,-22],strike:[-15,-20],
+const tailAt={crouch:[-19,-20],sit:[-17,-11],rest:[-17,-11],gaze:[-17,-11],ponder:[-17,-11],meditate:[-17,-11],cupped:[-17,-11],point:[-17,-11],sleep:[-20,-13],raise:[-12,-22],strike:[-15,-20],
   reach:[-7,-34],windup:[-9,-36],release:[-5,-35],
   bend:[-15,-37],'bend-deep':[-20,-36],'grip-close':[-28,-26],rising:[-22,-31],'lower-seat':[-26,-22],'hand-to-sand':[-29,-11],
   'throw-pull':[-7,-35],'throw-through':[-3,-35],'hammer-down':[-10,-36],'hammer-rebound':[-8,-36],'push-brace':[-8,-34],'push-lean':[-2,-34],
   'nod-off':[-15,-17],'head-down':[-17,-15],'wake-seat':[-19,-15],'stretch-seat':[-16.5,-15],'yawn-seat':[-21,-12],'scratch-head':[-4,-33]};
+
+// Where his back is: his neck, how far it leans further than when he stands, and a point on it, measured from its middle.
+function backOf(face,[hx,hy]) {
+  const [nx,ny]=onHead(face,[-5,9]), lean=Math.atan2(nx-hx,hy-ny)-.255, c=Math.cos(lean), n=Math.sin(lean);
+  return {neck:[nx,ny],lean,at:(x,y)=>[(nx+hx)/2+x*c-y*n,(ny+hy)/2+x*n+y*c]};
+}
 
 const costumeBacks={
   tanuki(ctx,s,{hips:[hx,hy],low,t,stride},stone=false) {
@@ -149,7 +266,7 @@ const costumeBacks={
   },
   statue(ctx,s,body) {costumeBacks.tanuki(ctx,s,body,true);},
   capybara(ctx,s,{hips:[hx,hy]}) {ball(ctx,hx-5,hy+4,3,2.6,'#a8744a','#6d472b',.8);},
-  shark(ctx,s,{hips:[hx,hy],head:[tx,ty],low,t,stride}) {
+  shark(ctx,s,{hips:[hx,hy],back,low,t,stride}) {
     const skin=py=>{
       const tone=ctx.createLinearGradient(0,py-12,0,py+14);
       tone.addColorStop(0,'#8ba8bb');tone.addColorStop(1,'#48667c');
@@ -157,7 +274,7 @@ const costumeBacks={
     };
     ctx.strokeStyle='#1d2a33';ctx.lineWidth=1;
     ctx.save();
-    ctx.translate(tx-10,ty+(low ? 30 : 33));
+    ctx.translate(...back.at(-6,-1.5));ctx.rotate(back.lean);
     const fin=new Path2D('M4-9C-5-12-14-13-20-9C-14-4-11 4-10 10L5 9Z');
     ctx.fillStyle=skin(0);ctx.fill(fin);ctx.stroke(fin);
     ctx.restore();
@@ -166,29 +283,31 @@ const costumeBacks={
     const tail=new Path2D('M5-6C-5-6-13-4-19-1C-23-7-28-11-34-13C-31-5-30 0-31 3C-32 8-31 13-34 18C-27 17-22 13-18 7C-10 9 0 9 5 8Z');
     ctx.fillStyle=skin(0);ctx.fill(tail);ctx.stroke(tail);
   },
-  hero(ctx,s,{head:[tx,ty],low,t}) {
-    const nx=tx-2, ny=ty+24, blow=s.gale ?? .35, hem=low ? -3 : -13;
+  hero(ctx,s,{hips:[hx,hy],back:{neck:[neckX,neckY]},low,t}) {
+    // It falls from his neck, and over his back when he bends.
+    const nx=neckX-1, ny=neckY+1, bx=Math.min(nx,hx+5), blow=s.gale ?? .35, hem=low ? -3 : -13;
     const wave=k=>Math.sin(t*(2.2+blow*4)+k)*(1.5+blow*4);
     const reach=18+blow*34, drop=mix(hem,Math.min(hem,ny+30),Math.max(0,blow-.4)*1.5);
     const cape=new Path2D();
-    cape.moveTo(nx+6,ny-2);
-    cape.bezierCurveTo(nx-12,ny+4,nx-reach*.6+wave(1),ny+18,nx-reach+wave(0),drop+wave(2)*.6);
-    cape.quadraticCurveTo(nx-reach*.6,drop+4+wave(3),nx-reach*.35,drop+wave(4)*.5);
-    cape.quadraticCurveTo(nx-2,drop+4,nx+8,hem);
-    cape.lineTo(nx+9,ny+6);cape.closePath();
-    const cloth=ctx.createLinearGradient(nx+6,0,nx-reach,0);
+    cape.moveTo(nx+4,ny-2);
+    cape.bezierCurveTo(bx-12,ny+4,bx-reach*.6+wave(1),ny+18,bx-reach+wave(0),drop+wave(2)*.6);
+    cape.quadraticCurveTo(bx-reach*.6,drop+4+wave(3),bx-reach*.35,drop+wave(4)*.5);
+    cape.quadraticCurveTo(bx-2,drop+4,bx+5,hem);
+    cape.lineTo(hx+7,hy);cape.lineTo(nx+4,ny+5);cape.closePath();
+    const cloth=ctx.createLinearGradient(nx+6,0,bx-reach,0);
     cloth.addColorStop(0,'#8c1c24');cloth.addColorStop(.5,'#d23a3c');cloth.addColorStop(.75,'#a82329');cloth.addColorStop(1,'#d9443f');
     ctx.fillStyle=cloth;ctx.fill(cape);
     ctx.save();ctx.clip(cape);ctx.strokeStyle='#6f141b88';ctx.lineWidth=2.2;
     for(const k of [.25,.55,.8]) {
       ctx.beginPath();ctx.moveTo(nx+4,ny);
-      ctx.quadraticCurveTo(nx-reach*k*.5+wave(k*5),ny+20,nx-reach*k+wave(k*7),drop+4);ctx.stroke();
+      ctx.quadraticCurveTo(bx-reach*k*.5+wave(k*5),ny+20,bx-reach*k+wave(k*7),drop+4);ctx.stroke();
     }
     ctx.restore();
     ctx.strokeStyle='#34090d';ctx.lineWidth=1;ctx.stroke(cape);
   },
-  astronaut(ctx,s,{head:[tx,ty],low}) {
-    const left=tx-19, top=ty+25, tone=ctx.createLinearGradient(left,0,left+16,0);
+  astronaut(ctx,s,{back,low}) {
+    ctx.translate(...back.at(-6,3.5));ctx.rotate(back.lean);
+    const left=-9, top=low ? -11 : -13.5, tone=ctx.createLinearGradient(left,0,left+16,0);
     tone.addColorStop(0,'#9aa6b0');tone.addColorStop(.5,'#eef1f3');tone.addColorStop(1,'#b7c0c8');
     ctx.beginPath();ctx.roundRect(left,top,18,low ? 22 : 27,3.5);ctx.fillStyle=tone;ctx.fill();
     ctx.strokeStyle='#27303a';ctx.lineWidth=1;ctx.stroke();
@@ -201,12 +320,13 @@ function drawCostumeBack(ctx,s) {
   const draw=costumeBacks[s.costume];
   if(!draw || s.hidden || s.lying) return;
   // Accessories follow the picture actually being shown, including an in-between frame.
-  const pose=s.walking ? 'ready' : s.story().poseName, head=storyHeads[pose];
+  const pose=s.walking ? 'ready' : s.story().poseName, hips=tailAt[pose] ?? [-9,-37], [book,frame]=storyPoses[pose];
   ctx.save();
-  ctx.translate(s.x+(s.walking ? 0 : s.dx),s.y+(s.walking ? 0 : s.dy));
+  const {dx,dy}=s.story();
+  ctx.translate(s.x+(s.walking ? 0 : dx),s.y+(s.walking ? 0 : dy));
   ctx.scale(s.walking ? s.heading() : s.face,1);
   ctx.lineJoin='round';
-  draw(ctx,s,{hips:tailAt[pose] ?? [-9,-37],head,low:head[1]>-65,t:s.t,stride:s.walking ? Math.sin(s.t*9)*.07 : 0});
+  draw(ctx,s,{hips,back:backOf(faceAt[book+frame] ?? faceAt.ground1,hips),low:storyHeads[pose][1]>-65,t:s.t,stride:s.walking ? Math.sin(s.t*9)*.07 : 0});
   ctx.restore();
 }
 
@@ -219,10 +339,11 @@ function* smoke(s) {
   for(const [dx,dy,size] of [[-12,-20,2],[12,-34,2.1],[-4,-56,2],[8,-10,1.8],[0,-76,1.7]]) s.run(puff(s,s.x+dx,s.y+dy,size));
   yield .22;
 }
-function* eat(s,p,bites,size=1) {
+function* eat(s,p,bites,size=propSize[p]) {
   for(let i=0;i<bites;i++) {
     s.play(i%2 ? 'slurp' : 'cake-sand');
-    s.hold([p,size-i*.12]);
+    s.hold([p,size]);
+    s.held[0].eaten=i/bites;
     yield 2.9*unhurried(s);
   }
   s.hold();
@@ -234,8 +355,13 @@ const costumes={
     const slow=unhurried(s);
     s.hold(['yuzu',1]);
     yield* s.go(570,386,1,.55);
-    yield* s.act(['offer',3],['listen',2],['offer',2,'huh']);
+    yield* s.act(['offer',3],['listen',2],['offer',2,'huh'],['wave',.4]);
+    // From his raised hand on top of his hood.
+    const from=s.held[0]?.at ?? {x:s.x+26*s.face,y:s.y-84};
     s.hold();
+    const up=s.add('yuzu',from.x,from.y,{thrown:true});
+    yield s.to(up,{x:s.x-7*s.face,y:s.y-94},.25,{arc:4});
+    s.remove(up);
     s.hat={p:'capybara-yuzu'};
     yield* s.act(['ready',3]);
     yield* sitDown(s);
@@ -252,10 +378,10 @@ const costumes={
     yield* perch(s,gulls[0],s.x-58,392,6);
     yield 7*slow;
     // And one on top. He does not move.
-    yield* perch(s,gulls[1],s.x+6,s.y-69,7);
+    yield* perch(s,gulls[1],s.x+16,s.y-57,7);
     gulls[1].shadow=false;gulls[1].rests=.8;
     yield 3;
-    s.run(crabWalk(s,crab,s.x+40,7));
+    s.run(crabWalk(s,crab,s.x+54,3));
     yield 35*slow;
     s.play('sigh');
     yield 35*slow;
@@ -265,10 +391,15 @@ const costumes={
     yield 4*slow;
     s.run(flyOff(s,gulls[0],-60,6));
     yield 5*slow;
+    // The crab lets him past, on the side nearer to us.
+    s.run(crabWalk(s,crab,s.x+44,5,414));
     yield* getUp(s);
     // The turtle came furthest, so the turtle gets the fruit.
+    yield* s.act(['wave',.3]);
     s.hat={p:'capybara-hood'};
+    s.pickedUp({p:'yuzu',x:s.x-7*s.face,y:s.y-94,s:1});
     s.hold(['yuzu',1]);
+    yield .45;
     yield* s.go(turtle.x-44,ground,1,.6);
     yield* s.act(['offer',3],['crouch',1.6]);
     s.hold();
@@ -277,7 +408,8 @@ const costumes={
     s.play('turtle');
     yield* s.act(['ready',3]);
     turtle.flip=1;
-    s.run(crabWalk(s,crab,1010,20*slow,436));
+    // The crab follows at a distance.
+    s.run(function*() {yield 7;yield* crabWalk(s,crab,1010,21*slow,436);}());
     yield s.to(turtle,{x:1014,y:442},22*slow,{smooth:false});
     s.stop(ride);
     s.remove(fruit);
@@ -303,7 +435,7 @@ const costumes={
     yield* s.go(600,388,1,.7);
     yield* s.act(['offer',2],['crouch',1.4]);
     s.hold();
-    const fish=s.add('fish',640,390,{s:.8,a:.1,shadow:true});
+    const fish=s.add('fish',640,389,{s:.95,a:.1,shadow:true});
     yield* s.act(['ready',2*slow]);
     const gull=s.add('bird',1010,90,{s:.9,flap:9});
     s.play('bird');
@@ -344,13 +476,13 @@ const costumes={
     // It was a good joke. The gull has earned the fish.
     yield* s.act(['crouch',1.2]);
     s.remove(fish);
-    s.hold(['fish',.9]);
+    s.hold(['fish',.95]);
     yield* s.act(['offer',2.4,'hey']);
     gull.flip=-1;
     gull.flap=9;
     yield s.to(gull,{x:s.x+36,y:s.y-58},3.5);
     s.hold();
-    const meal=s.add('fish',gull.x,gull.y+9,{s:.7,a:1.2});
+    const meal=s.add('fish',gull.x,gull.y+9,{s:.95,a:1.2});
     const beak=s.run(function*() {while(true) {meal.x=gull.x+9*gull.flip;meal.y=gull.y+8;yield;}}());
     gull.flip=1;
     s.play('bird');
@@ -512,10 +644,16 @@ const costumes={
     yield* s.stash(['flag',.95]);
     yield* s.go(470,386,1,.6);
     yield* bound(600);
+    yield* s.go(600,378,1,.5);
     yield* s.act(['offer',2],['raise',1],['strike',1.2,'pole-plant']);
     s.hold();
-    const flag=s.add('flag',634,372,{s:1.2,a:.03,layer:'back',shadow:388});
+    // Planted a step up the sand, so that he can walk past it.
+    const flag=s.add('flag',640,373,{s:.95,a:.03,layer:'back',shadow:380});
+    yield* s.go(598,388,1,.5);
     yield* s.act(['ready',2*slow],['scan',5*slow,'hum'],['ready',2*slow]);
+    // He comes down before it and beyond it, and never on it.
+    yield* bound(610);
+    yield* s.go(668,388,1,.5);
     yield* bound(690);
     yield* s.act(['crouch',3*slow,'sand-scratch']);
     // A rock from another world.
@@ -535,7 +673,7 @@ const costumes={
     s.play('ufo');
     yield* s.act(['high',2,'laugh'],['wave',2]);
     // They have left something. It is, as far as he can tell, a cake.
-    const cake=s.add('cake',ufo.x,ufo.y+14,{s:.9,layer:'back'});
+    const cake=s.add('cake',ufo.x,ufo.y+14,{s:propSize.cake,layer:'back',shadow:388});
     s.play('magic');
     yield* s.act(['scan',s.to(cake,{x:736,y:388},6*slow)]);
     cake.layer=undefined;
@@ -547,21 +685,37 @@ const costumes={
     yield* s.go(700,ground,1,.6);
     yield* s.act(['crouch',1.6]);
     s.remove(cake);
-    s.hold(['cake',.95]);
+    s.hold(['cake',propSize.cake]);
     // Not through the glass, though.
-    yield* s.act(['offer',2.4],['listen',1.2,'bonk'],['offer',2.6,'huh'],['ready',2]);
+    yield* s.act(['offer',2.4],['listen',1.2,'bonk'],['offer',2.6,'huh'],['ready',.8],['crouch',.6]);
+    // It takes both his hands, so the cake waits on the sand.
+    s.hold();
+    const waits=s.add('cake',s.x+39,s.y-6,{s:propSize.cake,shadow:true});
+    yield* s.act(['ready',.5]);
     s.hat=null;
+    s.hold(['space-helmet',.86]);
     s.play('cork-pop');
-    const helmet=s.add('space-helmet',s.x-40,362,{s:.95,shadow:390});
-    yield* sitDown(s);
-    yield* eat(s,'cake',6,.95);
+    yield* s.act(['offer',.8],['crouch',.6]);
+    s.hold();
+    const helmet=s.add('space-helmet',s.x+50,s.y-34,{s:.86,layer:'back',shadow:s.y-9});
+    yield* s.act(['ready',.6],['crouch',.8]);
+    s.remove(waits);
+    s.hold(['cake',propSize.cake]);
+    yield* s.act(['sit',1.5]);
+    yield* eat(s,'cake',6);
     yield* passTime(s,26*slow,[sing,siftSand]);
     yield* getUp(s);
+    yield* s.act(['crouch',.8]);
     s.remove(helmet);
-    s.hat={p:'space-helmet'};
+    s.hold(['space-helmet',.86]);
+    yield .3;
+    yield* s.act(['offer',.6]);
+    s.hold();
+    s.hat={p:'space-helmet',s:.86};
     s.stop(breath);
-    yield* s.go(flag.x-34,386,1,.6);
-    yield* s.act(['ready',2.4],['reach',1.4,'strain']);
+    yield* s.act(['ready',.6]);
+    yield* s.go(flag.x+34,378,-1,.6);
+    yield* s.act(['ready',2.4],['crouch',1.4,'strain']);
     s.remove(flag);
     s.hold(['flag',.95]);
     yield* s.act(['ready',2]);
@@ -584,7 +738,7 @@ const costumes={
     yield* s.act(['offer',2],['listen',1.6,'mutter'],['high',1.6]);
     s.play('magic');
     s.run(puff(s,px,380,1.6));
-    const hat=s.add('straw-hat',px,374,{s:.8});
+    const hat=s.add('straw-hat',px,381,{s:.8});
     yield* s.act(['release',1.2],['ready',2],['scan',2.4,'huh']);
     // Now it is a coconut with a hat. Close.
     yield 5*slow;
@@ -600,13 +754,13 @@ const costumes={
     for(const gone of [spark,hat,nut]) s.remove(gone);
     for(const [dx,dy,size] of [[-14,0,2],[14,-4,2],[0,-16,2.4],[0,2,2.6]]) s.run(puff(s,px+dx,384+dy,size));
     s.play('magic');
-    const pie=s.add('pie',px,386,{s:1.05,shadow:391});
+    const pie=s.add('pie',px,386,{s:propSize.pie,shadow:391});
     yield* s.act(['release',1.8],['ready',2.4,'gasp'],['wide',1.6],['high',2.4,'laugh'],['ready',2*slow]);
     s.hold();
     yield* s.go(px-34,ground,1,.8);
     yield* s.act(['crouch',1.6]);
     s.remove(pie);
-    s.hold(['pie',1]);
+    s.hold(['pie',propSize.pie]);
     yield* s.act(['offer',2.4,'sigh']);
     yield* sitDown(s);
     yield* eat(s,'pie',6);
@@ -745,7 +899,7 @@ const costumes={
   },
 };
 const headwear={capybara:{p:'capybara-hood'},tanuki:{p:'tanuki-hood'},shark:{p:'shark-hood'},hero:{p:'hero-mask'},
-  astronaut:{p:'space-helmet'},wizard:{p:'wizard-hat',s:1.05,a:.04,o:[0,5]}};
+  astronaut:{p:'space-helmet',s:.86},wizard:{p:'wizard-hat',s:1.05,a:.04}};
 
 const costumeIsDue=world=>world.trunk && Date.now()>=world.nextCostume;
 
@@ -776,16 +930,18 @@ function* changeInto(s,name) {
 
 pastimes.set('Something to wear',{
   length:{relaxed:13,lively:10,wild:8},
+  // The mirror stands beside the bush, and what he does in it happens on the right half.
+  sand:[[290,380],[470,650]],
   when:costumeIsDue,
   *play(s) {
-    const slow=unhurried(s), name=s.world.wanted ?? chooseCostume(s), tx=300;
+    const slow=unhurried(s), name=s.world.wanted ?? chooseCostume(s);
     s.world.worn.push(name);
     s.world.nextCostume=s.now()+costumeGap(s.random);
     yield* s.go(500,384,-1,.7);
     yield* s.act(['ready',5*slow],['listen',2.4,'huh'],['ready',2*slow]);
     let mirror=null, light=null;
     if(s.world.vanity) {
-      mirror=yield* bringOut(s,'vanity',250,370,keepsakeSize.vanity);
+      mirror=yield* bringOut(s,'vanity',345,354,keepsakeSize.vanity);
       light=s.add('glow',mirror.x,mirror.y-46,{layer:'glow',o:0,draw:vanityGlow});
       s.play('antenna-click');
       yield s.to(light,{o:1},.8);
@@ -793,10 +949,10 @@ pastimes.set('Something to wear',{
     }
     // The costume trunk is behind the palm. He comes out with something over his arm to think about.
     yield* s.stash(['cloth',.95]);
-    yield* s.go(tx+50,380,1,.8);
+    const glass=mirror ? mirror.x+42 : 350;
+    yield* s.go(glass,380,1,.8);
     yield* s.act(['offer',2.6,'huh'],['listen',1.8],['offer',1.4],['ready',1,'laugh']);
     yield* changeInto(s,name);
-    const glass=mirror ? mirror.x+42 : tx+50;
     yield* s.go(glass,378,-1,.7);
     yield* s.act(['ready',3*slow],['listen',2.4],['ready',1.6,'huh'],['wide',2],['ready',1.6]);
     s.face=1;

@@ -6,7 +6,7 @@
 const outfits = {
   tuxedo:   {shirt:[50,50,62],trousers:[42,42,54],sash:[128,28,44],bib:[244,240,230],bow:[26,24,32]},
   sundress: {shirt:[250,196,74],trousers:[250,196,74],sash:[240,240,226],
-    skirt:{flare:9,drop:2,folds:7,flowers:['#fff6e2','#e65f58','#4f9a66']},hat:{p:'straw-hat',s:1.02,a:.04,o:[1,5]}},
+    skirt:{flare:9,drop:2,folds:7,flowers:['#fff6e2','#e65f58','#4f9a66']},hat:{p:'straw-hat',s:1.02,a:.04}},
   captain:  {shirt:[240,240,236],trousers:[232,234,236],sash:[34,52,98],bib:[92,130,184],trim:[222,176,68]},
   gown:     {shirt:[176,22,52],trousers:[176,22,52],sash:[226,184,84],
     skirt:{flare:13,drop:9,folds:9,sparkle:'#ffd9d0'}},
@@ -91,13 +91,18 @@ function* stitch(name, sheet, source) {
   yield;
   for(const k of [1,2]) dropSpecks(kind,k,W,H,unit*unit*2.2);
   yield;
-  const {arms,waist}=fitCloth(kind,W,H,unit);
+  const {arms,waist,torn}=fitCloth(kind,W,H,unit);
   yield;
   const label=yield* spread(kind,d,W,H);
+  yield;
+  deepFolds(label,d,W,H);
+  sashRest(label,d,W,H,waist);
   const mean=[[0,0],[0,0],[0,0]];
   for(let i=0;i<W*H;i++) if(kind[i]>=0 && kind[i]<3) {mean[kind[i]][0]+=light(d,i);mean[kind[i]][1]++;}
   const colors=[outfit.trousers,outfit.sash,outfit.shirt];
-  const chest=outfit.bib && !source.chestHidden ? findChest(kind,W,H,unit) : null;
+  const hips=source.hips && [pad+source.anchors.foot.x*q+(source.hips[0]+5)*unit,frame.footY+source.hips[1]*unit];
+  const trunks=i=>hips ? Math.hypot(i%W-hips[0],i/W-hips[1])<unit*11 : i/W<waist+unit*9;
+  const chest=outfit.bib && !source.chestHidden ? findChest(kind,W,H,unit,torn) : null;
   for(let i=0;i<W*H;i++) {
     const k=label[i];
     if(k<0 || k>2) {
@@ -105,7 +110,7 @@ function* stitch(name, sheet, source) {
       continue;
     }
     const shade=light(d,i)/(mean[k][0]/Math.max(1,mean[k][1]));
-    tint(d,i,outfit.briefs && k===0 && i/W<waist+unit*9 ? outfit.briefs : colors[k],shade);
+    tint(d,i,outfit.briefs && k===0 && trunks(i) ? outfit.briefs : colors[k],shade);
   }
   if(outfit.stone) for(let i=0;i<W*H;i++) if(d[i*4+3]) {
     const grey=light(d,i);
@@ -141,7 +146,7 @@ function dropSpecks(kind,k,W,H,least) {
 }
 
 // Finds the collar and the waist, so his eyes and lips stay as they are, and
-// mends the tears. Returns the patches of skin that are arms rather than legs.
+// mends the specks. Returns the patches of skin that are arms rather than legs.
 function fitCloth(kind,W,H,unit) {
   const firstRow=(k,least)=>{
     for(let y=0;y<H;y++) {
@@ -157,7 +162,40 @@ function fitCloth(kind,W,H,unit) {
     if(kind[i]===2 && y<collar || kind[i]===0 && y<waist || kind[i]===1 && y<waist-unit*13) kind[i]=-1;
   }
   const far=Math.max(2,Math.round(unit*.9));
-  const seen=new Uint8Array(W*H), arms=new Uint8Array(W*H);
+  // The white of his eye is no shirt either. When he kneels his back is higher than his eyes, but no cloth is near them.
+  const looked=new Uint8Array(W*H), reach=Math.round(unit*2.4);
+  for(let start=0;start<W*H;start++) {
+    if(kind[start]!==2 || looked[start]) continue;
+    const patch=[start], own=new Set(patch);
+    looked[start]=1;
+    for(let q=0;q<patch.length;q++) for(const n of [patch[q]-1,patch[q]+1,patch[q]-W,patch[q]+W])
+      if(n>=0 && n<W*H && kind[n]===2 && !looked[n]) {looked[n]=1;patch.push(n);own.add(n);}
+    if(patch.length>unit*unit*7) continue;
+    let cloth=false;
+    for(const i of patch) for(let y=-reach;y<=reach && !cloth;y+=2) for(let x=-reach;x<=reach;x+=2) {
+      const n=i+y*W+x;
+      if((kind[n]===2 || kind[n]===0) && !own.has(n)) {cloth=true;break;}
+    }
+    if(!cloth) for(const i of patch) kind[i]=-1;
+  }
+  // The red in his beard and on his chest is no sash. The sash is large, and its loose ends are close to it.
+  const scraps=[], sash=[], tied=new Uint8Array(W*H);
+  for(let start=0;start<W*H;start++) {
+    if(kind[start]!==1 || tied[start]) continue;
+    const patch=[start];
+    tied[start]=1;
+    for(let q=0;q<patch.length;q++) for(const n of [patch[q]-1,patch[q]+1,patch[q]-W,patch[q]+W])
+      if(n>=0 && n<W*H && kind[n]===1 && !tied[n]) {tied[n]=1;patch.push(n);}
+    if(patch.length>unit*unit*9) sash.push(...patch);else scraps.push(patch);
+  }
+  const near=new Set(sash.map(i=>Math.floor(i/W/unit/2)*1000+Math.floor(i%W/unit/2)));
+  for(const patch of scraps) {
+    const y=Math.floor(patch[0]/W/unit/2), x=Math.floor(patch[0]%W/unit/2);
+    // When he crouches a bit of it shows between his arm and his thigh, right above his trousers.
+    const belt=patch.some(i=>{for(let r=1;r<=unit*4;r++) if(kind[i+r*W]===0) return true;return false;});
+    if(!belt && ![-1,0,1].some(b=>[-1,0,1].some(a=>near.has((y+b)*1000+x+a)))) for(const i of patch) kind[i]=-1;
+  }
+  const seen=new Uint8Array(W*H), arms=new Uint8Array(W*H), torn=new Uint8Array(W*H);
   for(let start=0;start<W*H;start++) {
     if(kind[start]!==3 || seen[start]) continue;
     const patch=[start];
@@ -176,19 +214,23 @@ function fitCloth(kind,W,H,unit) {
     if(top>collar && patch.length<unit*unit*46 && border[0]+border[2]>open*.8) {
       const cloth=border[0]>border[2] ? 0 : 2;
       // The collar is open on purpose.
-      if(cloth===0 || patch.length<unit*unit*3 || !facesForward(patch,kind,W,collar,unit)) for(const i of patch) kind[i]=cloth;
+      if(cloth===0 || patch.length<unit*unit*3 || !facesForward(patch,kind,W,collar,unit)) for(const i of patch) {
+        // A real tear shows his skin, in every picture alike. Only specks are mended.
+        if(patch.length<unit*unit*3) kind[i]=cloth;else torn[i]=1;
+      }
     } else if(top<waist+unit*2) for(const i of patch) arms[i]=1;
   }
-  return {waist,arms};
+  return {waist,arms,torn};
 }
 
-function facesForward(patch,kind,W,collar,unit) {
+function facesForward(patch,kind,W,collar,unit,torn) {
   let sum=0, count=0, mine=0, high=Infinity;
-  for(let i=Math.floor(collar)*W;i<(collar+unit*12)*W;i++) if(kind[i]===2) {sum+=i%W;count++;}
+  for(let i=Math.floor(collar)*W;i<(collar+unit*12)*W;i++) if(kind[i]===2 || torn?.[i]) {sum+=i%W;count++;}
   for(const i of patch) {mine+=i%W;high=Math.min(high,i/W);}
   // A small opening, or one at the back of him, is the tear in his sleeve or his ear.
   const size=patch.length/unit/unit, ahead=(mine/patch.length-sum/Math.max(1,count))/unit;
-  return size>18 && ahead>(size<30 ? 2 : -1) && high<collar+unit*7;
+  // Bent over, the opening hangs further down and further forward. His forearm is further forward still.
+  return size>18 && ahead<18 && (ahead>(size<30 ? 2 : -1) && high<collar+unit*7 || ahead>5 && high<collar+unit*11.5);
 }
 
 // Shadows and seams take the color of the cloth around them. Ink lines stay ink.
@@ -217,8 +259,37 @@ function* spread(kind,d,W,H) {
   return label;
 }
 
+// The folds under his arms are too dark to pass for shirt by themselves. They are greyer than his hair and hang together with the shirt.
+function deepFolds(label,d,W,H) {
+  const next=[];
+  for(let i=0;i<W*H;i++) if(label[i]===2) next.push(i);
+  for(let q=0;q<next.length;q++) {
+    const i=next[q];
+    for(const n of [i-1,i+1,i-W,i+W,i-2,i+2,i-2*W,i+2*W]) {
+      if(n<0 || n>=W*H || label[n]!==-1 && label[n]!==3 || d[n*4+3]<110) continue;
+      const r=d[n*4], g=d[n*4+1], b=d[n*4+2];
+      if(r>72 && g>r*.7 && g<r*.95 && b>g*.55 && b<g*.95 || r>60 && r<175 && g>r*.575 && g<=r*.7 && b>g*.6) {label[n]=2;next.push(n);}
+    }
+  }
+}
+
+// The last bits of red between his fingers and at the torn ends belong to the sash they touch, and below his waist nothing else is red.
+function sashRest(label,d,W,H,waist) {
+  const next=[];
+  for(let i=Math.floor(waist)*W;i<W*H;i++) if((label[i]===-1 || label[i]===3) && d[i*4+3]>=110 && d[i*4]>66 && d[i*4]>d[i*4+1]*3.6 && d[i*4]>d[i*4+2]*2.2) label[i]=1;
+  for(let i=0;i<W*H;i++) if(label[i]===0 || label[i]===1) next.push(i);
+  for(let q=0;q<next.length;q++) {
+    const i=next[q];
+    for(const n of [i-1,i+1,i-W,i+W,i-2,i+2,i-2*W,i+2*W]) {
+      if(n<0 || n>=W*H || label[n]!==-1 && label[n]!==3 || d[n*4+3]<110) continue;
+      const r=d[n*4], g=d[n*4+1], b=d[n*4+2];
+      if(r>58 && r>g*3.2 && r>b*2) {label[n]=1;next.push(n);}
+    }
+  }
+}
+
 // The open collar, which a jacket fills with a shirt front.
-function findChest(kind,W,H,unit) {
+function findChest(kind,W,H,unit,torn) {
   const found=new Set(), reach=Math.round(unit*9);
   let top=H, seen=0;
   for(let y=0;y<H && top===H;y++) {
@@ -229,7 +300,7 @@ function findChest(kind,W,H,unit) {
   const rows=Math.min(H,Math.round(top+unit*19));
   for(let y=top;y<rows;y++) for(let x=reach;x<W-reach;x++) {
     const i=y*W+x;
-    if(kind[i]!==3) continue;
+    if(kind[i]!==3 || torn[i]) continue;
     let left=false, right=false;
     for(let k=1;k<reach;k++) {left||=kind[i-k]===2;right||=kind[i+k]===2;}
     if(left && right) found.add(i);
@@ -243,7 +314,7 @@ function findChest(kind,W,H,unit) {
       const i=queue.pop();
       for(const n of [i-1,i+1,i-W,i+W,i-2,i+2,i-2*W,i+2*W]) if(found.delete(n)) {patch.add(n);queue.push(n);}
     }
-    if(patch.size>best.size && facesForward([...patch],kind,W,top,unit)) best=patch;
+    if(patch.size>best.size && facesForward([...patch],kind,W,top,unit,torn)) best=patch;
   }
   return best;
 }

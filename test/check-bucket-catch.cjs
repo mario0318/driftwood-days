@@ -14,9 +14,9 @@ for(const count of [0,1,4,9,12])for(const scale of [-1.15,1.15])for(const angle 
  assert.deepEqual(ctx.m,[1,0,0,1,0,0]);assert.equal(ctx.stack.length,0);cases++;
 }
 let deposited,removed=false;
-const scene={x:500,y:390,bucket:{count:0},*act(){},hold(){},strike(){},play(){},run(){},add(p,x,y,options){return deposited={p,x,y,...options};},to(fish,target){Object.assign(fish,target);return .45;},remove(fish){assert.equal(fish,deposited);removed=true;}};
-const deposit=api.toBucket(scene);deposit.next();
+const scene={x:500,y:390,held:[],bucket:{count:0},*act(){},hold(){},strike(){},play(){},run(){},add(p,x,y,options){return deposited={p,x,y,...options};},to(fish,target){Object.assign(fish,target);return .45;},remove(fish){assert.equal(fish,deposited);removed=true;}};
+const deposit=api.toBucket(scene);deposit.next();deposit.next();
 assert.equal(scene.bucket.count,0);assert.equal(deposited.clip,api.bucketSpot[1]-18);
-assert(deposited.a>1 && deposited.a<2,'fish should enter head down');
+assert(deposited.s<0 && deposited.a<-1 && deposited.a>-2,'fish should enter head down');
 while(!deposit.next().done){}assert(removed);assert.equal(scene.bucket.count,1);
 console.log(cases+' filled-bucket cases and head-first deposit passed.');

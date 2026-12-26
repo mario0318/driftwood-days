@@ -1,13 +1,19 @@
 'use strict';
 
-function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0) {
+function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0, eaten = 0, right = false) {
   if (!kind || opacity <= 0) return;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(angle);
+  const fire=kind==='fire' || kind==='flames';
+  if(!fire) ctx.rotate(angle);
   ctx.scale(scale, Math.abs(scale));
   ctx.globalAlpha *= opacity;
-  if (renderPaintedObject(ctx,kind,phase)) {
+  // `eaten` tells how far a fire has burned down, and in the wind only its flames lean.
+  if (fire && drawFire(ctx,phase,1-eaten,angle*Math.sign(scale),kind==='fire')) {
+    ctx.restore();
+    return;
+  }
+  if (renderPaintedObject(ctx,eaten ? bitten(kind,eaten,right) : kind,phase)) {
     ctx.restore();
     return;
   }
@@ -35,6 +41,15 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0)
     ctx.fillStyle = color;
     ctx.fill();
     if (stroke) { ctx.lineWidth = 1.25; ctx.strokeStyle = stroke; ctx.stroke(); }
+  }
+  // Loose sand or smoke: billows that thin out toward their edges, never flat discs.
+  function cloud(billows,rgb,strength) {
+    for(const [x,y,w,h] of billows) {
+      ctx.save();ctx.translate(x,y);ctx.scale(w,h);
+      const soft=ctx.createRadialGradient(0,0,0,0,0,1);
+      soft.addColorStop(0,`rgba(${rgb},${strength})`);soft.addColorStop(.45,`rgba(${rgb},${strength*.62})`);soft.addColorStop(1,`rgba(${rgb},0)`);
+      ctx.beginPath();ctx.ellipse(0,0,1,1,0,0,Math.PI*2);ctx.fillStyle=soft;ctx.fill();ctx.restore();
+    }
   }
   const rect = (x,y,w,h,color) => shape([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], color);
   switch (kind) {
@@ -65,12 +80,15 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0)
       shape([[12,-10],[17.5,-8],[12,-7]],'#efae53');
       oval(9.4,-10,.8,.9,ink,null); break;
     case 'drop':
-      shape([[0,-5],[2.4,0],[0,3],[-2.4,0]],'#d5f4f3','#86c6d0'); break;
+      // A drop is round below and drawn out above, with the light in it.
+      ctx.beginPath();ctx.moveTo(0,-5);ctx.bezierCurveTo(.5,-2.8,2.1,-1.6,2.1,.6);ctx.arc(0,.6,2.1,0,Math.PI);ctx.bezierCurveTo(-2.1,-1.6,-.5,-2.8,0,-5);
+      ctx.fillStyle='#a9dcec';ctx.fill();ctx.strokeStyle='#4f93ad';ctx.lineWidth=.6;ctx.stroke();
+      oval(-.7,.5,.6,1,'#f4fdff',null); break;
     case 'dust':
-      for(let i=0;i<5;i++) oval((i-2)*7,-2-(i%2)*4,5.5-Math.abs(i-2),3.8,'#e9cf9ac0',null);
+      cloud([[-14,0,8,4],[-7,-4,9,5.5],[0,-2,11,6],[7,-6,9,5.5],[14,-1,8,4],[2,-8,7,4.5]],'244,218,164',.62);
       break;
     case 'puff':
-      oval(-5,1,7,5,'#d7dad7b0',null);oval(4,-3,8,6,'#e6e7e2b0',null);oval(9,3,5,4,'#cfd3d1b0',null); break;
+      cloud([[-5,1,9,6.5],[4,-3,10.5,8],[9,3,7,5.5],[-1,-3,7,5]],'226,228,222',.72); break;
     case 'zzz':
       // One small letter, as if brushed on. The soft edge keeps it readable over sand and foam.
       ctx.lineCap=ctx.lineJoin='round';
@@ -333,7 +351,7 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0)
       shape([[0,19],[-5,27],[3,34],[-4,42]],null,'#f5d28a'); break;
     case 'pan':
       oval(0,0,14,5,'#414b50'); shape([[11,1],[23,4]],null,'#593a2f'); break;
-    case 'fire':
+    case 'flames': case 'fire':
       shape([[-13,7],[-7,-6],[-3,-2],[3,-18],[10,-5],[12,7]], '#ec7049');
       shape([[-6,7],[2,-6],[6,7]], '#ffcf68',null); break;
     case 'crab':
@@ -394,5 +412,16 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0)
     case 'star':
       shape([[0,-11],[3,-3],[10,0],[3,3],[0,11],[-3,3],[-10,0],[-3,-3]], '#ffe3a3'); break;
   }
+  ctx.restore();
+}
+
+// A pawn stands on y. The crab holds a stolen one in its raised claw, this far from the point the crab is drawn at.
+const pawnInClaw=[-3,-10.5];
+function drawPawn(ctx,x,y,color) {
+  ctx.save();ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.moveTo(-2.7,.6);ctx.quadraticCurveTo(-2.7,-1,-1.5,-1.3);ctx.lineTo(-.9,-3.6);ctx.arc(0,-5,1.75,2.2,.95);
+  ctx.lineTo(1.5,-1.3);ctx.quadraticCurveTo(2.7,-1,2.7,.6);ctx.closePath();
+  ctx.fillStyle=color;ctx.strokeStyle='#26222c';ctx.lineWidth=.8;ctx.lineJoin='round';ctx.stroke();ctx.fill();
   ctx.restore();
 }

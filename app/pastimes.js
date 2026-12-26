@@ -30,7 +30,8 @@ let islandWorld = emptyWorld();
 
 // Standing places at the back of the beach, behind everything he does.
 // The mirror is not one of them. It lives behind the palm until he wants it.
-const keepsakes = {treasure:[386,354]};
+// Up the beach, clear of the way to the palm and of everything he drags along it.
+const keepsakes = {treasure:[400,344]};
 const keepsakeSize = {treasure:.92,trunk:.95,vanity:.96};
 
 function drawKeepsakes(ctx,world,except,visible=()=>true) {
@@ -42,8 +43,16 @@ function drawKeepsakes(ctx,world,except,visible=()=>true) {
   }
 }
 
+// How he pushes or pulls: arms drawn in, arms out, and how far his feet slip with it. What is lower than his hips he has to bend for.
+const haulPoses={tall:['push-brace','push-lean',2.5],low:['bend-deep','rising',7]};
+const haulReach=(low,which=0)=>{const {palm,fist}=poseGrips[storyPoses[haulPoses[low ? 'low' : 'tall'][which]].join('')];return (palm ?? fist)[0];};
+// He walks over these and not round them.
+const walkedOn=new Set(['palm-mat','rug','towel']);
+
 function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,rain=0,moon=.5,random=Math.random,mark,palm,wear,leftovers=[],startedAt=Date.now()}) {
-  const threads=[], tweens=[], things=[], cues=[];
+  const threads=[], tweens=[], things=[], cues=[], leaving=[];
+  // When he last had each thing in his hand.
+  const heldAt=new Map(), lastHeld={at:p=>heldAt.get(p) ?? -9};
   const scene={
     title,world,pace,darkness,skyHour,evenings,rain,moon,random,mark,palm,
     t:0,tick:0,pose:'ready',poseAt:0,face:1,held:[],hat:null,lying:null,breathAt:null,hidden:false,walking:false,
@@ -52,11 +61,66 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     heading:()=>rig.controller.facing,
     // How far the raft has slid off the beach. A thing with `on` rides at that spot on the raft.
     raft:{x:0},
+    // What this scene puts in his way for a while, as in standingOn (nightfall.js).
+    standing:[],
   };
   const {ticksPerSecond,tickAt}=sceneCheckpoint;
   scene.now=()=>Math.floor(startedAt+scene.tick*1000/ticksPerSecond);
+  // What the audience sees. Scripts push him about in steps and turn him round in one go, and here that becomes a movement:
+  // his body follows its steps, and he swings through the front view.
+  const seen={dx:0,dy:0,face:null,turnedAt:-9,book:null,turnedFrom:null};
+  const uprightBooks=new Set(['hands','play','moveArms']);
+  function follow() {
+    for(const {p} of scene.held) heldAt.set(kin(p),scene.t);
+    for(const axis of ['dx','dy']) {
+      const left=scene[axis]-seen[axis];
+      seen[axis]+=Math.abs(left)<.02 ? left : Math.max(-1.6,Math.min(1.6,left*.24));
+    }
+    // The walking pictures turn him themselves.
+    if(scene.walking || seen.face===null) seen.face=scene.walking ? null : scene.face;
+    else if(seen.face!==scene.face) {seen.face=scene.face;seen.turnedAt=scene.t;seen.turnedFrom=seen.book;}
+  }
   let legStart=0, arrived=true, travel={arrivedAt:0,moving:false}, going=null;
   let lastSound=0;
+
+  // What he picks up travels from the sand into his hand, and what he puts down travels out of it, however the
+  // script says so. This is only about where it is painted for a moment. Scripts and their dice never see it.
+  const handOver=.3, gone=[], dropped=[];
+  const takeUp=item=>{
+    const from=item.t===scene.t && !item.from && (gone.find(old=>old.p===item.p && !old.taken && scene.t-old.t<.02) ?? offHead(item.p));
+    if(from) {item.from=from;from.taken=true;from.waits=from.worn && canRaise() ? raising : 0;}
+  };
+  const putDown=before=>{
+    for(const {p,at} of before) if(at && scene.t-at.t<.2 && !scene.held.some(item=>item.p===p)) {
+      dropped.push({...at,p,t:scene.t});
+      if(dropped.length>6) dropped.shift();
+      for(const thing of things) setDown(thing);
+    }
+  };
+  // A hat goes up to his head in his raised hand, and comes off it the same way.
+  const raising=.1, seating=.24, lifting=.16;
+  let hatOn=null, onHead=null;
+  const canRaise=()=>!scene.hidden && !scene.lying && !scene.walking && upright.has(scene.pose) && !['ground','moveDown','moveRest'].includes(seen.book);
+  const noteHat=()=>{
+    if(scene.hat && hatOn?.hat!==scene.hat) {const from=comesFrom();hatOn={hat:scene.hat,t:scene.t,from,raised:Boolean(from) && canRaise()};}
+  };
+  // While one is on its way there or back that hand is up, whatever the script has him do next.
+  const handAtHat=()=>{
+    if(!canRaise()) return false;
+    noteHat();
+    return scene.hat && hatOn.raised && scene.t-hatOn.t<raising+seating || scene.held.some(({from,t,o})=>!o && from?.worn && scene.t-t<from.waits+lifting);
+  };
+  const offHead=p=>onHead?.p===p && scene.hat?.p!==p && scene.t-onHead.t<.1 ? onHead : undefined;
+  const setDown=thing=>{
+    // What he throws leaves the hand that threw it, not the one he drew back.
+    if(thing.from || thing.thrown || scene.t-thing.born>.02 || scene.hidden) return;
+    const from=dropped.findIndex(({p,x,y,t})=>p===thing.p && scene.t-t<.02 && Math.hypot(x-thing.x,y-thing.y)<90);
+    const hat=offHead(thing.p);
+    if(from<0 && !hat) return;
+    thing.from=from<0 ? hat : dropped.splice(from,1)[0];
+    thing.start={x:thing.x,y:thing.y};
+  };
+  const handedOver=(t,seconds=handOver)=>1-ease((scene.t-t)/seconds);
 
   Object.assign(scene,{
     run(script) {
@@ -67,9 +131,10 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     stop(thread) {if(thread) {thread.done=true;thread.script.return();}},
     strike(name) {
       if(name===scene.pose) return;
+      // Down to the sand and up again he always goes through a bend, also when nobody asked for a move.
+      scene.move=typeof standardMove==='function' && heightOf(scene.pose)!==heightOf(name) ? standardMove(scene.pose,name,scene.held.length>0,1) : null;
       scene.pose=name;
       scene.poseAt=scene.t;
-      scene.move=null;
     },
     play(cue) {
       if(cue) {
@@ -94,38 +159,101 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     add(p,px,py,extra={}) {
       const thing={p,x:px,y:py,s:1,a:0,o:1,born:scene.t,...extra};
       things.push(thing);
+      setDown(thing);
       return thing;
     },
     remove(thing) {
       const at=things.indexOf(thing);
-      if(at>=0) things.splice(at,1);
+      if(at<0) return;
+      things.splice(at,1);
+      if(thing.o>.5 && !comesAndGoes(thing)) leaving.push({thing:{...thing},at:scene.t});
+      gone.push({p:thing.p,x:thing.x,y:thing.y,s:thing.s,a:thing.a,t:scene.t});
+      if(gone.length>6) gone.shift();
+      for(const item of scene.held) takeUp(item);
     },
     // Glides a thing to new values and gives back how long that takes.
     to(thing,values,seconds,{arc=0,smooth=true}={}) {
-      for(let i=tweens.length-1;i>=0;i--) if(tweens[i].thing===thing) tweens.splice(i,1);
+      // An arc goes up from the way and comes back to it, also when only the way across is given.
+      if(arc && values.y===undefined) values={...values,y:thing.y};
+      for(let i=tweens.length-1;i>=0;i--) if(tweens[i].thing===thing) {
+        // Two orders in the same instant are both meant: the first keeps what the second does not name.
+        const {start,values:first}=tweens[i], kept=start===scene.t ? Object.keys(first).filter(key=>!(key in values)) : [];
+        if(kept.length) {tweens[i].values=Object.fromEntries(kept.map(key=>[key,first[key]]));globalThis.bothMeant?.(scene.t,thing.p,kept);}
+        else tweens.splice(i,1);
+      }
       const from={};
       for(const key in values) from[key]=thing[key] ?? 0;
+      // Animals look where they are going.
+      const {looks}=typeof creatureStandard==='undefined' ? {} : creatureStandard[thing.p] ?? {};
+      if(looks && Math.abs((values.x ?? thing.x)-thing.x)>14) thing.flip=Math.sign(values.x-thing.x)*looks*(Math.sign(thing.s) || 1);
       tweens.push({thing,from,values,start:scene.t,seconds,arc,smooth});
       return seconds;
     },
-    hold(...items) {scene.held=items.map(([p,s=1,a=0,o])=>({p,s,a,o}));},
-    release() {const held=scene.held;scene.held=[];return held;},
+    hold(...items) {
+      const before=scene.held;
+      scene.held=items.map(([p,s=1,a=0,o])=>({p,s,a,o}));
+      putDown(before);
+      for(const item of scene.held) if(!before.some(({p})=>p===item.p)) {item.t=scene.t;takeUp(item);}
+    },
+    // The same for something that is no thing of this scene, such as the night light: where it was until now.
+    pickedUp(from) {gone.push({a:0,...from,t:scene.t});if(gone.length>6) gone.shift();},
+    release() {const held=scene.held;scene.held=[];putDown(held);return held;},
     *go(px,py=ground,face=1,speed=1) {
       scene.strike('ready');
+      // He sets off from where he stands, not from where he stood before he was dragged along.
+      rig.controller.x+=seen.dx;
+      seen.dx=0;
       scene.dx=scene.dy=0;
-      if(typeof clearOfLight==='function') px=clearOfLight(world,px,py);
+      if(typeof clearOfLight==='function') px=clearOfLight(world,px,py,face);
       if(Math.hypot(rig.controller.x-px,rig.controller.y-py)<2) {scene.face=face;return;}
+      // He gets up before he sets off.
+      if(scene.move && scene.poseAt===scene.t) yield scene.move.duration;
       legStart=scene.t;
       arrived=false;
       going=face;
       scene.walking=true;
       rig.controller.facing=scene.face;
-      rig.begin(px,py,speed,face);
+      // Round everything on the sand by itself: what stands there for days, and what this scene has put down or invited.
+      rig.begin(px,py,speed,face,[...(typeof standingOn==='function' ? [...standingOn(world,scene.hiddenKeepsakes),
+        ...lyingThings(things.filter(({p,o,shadow,behind,ripple})=>(shadow===true || Number.isFinite(shadow)) && o>.5 && !behind && !ripple && !walkedOn.has(p)))] : []),...scene.standing]);
       travel={arrivedAt:null,moving:true};
       yield ()=>arrived;
       scene.face=face;
       scene.poseAt=scene.t;
+      // How he got up before he set off is over. Without this he would bend again on arriving.
+      scene.move=null;
       if(scene.x>260 || scene.y>370) scene.palmPassing=false;
+    },
+    // With both hands on something heavy that stands before him, to px,py: he shoves it as far as his arms go and steps up to it,
+    // or he draws it to him and steps back. It goes no farther than his hands do, and while he steps it stands still.
+    // `edge` is how far its near side is from its middle, `each` puts the rest of it where it belongs.
+    // `level` says how far up the sand he is at each x, when that is not simply a straight line.
+    *haul(thing,px,py,edge,low,each=()=>{},level) {
+      const him=rig.controller, {face}=scene, x0=him.x, y0=him.y, total=Math.abs(px-x0), way=Math.sign(px-x0), pushes=way===face;
+      const [drawnIn,out,slip]=haulPoses[low ? 'low' : 'tall'], arms=haulReach(low,1)-haulReach(low);
+      // Whole shoves only, so that he ends as he began.
+      const shoves=Math.max(1,Math.ceil(total/(arms+slip))), stride=total/shoves, step=stride*slip/(arms+slip), shift=stride-step;
+      const near=pushes ? haulReach(low) : haulReach(low,1)-shift, far=near+shift;
+      const part=function*(pose,seconds,from,to,reachFrom,reachTo) {
+        scene.strike(pose);
+        const began=scene.t;
+        let p=0;
+        while(p<1) {
+          yield;
+          p=Math.min(1,(scene.t-began)/seconds);
+          const e=ease(p), gone=mix(from,to,e);
+          him.x=x0+way*gone;
+          him.y=level ? level(him.x) : mix(y0,py,gone/Math.max(1,total));
+          // It is at his hands as soon as they are there.
+          thing.x=him.x+face*(edge+mix(reachFrom,reachTo,from===to || Math.abs(reachTo-reachFrom)>Math.abs(to-from)+.1 ? ease(Math.min(1,p*2)) : e));
+          each(thing);
+        }
+      };
+      for(let i=0;i<shoves;i++) {
+        const gone=i*stride, at=gone+step, next=gone+stride;
+        if(pushes) {yield* part(out,.26,gone,at,near,far);yield* part(drawnIn,.2,at,next,far,near);}
+        else {yield* part(drawnIn,.26,gone,at,far,near);yield* part(out,.2,at,next,near,far);}
+      }
     },
     // Round the back of the palm, where he keeps everything.
     *stash(...items) {
@@ -159,7 +287,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     }
     for(let i=tweens.length-1;i>=0;i--) {
       const {thing,from,values,start,seconds,arc,smooth}=tweens[i];
-      const raw=Math.min(1,(scene.t-start)/Math.max(.001,seconds)), p=smooth ? ease(raw) : raw;
+      // Rounding may leave it a hair short of its end. Then it would come back after the script has moved on.
+      const raw=Math.min(1,(scene.t-start+1e-9)/Math.max(.001,seconds)), p=smooth ? ease(raw) : raw;
       for(const key in values) thing[key]=mix(from[key],values[key],p);
       if(arc) thing.y-=Math.sin(Math.PI*raw)*arc;
       if(raw>=1) tweens.splice(i,1);
@@ -179,6 +308,7 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     for(let i=threads.length-1;i>=0;i--) if(threads[i].done) threads.splice(i,1);
     if(main.done) scene.done=true;
     daydream();
+    follow();
   }
 
   // Nobody sits and stares. If a script leaves him awake with empty hands and nothing to do, he looks
@@ -223,15 +353,73 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     const target=scene.pose==='sit' && !scene.held.length && !scene.lapFull ? 'rest' : scene.pose;
     let move=scene.move;
     if(scene.hat && typeof hatSafeMove==='function') move=hatSafeMove(move,scene.hat.p);
-    const shown=behindPalm ? 'ready' : scene.glance ?? (typeof movePicture==='function' ? movePicture(move,scene.t-scene.poseAt,target) : target);
+    const shown=behindPalm ? 'ready' : handAtHat() ? 'wave' : scene.glance ?? (typeof movePicture==='function' ? movePicture(move,scene.t-scene.poseAt,target) : target);
     const pose=storyPoses[shown], [book,frame]=pose, [handX,handY]=grips[book][frame];
+    const turnTime=typeof standardMoves==='undefined' ? .11 : standardMoves.turn.frames[0][1];
+    const turning=scene.t-seen.turnedAt<turnTime && (uprightBooks.has(book) || uprightBooks.has(seen.turnedFrom)) && !scene.held.length && !scene.lying && !scene.hidden && !scene.walking;
+    seen.book=book;
     return {kind:'pastime',pastime:scene,pose,poseName:shown,grip:[handX*scene.face,handY],time:scene.t,elapsed:scene.t,
-      lean:0,face:scene.face,turning:false,dx:scene.dx,dy:scene.dy,extra:null,sincePose:scene.t-scene.poseAt,
-      head:storyHeads[shown],lying:scene.lying,riders:things.filter(({rests})=>rests),hasRod:scene.held.some(({p})=>p==='rod'),lineOut:scene.lineOut};
+      lean:0,face:scene.face,turning,dx:seen.dx,dy:seen.dy,extra:null,sincePose:scene.t-scene.poseAt,
+      head:storyHeads[turning ? 'ready' : shown],lying:scene.lying,riders:things.filter(({rests})=>rests),hasRod:scene.held.some(({p})=>p==='rod'),lineOut:scene.lineOut};
   };
 
-  function paint(ctx,thing) {
-    const {p,x:px,y:py,s,a,o,flip=1,clip,ripple,flap,shadow,bob=0}=thing;
+  // Nothing is suddenly there and nothing is suddenly gone. A script only says what lies where, and this lets a small thing
+  // take a moment and brings an animal up out of the sea or down into it. Only the drawing knows about it.
+  const shown=new WeakMap(), taking=.2, surfacing=1.1, waterline=408;
+  const kin=p=>p.replace('-open','').replace(/^gull-rest$/,'bird').replace(/^mat-roll$/,'palm-mat');
+  const inView=({x:px,y:py})=>px>-20 && px<980 && py>-20 && !(px<262 && py<400);
+  const alike=(thing,other)=>other!==thing && kin(other.p)===kin(thing.p) && Math.hypot(other.x-thing.x,other.y-thing.y)<60;
+  const swims=thing=>thing.p in creatureStandard && !['bird','gull-rest'].includes(thing.p) && thing.y>=waterline && !thing.clip;
+  function comesAndGoes(thing) {
+    return typeof sceneEffects==='undefined' || typeof creatureStandard==='undefined' || sceneEffects.has(thing.p) || thing.p==='bobber' ||
+      thing.layer==='glow' || thing.clip || !inView(thing);
+  }
+  const inHand=thing=>scene.held.some(({p})=>kin(p)===kin(thing.p)) || Boolean(scene.hat && kin(scene.hat.p)===kin(thing.p));
+  function softened(thing) {
+    let state=shown.get(thing);
+    if(!state || Math.hypot(thing.x-state.x,thing.y-state.y)>90) {
+      const fresh=state ? true : scene.t-thing.born<.1 && scene.t>.2;
+      const carriesOn=!fresh || comesAndGoes(thing) || inHand(thing) || scene.t-lastHeld.at(kin(thing.p))<.3 ||
+        things.some(other=>alike(thing,other) && shown.has(other)) || leaving.some(({thing:other})=>alike(thing,other));
+      state={at:carriesOn ? -9 : scene.t,rises:swims(thing)};
+      shown.set(thing,state);
+    }
+    state.x=thing.x;state.y=thing.y;
+    const age=scene.t-state.at;
+    if(age>=(state.rises ? surfacing : taking)) return thing;
+    return state.rises ? partlyUnder(thing,ease(age/surfacing)) : {...thing,o:thing.o*ease(age/taking)};
+  }
+  function partlyUnder(thing,above) {
+    const art=paintedObjects.get(thing.p);
+    if(!art) return thing;
+    const tall=art.displayHeight*Math.abs(thing.s), foot=thing.y+tall*(1-art.anchorY);
+    return {...thing,y:thing.y+(1-above)*(tall+4),clip:foot,ripple:true,shadow:false};
+  }
+  // What a script has taken away and he hasn't picked up.
+  function paintLeaving(ctx) {
+    for(let i=leaving.length-1;i>=0;i--) {
+      const {thing,at}=leaving[i], sinks=swims(thing), age=scene.t-at;
+      if(age<0 || age>=(sinks ? surfacing : taking) || inHand(thing) || things.some(other=>alike(thing,other))) {leaving.splice(i,1);continue;}
+      paintThing(ctx,sinks ? partlyUnder(thing,1-ease(age/surfacing)) : {...thing,o:thing.o*(1-ease(age/taking))});
+    }
+  }
+  Object.assign(scene,{softened,leaving});
+  const paint=(ctx,thing)=>paintThing(ctx,softened(thing));
+  function paintThing(ctx,thing) {
+    if(thing.from) {
+      // A short way down takes less time than a long one, or it would float.
+      // And what goes a long way aside takes longer than what he sets down before him.
+      const {from,start}=thing, low=start.y-from.y, part=handedOver(from.t,low>0 ? Math.min(handOver,Math.max(.15,Math.abs(start.x-from.x)/230,.45*Math.sqrt(low/45))) : handOver);
+      if(part>0) {
+        // Its shadow waits on the sand where it is going.
+        const level=!thing.shadow ? thing.shadow : typeof thing.shadow==='number' && thing.shadow>10 ? thing.shadow :
+          start.y+(thing.draw ? 0 : propFoot(thing.p,thing.s,thing.a));
+        paintThing(ctx,{...thing,from:null,shadow:level,lifted:true,x:thing.x+(from.x-start.x)*part,y:thing.y+(from.y-start.y)*part,
+          s:mix(thing.s,Math.abs(from.s),part)});
+        return;
+      }
+    }
+    const {p,x:px,y:py,s,a,o,flip=1,clip,ripple,flap,shadow,bob=0,lifted=false}=thing;
     if(o<=.01) return;
     // Half a piano: only the lower part of it is still standing.
     const standing=thing.keep===undefined ? null : pen=>{pen.beginPath();pen.rect(-120,2-88*Math.abs(s)/1.1*thing.keep,240,200);pen.clip();};
@@ -241,8 +429,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     if(shadow && !(clip && clip<py)) {
       const level=typeof shadow==='number' && shadow>10 ? shadow : undefined;
       if(standing) castShadow(ctx,[p,s.toFixed(2),thing.keep].join('|'),pen=>{standing(pen);drawProp(pen,p,0,0,s,a,1,0);},px,py,{level,opacity:o});
-      else if(thing.draw) castShadow(ctx,[p,s.toFixed(2),a.toFixed(2),thing.count ?? ''].join('|'),pen=>thing.draw(pen,{...thing,x:0,y:0,o:1},0),px,py,{level,opacity:o});
-      else castProp(ctx,p,px,py,s*flip,a*flip,{level,opacity:o});
+      else if(thing.draw) castShadow(ctx,[p,s.toFixed(2),a.toFixed(2),thing.count ?? ''].join('|'),pen=>thing.draw(pen,{...thing,x:0,y:0,o:1},0),px,py,{level,lifted,opacity:o});
+      else castProp(ctx,p,px,py,s*flip,a*flip,{level,lifted,opacity:o,contact:thing.contact!==false});
     }
     ctx.save();
     if(clip) {ctx.beginPath();ctx.rect(0,0,width,clip);ctx.clip();}
@@ -251,13 +439,17 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       const beatAt=Math.sin(beat*flap);
       ctx.translate(px,py+sway-beatAt*2.5);
       ctx.scale(1,1+beatAt*.2);
-      drawProp(ctx,p,0,0,s*flip,a*flip,o,beat*9);
+      drawProp(ctx,p,0,0,s*flip,a*flip,o,beat*9,thing.eaten);
     } else if(thing.draw) {
       ctx.globalAlpha*=o;
       thing.draw(ctx,thing,beat);
-    } else drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11);
+    } else if(shadow===true) layFlat(ctx,p,px,py,s*flip,a*flip,py+propFoot(p,s*flip,a*flip),()=>drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11,thing.eaten));
+    else drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11,thing.eaten);
     ctx.restore();
     if(ripple) {ctx.save();ctx.globalAlpha*=o;waterfallRipples(px,clip ?? py,beat);ctx.restore();}
+    // The water foams where something comes out of it, or it looks cut off with a knife.
+    const under=ripple && clip && !thing.draw ? ease((py+propFoot(p,s*flip,a*flip)-clip-1)/5) : 0;
+    if(under>0) for(const [left,right] of widthAt(p,s*flip,a*flip,clip-py)) foamAlong(ctx,px+left,px+right,clip,beat,o*under);
   }
 
   // Flying birds are beyond the palm, and so is anything marked behind:'palm'. Grounded birds and other
@@ -272,37 +464,78 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     for(const thing of things) if(thing.on) [thing.x,thing.y]=raftPoint(...thing.on);
     for(const thing of things) if(thing.layer==='back' && !birdBehindPalm(thing)) paint(ctx,thing);
     drawCostumeBack(ctx,scene);
+    if(costumeBacks[scene.costume] && !scene.hidden && !scene.lying) joinHim(ctx,'costume',scene.x,scene.y,pen=>drawCostumeBack(pen,scene));
   };
   // While he is behind the palm it is drawn over him, so what stands in front of it goes on again.
   scene.drawBeforePalm=ctx=>{
     for(const thing of things) if(thing.layer==='back' && thing.x<380 && thing.y>352 && !thing.clip && !thing.behind) paint(ctx,thing);
   };
+  // What is down on his hair by now, and not still on its way there.
+  const comesFrom=()=>[...gone,...dropped].findLast(old=>old.p===scene.hat.p && scene.t-old.t<.1);
+  scene.wornNow=()=>scene.hat && !scene.hidden && !scene.lying && !(hatOn?.hat===scene.hat ? hatOn.from && scene.t-hatOn.t<(hatOn.raised ? raising+seating : handOver) : comesFrom()) ? scene.hat.p : null;
   scene.drawHeld=(ctx,story)=>{
     const {flip}=story;
+    // Everything here is on him or in his hands, so it goes into his shadow and has none of its own.
+    const his=(p,px,py,paint)=>{paint(ctx);joinHim(ctx,p,px,py,paint);};
     for(const thing of things) if(thing.layer==='behind-hands') paint(ctx,thing);
     if(scene.hat && !scene.hidden && !story.lying) {
-      const {p,s=1,a=0,o}=scene.hat, [ox,oy,lean]=seatHat(p,story,o);
-      drawProp(ctx,p,story.headAt.x+ox*flip,story.headAt.y+oy,s*flip,(a+lean)*flip,1,scene.t*11);
+      const {p,s=1,a=0}=scene.hat, [ox,oy,lean]=seatHat(p,story,{s,a});
+      noteHat();
+      const {raised}=hatOn, part=!hatOn.from ? 0 : raised ? 1-ease((scene.t-hatOn.t-raising)/seating) : handedOver(hatOn.t);
+      let from=hatOn.from;
+      if(raised && part>0) {
+        // It is in that hand as soon as the hand is up.
+        const up=story.holdAt(p,s,0);
+        from={...from,x:up.x,y:up.y};
+      }
+      const px=mix(story.headAt.x+ox*flip,from?.x,part || 0) || story.headAt.x+ox*flip;
+      // Over the front of his hair and not past his eyes.
+      const py=(mix(story.headAt.y+oy,from?.y,part || 0) || story.headAt.y+oy)-(raised ? 7*Math.sin(Math.PI*Math.min(1,part)) : 0);
+      onHead={p,x:px,y:py,s,a:a+lean,t:scene.t,worn:true,seat:[px-story.headAt.x,py-story.headAt.y]};
+      const size=part>0 ? mix(s,Math.abs(hatOn.from.s),part) : s;
+      his(p,px,py,pen=>drawProp(pen,wornArt(p,story),px,py,size*flip,(a+lean)*(raised ? 1-part : 1)*flip,1,scene.t*11));
+      if(!part) story.drawHandsOverHat?.(ctx);
     }
     let tip=story.rodTip;
-    if(!scene.hidden && !story.lying) for(const {p,s,a,o} of scene.held) {
+    // From the sand he has it before he straightens up.
+    if(!scene.hidden && !story.lying) for(const item of scene.held) {
+      const {p,s:full,a,o}=item, part=item.from ? handedOver(item.t+(item.from.waits ?? 0),item.from.worn ? lifting : item.from.y>rig.controller.y-24 ? .18 : handOver) : 0, s=part>0 ? mix(full,Math.abs(item.from.s),part) : full;
       if(p==='rod' && story.rodFrame!==undefined) continue;
       const first=scene.held.find(item=>!item.o) ?? scene.held[0];
       // He tips a long board or fishing rod upright as he squeezes it behind the trunk.
       const near=tippedThings.has(p) && palm.route===2 ? ease((38-Math.hypot(scene.x-palm.x,scene.y-palm.y))/30) : 0;
       const angle=a+(1.2-a)*near;
       const grip=o ? story.holdAt(first.p,first.s,first.a) : story.holdAt(p,s,angle);
-      const px=grip.x+(o ? o[0]*flip : 0), py=grip.y+(o ? o[1] : 0), turn=o ? angle : grip.angle;
-      if(p==='bucket' && scene.catch) drawFishBucket(ctx,px,py,s*flip,turn*flip,scene.catch);
-      else drawProp(ctx,p,px,py,s*flip,turn*flip,1,scene.t*11);
-      if(p.startsWith('tablet')) scene.screenAt={x:px,y:py};
-      if(p==='rod') {
-        const c=Math.cos(turn), sn=Math.sin(turn);
-        tip={x:px+s*(29*c+23*sn)*flip,y:py+s*(29*sn-23*c)};
+      // What rides on a thing goes along when that is tipped.
+      const tipped=o ? grip.angle-first.a : 0, c=Math.cos(tipped), k=Math.sin(tipped);
+      let px=grip.x+(o ? o[0]*c-o[1]*k : 0)*flip, py=grip.y+(o ? o[0]*k+o[1]*c : 0);
+      let turn=o ? angle+tipped : grip.angle;
+      const still=part===1 && item.from.worn;
+      if(part>0 && item.from.worn && scene.t-item.t<1) {
+        // Until his hand has it, it goes where his head goes, as it sat there.
+        const [sx,sy]=item.from.seat;
+        Object.assign(item.from,{x:story.headAt.x+sx,y:story.headAt.y+sy});
+        turn=mix(turn,item.from.a,part);
       }
+      if(part>0 && Math.hypot(item.from.x-px,item.from.y-py)<90) {px=mix(px,item.from.x,part);py=mix(py,item.from.y,part)-(item.from.worn ? 7*Math.sin(Math.PI*part) : 0);}
+      item.at={x:px,y:py,s,angle:turn*flip,t:scene.t};
+      his(p,px,py,pen=>p==='bucket' && scene.catch ? drawFishBucket(pen,px,py,s*flip,turn*flip,scene.catch) :
+        drawProp(pen,still ? wornArt(p,story) : p,px,py,s*flip,turn*flip,1,scene.t*11,item.eaten,p==='grilled-fish'));
+      if(p.startsWith('tablet')) scene.screenAt={x:px,y:py};
+      if(p==='rod') tip=rodEndAt(px,py,s,turn,flip);
       if(!o && grip.cover) story.drawFingers(ctx,grip.cover);
     }
     story.heldRodTip=tip;
+  };
+  scene.drawLine=tip=>{
+    if(!scene.float || !tip) return;
+    const end=scene.float, sag=scene.taut ? 1 : 13;
+    brush.beginPath();
+    brush.moveTo(tip.x,tip.y);
+    brush.quadraticCurveTo((tip.x+end.x)/2,(tip.y+end.y)/2+sag,end.x,end.y-2);
+    brush.strokeStyle='#e0e6ccb8';
+    brush.lineWidth=.9;
+    brush.stroke();
   };
   scene.draw=(ctx,story,glowing,heldAlready=false)=>{
     if(glowing) {
@@ -314,17 +547,9 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       return;
     }
     if(!heldAlready) scene.drawHeld(ctx,story);
-    const tip=story.heldRodTip;
-    if(scene.float && tip) {
-      const end=scene.float, sag=scene.taut ? 1 : 13;
-      brush.beginPath();
-      brush.moveTo(tip.x,tip.y);
-      brush.quadraticCurveTo((tip.x+end.x)/2,(tip.y+end.y)/2+sag,end.x,end.y-2);
-      brush.strokeStyle='#e0e6ccb8';
-      brush.lineWidth=.9;
-      brush.stroke();
-    }
+    if(!story.lineBehind) scene.drawLine(story.heldRodTip);
     for(const thing of things) if(!thing.layer && !birdBehindPalm(thing)) paint(ctx,thing);
+    paintLeaving(ctx);
   };
   return scene;
 }
@@ -351,6 +576,8 @@ function drawFishBucket(ctx,px,py,scale,angle,count) {
 // Scripts shared by several scenes -------------------------------------------
 
 function* crabWalk(s,crab,px,seconds,py=crab.y) {
+  // Not into his fire. It stops beside it.
+  if(typeof clearOfLight==='function') px=clearOfLight(s.world,px,py);
   s.play('crab-walk');
   crab.moving=true;
   yield s.to(crab,{x:px,y:py},seconds,{smooth:false});
@@ -416,7 +643,7 @@ function* missTheTreasure(s) {
 
 // Fishing ---------------------------------------------------------------------
 
-const bucketSpot=[668,393], floatSpot=[812,421];
+const bucketSpot=[658,393], floatSpot=[812,421];
 
 function* castOut(s,spot=floatSpot) {
   s.hold(['rod',1.06,.2]);
@@ -478,6 +705,9 @@ function* reel(s,float,rounds) {
   }
 }
 
+// He fishes where the sand ends, so the rod does not lie down there. He sets its butt in the wet sand beside him.
+function layRod(s,dx) {s.rod=s.add('rod',s.x+dx+plantedRod.dx,s.y+plantedRod.dy,{s:1.06,a:plantedRod.angle,shadow:true});}
+
 function* landCatch(s,float,p,size=1,tilt=.4) {
   s.play('splash-big');
   s.run(splashAt(s,float.x,float.y+4,1.1));
@@ -485,12 +715,12 @@ function* landCatch(s,float,p,size=1,tilt=.4) {
   const thing=s.add(p,float.x,float.y,{s:size,a:0});
   s.float=thing;
   s.strike('release');
-  yield s.to(thing,{x:s.x+30,y:s.y-58,a:tilt},.9,{arc:46,smooth:false});
+  yield s.to(thing,{x:s.x+30+(size-1)*14,y:s.y-58,a:tilt},.9,{arc:46,smooth:false});
   s.float=null;
   s.taut=s.lineOut=false;
   s.remove(thing);
   // The rod goes down on the sand while he looks at what he has.
-  s.rod=s.add('rod',s.x-14,s.y-3,{s:1.06,a:1.55});
+  layRod(s,30);
   s.play('rod-sand');
   s.hold([p,size,0]);
   s.strike('offer');
@@ -499,15 +729,18 @@ function* landCatch(s,float,p,size=1,tilt=.4) {
 function* toBucket(s,p='fish',size=1) {
   s.face=-1;
   yield* s.act(['ready',.5],['offer',.45]);
+  // He has it until his hand is over the rim of the bucket, and tips it in from there.
+  s.strike('bend');
+  yield .37;
+  const {x,y,angle}=s.held[0]?.at ?? {x:s.x-26,y:s.y-30,angle:0};
   s.hold();
-  const fish=s.add(p,s.x-22,s.y-55,{s:size,clip:bucketSpot[1]-18});
-  s.strike('crouch');
-  yield s.to(fish,{x:bucketSpot[0],y:bucketSpot[1]-18,a:1.45},.45,{arc:8});
+  const fish=s.add(p,x,y,{s:-size,a:angle,thrown:true,clip:bucketSpot[1]-18});
+  yield s.to(fish,{x:bucketSpot[0],y:bucketSpot[1]-18,a:-1.45},.24,{arc:6});
   s.remove(fish);
   s.bucket.count++;
   s.play('bucket');
   s.run(function*() {s.play('fish-wriggle');for(let i=0;i<6;i++) {s.bucket.a=Math.sin(i*2)*.1;yield .1;}s.bucket.a=0;}());
-  yield .7;
+  yield .54;
   s.strike('ready');
   yield .5;
   s.face=1;
@@ -640,7 +873,7 @@ const catches={
     s.taut=s.lineOut=false;
     s.run(puff(s,sack.x,396,1.2));
     s.play('coin');
-    s.rod=s.add('rod',s.x-14,s.y-3,{s:1.06,a:1.55});
+    layRod(s,30);
     s.hold();
     yield* s.act(['ready',.8,'huh'],['crouch',1.4],['crouch',.4,'coin']);
     s.hold(['coin',1.1]);
@@ -663,17 +896,19 @@ const catches={
     // Nobody saw. Up the beach it goes.
     s.hold();
     const [tx,ty]=keepsakes.treasure;
-    yield* s.go(sack.x+26,ground,-1);
-    s.strike('reach');
+    const gap=roomBeside(sack,1);
+    yield* goRound(s,sack,Math.min(785,sack.x+gap),ground,-1);
+    s.strike(pushPose(sack));
     s.play('strain');
     yield .7;
-    const drag=s.run(function*() {
-      while(true) {sack.x=s.x-34;sack.y=mix(396,ty,ease((s.mark-s.x)/(s.mark-tx-60)));yield;}
+    // It is heavy, and slides ahead of him before his feet follow.
+    const close=s.x-sack.x, off=s.t, drag=s.run(function*() {
+      while(true) {sack.x=s.x-mix(close,gap,ease((s.t-off)/1.2));sack.y=mix(396,ty,ease((s.mark-s.x)/(s.mark-tx-60)));yield;}
     }());
     s.play('wood-drag');
     yield* s.go(tx+62,372,-1,.62);
     s.stop(drag);
-    yield* s.act(['reach',.8,'strain']);
+    yield* s.act([pushPose(sack),.8,'strain']);
     yield s.to(sack,{x:tx,y:ty,s:keepsakeSize.treasure},.8);
     s.remove(sack);
     s.world.treasure=s.world.round ?? 0;
@@ -870,7 +1105,7 @@ function* gullRaid(s) {
     s.to(thief,{x:-60,y:70},2);
     s.to(gulls[1],{x:-70,y:120},2.6);
     s.hold();
-    s.rod=s.add('rod',s.x+14,s.y-3,{s:1.06,a:1.55});
+    layRod(s,30);
     s.strike('offer');
     yield s.to(fish,{x:s.x-22,y:s.y-56,a:7},.6,{arc:24,smooth:false});
     s.remove(fish);
@@ -895,6 +1130,9 @@ function* gullRaid(s) {
     yield* swat(1,true);
     s.play('bucket-sand');
     s.to(s.bucket,{a:-1.35},.25);
+    // It takes what leans on it along.
+    const leaning=s.dryingTablet, stood=leaning && {x:leaning.x,a:leaning.a};
+    if(leaning) s.to(leaning,{x:bx-52,a:-1.2},.3);
     const lost=Math.min(2,s.bucket.count);
     s.bucket.count-=lost;
     for(let i=0;i<lost;i++) {
@@ -912,9 +1150,10 @@ function* gullRaid(s) {
     gulls.forEach((g,i)=>s.to(g,{x:i ? 1020 : -60,y:80},3));
     s.play('laugh');
     s.hold();
-    s.rod=s.add('rod',s.x+14,s.y-3,{s:1.06,a:1.55});
+    layRod(s,30);
     yield* s.act(['wide',1.1,'gasp'],['crouch',.8]);
     s.to(s.bucket,{a:0},.35);
+    if(leaning) s.to(leaning,stood,.5);
     s.play('bucket');
     yield* s.act(['crouch',.7],['ready',.8,'sigh']);
     s.face=1;
@@ -989,21 +1228,25 @@ pastimes.set('The long cast',{
     }
 
     // Time to see what the day was worth.
-    s.face=-1;
+    yield* s.act(['crouch',.6]);
     s.hold();
-    s.rod=s.add('rod',s.x+16,s.y-3,{s:1.06,a:1.55});
-    yield* s.act(['ready',.5],['crouch',1.2]);
+    layRod(s,30);
+    yield .3;
+    s.face=-1;
+    yield* s.act(['ready',.4],['crouch',.9]);
     const n=s.bucket.count;
     s.remove(s.bucket);
+    if(s.dryingTablet) s.remove(s.dryingTablet);
     s.catch=n;
     s.hold(['bucket',1.15]);
     s.play('strain');
+    yield* s.act(['ready',.4]);
     s.face=1;
-    yield* s.act(['ready',.8],['high',1.8,n>2 ? 'laugh' : 'sigh'],['offer',1.2]);
+    yield* s.act(['ready',.5],['high',1.8,n>2 ? 'laugh' : 'sigh'],['offer',1.2],['crouch',.6]);
     s.remove(s.rod);
     s.hold(['bucket',1.15],['rod',1.06,.1,[2,-3]]);
-    if(s.dryingTablet) s.remove(s.dryingTablet);
     s.play('whistle');
+    yield* s.act(['ready',.4]);
     yield* s.stash();
     yield* s.go(330);
   },
@@ -1016,9 +1259,11 @@ pastimes.set('Chapter after chapter',{
   *play(s) {
     const began=s.t, total=minutesFor(s.title,s.pace)*60;
     yield* missTheTreasure(s);
+    // The crab that listens sits beside his feet.
+    s.mark=clearMark(s,60,95);
     s.hat=null;
     yield* s.stash(['book',.95]);
-    s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+    s.hat={p:'straw-hat',s:1.02,a:.04};
     yield* s.go(s.mark);
     yield* s.act(['ready',.6],['crouch',.6],['sit',1.2,'book-open']);
     const crab=addCrab(s,-30,396);
@@ -1032,8 +1277,8 @@ pastimes.set('Chapter after chapter',{
     const hop=()=>{if(audience) s.run(function*() {s.to(crab,{y:392},.3,{arc:13});yield .3;}());};
     const turn=function*() {
       s.play('page-turn');
-      const leaf=s.add('paper',s.x+14,s.y-40,{s:.6,a:.4});
-      yield s.to(leaf,{x:s.x+3,a:-.5,o:.2},.42,{arc:8});
+      const leaf=s.add('paper',s.x+30,s.y-35,{s:.6,a:.4});
+      yield s.to(leaf,{x:s.x+19,a:-.5,o:.2},.42,{arc:5});
       s.remove(leaf);
     };
     const passages=[
@@ -1108,11 +1353,70 @@ pastimes.set('Chapter after chapter',{
 
 // Something always goes over his face while he sleeps. Flat on his back with his eyes open, from
 // across the room, he would look like something worse. Mostly it is his hat, but not every time.
-const sleepCovers={'straw-hat':.9,book:.95,cloth:1};
+const sleepCovers={'straw-hat':1.02,book:.9,cloth:1};
 function sleepCover(s) {return s.chance(.45) ? 'straw-hat' : s.chance(.55) ? 'book' : 'cloth';}
+
+// His mat comes out of the roll and goes back into it. He crouches at one end of it, "side" says which, with "keeps" in
+// his hand, and it runs out from there. "open" is how much of it lies flat.
+const matReach=33, matWide=126;
+function drawUnrolling(ctx,{x:px,y:py,s:size,open,side}) {
+  const {image,left,top,width:across,height:down,displayWidth:w,displayHeight:h}=paintedObjects.get('palm-mat');
+  const edge=w*(open-.5);
+  ctx.save();
+  ctx.translate(px,py);
+  ctx.scale(size,size);
+  ctx.save();
+  ctx.transform(1,0,-.85,1.3,0,0);
+  ctx.beginPath();
+  if(side<0) ctx.rect(-w/2,-h,edge+w/2,h*2); else ctx.rect(-edge,-h,edge+w/2,h*2);
+  ctx.clip();
+  ctx.drawImage(image,left,top,across,down,-w/2,-h/2,w,h);
+  ctx.restore();
+  // What is still rolled up lies along the edge and gets thinner.
+  // The roll he carries turns out of his hand onto the end of the mat and gets thinner on its way.
+  if(open<1) {
+    const roll=paintedObjects.get('mat-roll'), turned=ease(Math.min(1,open/.1)), full=.8/size;
+    const long=mix(roll.displayWidth*full,h*Math.hypot(.85,1.3)+3,turned), thick=mix(roll.displayHeight*full,2.5+10.5*Math.sqrt(1-open),turned);
+    ctx.translate(-side*edge,-thick*.4*turned);
+    ctx.rotate((Math.atan2(.85,1.3)-Math.PI/2)*turned);
+    ctx.drawImage(roll.image,roll.left,roll.top,roll.width,roll.height,-long/2,-thick/2,long,thick);
+  }
+  ctx.restore();
+}
+function matEnd(s,at,size) {
+  const lamp=s.world.nightLight, side=lamp && !lamp.held && typeof nightFoot==='function' && nightFoot(lamp).x<at && nightFoot(lamp).x>at-220 ? 1 : -1;
+  return {side,x:at+side*(matWide/2*size+matReach)};
+}
+function* unrollMat(s,at,level,size,feet,...keeps) {
+  const end=matEnd(s,at,size);
+  yield* s.go(end.x,feet,-end.side,.8);
+  yield* s.act(['ready',.6],['crouch',.8]);
+  s.hold(...keeps);
+  const mat=s.add('palm-mat',at,level,{s:size,layer:'back',open:0,side:end.side,draw:drawUnrolling});
+  s.play('paper');
+  yield s.to(mat,{open:1},1.3);
+  delete mat.draw;
+  mat.shadow=true;
+  yield .3;
+  return mat;
+}
+function* rollUpMat(s,mat,feet,...keeps) {
+  const end=matEnd(s,mat.x,mat.s);
+  yield* s.go(end.x,feet,-end.side,.8);
+  yield* s.act(['crouch',.8]);
+  Object.assign(mat,{side:end.side,draw:drawUnrolling,shadow:false});
+  s.play('paper');
+  yield s.to(mat,{open:0},1.4);
+  s.remove(mat);
+  s.hold(['mat-roll',.8],...keeps);
+  yield .4;
+}
 
 function* lieDown(s,cover) {
   yield* s.act(['ready',.5,'yawn'],['high',1.6],['crouch',.8],['sit',1]);
+  // The hat goes from his head to his face.
+  s.hold();
+  s.hat=null;
   s.lying={pose:'belly',cover};
   s.play('cloth');
   yield 1;
@@ -1134,15 +1438,15 @@ function* ghostTakesTheTreasure(s) {
   s.play('coin');
   s.hiddenKeepsakes.add('treasure');
   s.world.treasure='gone';
-  const sack=s.add('treasure',tx,ty,{s:keepsakeSize.treasure});
+  const sack=s.add('treasure',tx,ty,{s:keepsakeSize.treasure,shadow:ty});
   ghost.flip=1;
   s.to(sack,{x:tx+30,y:ty-22,o:.8},1.6);
   yield 1.8;
   s.play('ghost');
   s.to(sack,{x:760,y:ty-40},9);
   yield s.to(ghost,{x:730,y:340},9);
-  s.to(sack,{o:0},2.4);
-  yield s.to(ghost,{o:0},2.4);
+  s.to(sack,{o:0,x:772},2.4);
+  yield s.to(ghost,{o:0,x:742},2.4);
   s.remove(sack);
   s.remove(ghost);
 }
@@ -1152,17 +1456,14 @@ pastimes.set('Dead to the world',{
   *play(s) {
     const total=minutesFor(s.title,s.pace)*60;
     const began=s.t;
-    s.mat=null;
     const cover=sleepCover(s), hat=cover==='straw-hat';
     s.mark=bedside(s,s.mark);
-    yield* s.stash(['mat-roll',.8],[cover,sleepCovers[cover],0,hat ? [2,-7] : [3,-4]]);
+    const covers=hat ? [] : [[cover,sleepCovers[cover]]], along=hat ? [] : [[cover,sleepCovers[cover],0,[8,-4]]];
+    yield* s.stash(['mat-roll',.8],...along);
+    // The hat he wears on the way there and back.
+    s.hat=hat ? {p:'straw-hat',s:1.02,a:.04} : null;
+    const mat=yield* unrollMat(s,s.mark-10,387,1,ground,...covers);
     yield* s.go(s.mark);
-    yield* s.act(['ready',.6],['crouch',.8]);
-    s.hold();
-    s.hat=null;
-    const mat=s.add('palm-mat',s.mark-10,392,{s:1,layer:'back'});
-    s.play('paper');
-    yield .8;
     yield* lieDown(s,cover);
     let z=s.run(snore(s));
 
@@ -1208,7 +1509,7 @@ pastimes.set('Dead to the world',{
       },
       function*() {
         const gull=s.add('bird',-40,120,{s:.8,flap:8,flip:-1});
-        yield s.to(gull,{x:s.mark+17,y:363.5},4);
+        yield s.to(gull,{x:s.mark+16,y:365},4);
         gull.p='gull-rest';gull.flap=0;gull.rests=1;
         s.play('gull-land');
         yield s.between(30,55)*s.pace;
@@ -1227,7 +1528,10 @@ pastimes.set('Dead to the world',{
       function*() {s.play('laugh');yield 1;s.play('mutter');yield 2;},
     );
     if(night) quiet.push(function*() {
-      const glows=Array.from({length:6},(_,i)=>s.add('jelly',s.mark-150+i*74,470,{s:.5,o:0,layer:'glow',bob:4}));
+      // They come up past his light on either side, not through it.
+      const lamp=s.world.nightLight, fire=lamp && !lamp.held && lamp.kind!=='disco' ? nightFoot(lamp).x-9 : NaN;
+      const past=at=>Math.abs(at-fire)<42 ? fire+(at<fire ? -42 : 42) : at;
+      const glows=Array.from({length:6},(_,i)=>s.add('jelly',past(s.mark-150+i*74),470,{s:.5,o:0,layer:'glow',bob:4}));
       s.play('jelly-chord');
       glows.forEach((j,i)=>s.to(j,{y:330-i%3*38,o:.85,x:j.x+20},12+i));
       yield 26;
@@ -1253,15 +1557,16 @@ pastimes.set('Dead to the world',{
     s.quietly=true;
     yield* s.act(['sit',.2,'yawn']);
     s.lying=null;
-    s.hold([cover,hat ? 1 : sleepCovers[cover]]);
+    s.hold([cover,sleepCovers[cover]]);
     yield 1.6;
     if(hat) {
+      // On his feet first, and then it goes on his head.
+      yield* s.act(['ready',.7]);
       s.hold();
-      s.hat={p:'straw-hat',s:1.02,a:.04,o:[1,5]};
+      s.hat={p:'straw-hat',s:1.02,a:.04};
     }
-    yield* s.act(['ready',.8],['high',2.2,'yawn'],['wide',1.4,'sigh'],['high',1.2,'hum'],['scan',1.4],['wave',1.1,'whistle'],['crouch',.8]);
-    s.remove(mat);
-    s.hold(['mat-roll',.8],...hat ? [] : [[cover,sleepCovers[cover],0,[3,-4]]]);
+    yield* s.act(['ready',.8],['high',2.2,'yawn'],['wide',1.4,'sigh'],['high',1.2,'hum'],['scan',1.4],['wave',1.1,'whistle']);
+    yield* rollUpMat(s,mat,ground,...along);
     yield* s.stash();
     s.hat=null;
     yield* s.go(330);
@@ -1270,32 +1575,44 @@ pastimes.set('Dead to the world',{
 
 // Supper ----------------------------------------------------------------------
 
+// A scene that sets things up around his mark needs that much beach free of his night light. go() would stop him
+// beside the light and leave everything else where it was, out of his reach. So the whole of it moves over.
+function clearMark(s,left,right) {
+  const lamp=s.world.nightLight;
+  if(!lamp || lamp.held || ['moon','plankton','disco'].includes(lamp.kind) || typeof nightFoot!=='function') return s.mark;
+  const {x}=nightFoot(lamp);
+  if(x<s.mark-left || x>s.mark+right) return s.mark;
+  return x<450 ? x+left : x-right;
+}
+
 pastimes.set('Catch of the day',{
   length:{relaxed:5,lively:3.5,wild:2.5},
   when:world=>world.fish>=2,
   *play(s) {
     const fires=()=>Math.max(.45,s.pace);
-    const gx=s.mark+64;
-    yield* s.stash(['grill',.8]);
+    s.mark=clearMark(s,88,165);
+    const gx=s.mark+60;
+    yield* s.stash(['grill',propSize.grill]);
     yield* s.go(s.mark);
     yield* s.act(['ready',.4],['crouch',.8]);
     s.hold();
-    const grill=s.add('grill',gx,394,{s:1,shadow:true,layer:'back'});
+    const grill=s.add('grill',gx,394,{s:propSize.grill,shadow:true,layer:'back'});
     s.play('wood-thump');
     yield* s.act(['crouch',.8],['raise',.5],['strike',.35,'hammer'],['raise',.4],['strike',.3,'hammer'],['crouch',1.1,'blow'],['crouch',.9,'blow']);
-    const flames=s.add('fire',gx,384,{s:.8,o:0,layer:'back'});
+    const flames=s.add('flames',gx,387,{s:.65,eaten:1,layer:'back'});
     const light=s.add('glow',gx,372,{layer:'glow',o:0,draw(ctx,{x:px,y:py},beat) {glow(px,py,46+Math.sin(beat*9)*4,'rgba(255,176,92,.42)');}});
     s.play('fire');
     s.to(light,{o:1},1);
-    yield s.to(flames,{o:1},1);
+    yield s.to(flames,{eaten:0},1);
     yield* s.act(['high',1,'laugh'],['ready',.5]);
     yield* s.stash(['bucket',1.1]);
     s.catch=s.world.fish;
     yield* s.go(s.mark);
+    s.face=-1;
     yield* s.act(['crouch',.7]);
     const n=Math.min(3,s.world.fish);
     const bucket=addBucket(s,s.world.fish);
-    bucket.x=s.mark-38;
+    bucket.x=s.mark-48;
     s.catch=0;
     s.hold();
     s.play('bucket-sand');
@@ -1305,15 +1622,16 @@ pastimes.set('Catch of the day',{
       yield* s.act(['crouch',.7]);
       bucket.count--;
       s.world.fish--;
-      s.hold(['fish',.8]);
+      s.hold(['fish',.7]);
       s.play('fish-wriggle');
       s.face=1;
-      yield* s.act(['ready',.5],['reach',.55]);
+      yield* s.act(['ready',.5],['bend-deep',.55]);
       s.hold();
-      cooking.push(s.add('fish',gx-15+i*15,371,{s:.62,a:.04}));
+      cooking.push(s.add('fish',gx-11+i*11,375,{s:.62,a:.04}));
       s.play('pan-sizzle');
       yield .6;
     }
+    s.face=1;
     const smoke=s.run(function*() {
       while(true) {
         const puffed=s.add('puff',gx+s.between(-10,10),350,{s:.5,o:.55});
@@ -1330,7 +1648,7 @@ pastimes.set('Catch of the day',{
     } else yield* s.act(['sit',1]);
     yield* s.act(['sit',12*fires(),'hum'],['ready',.5]);
     for(const fish of cooking) {
-      s.strike('reach');
+      s.strike('bend-deep');
       s.play('pan-flip');
       yield s.to(fish,{a:fish.a+Math.PI*2},.6,{arc:24,smooth:false});
       fish.p='grilled-fish';
@@ -1356,9 +1674,9 @@ pastimes.set('Catch of the day',{
       yield* s.act(['release',.6],['high',1.6,'laugh'],['wave',.9]);
     } else {
       // So be it. There is enough for two, as long as it asks nicely.
-      gull.flap=0;gull.p='gull-rest';
       s.play('gull-land');
       yield s.to(gull,{x:gx+62,y:392},.5);
+      gull.flap=0;gull.p='gull-rest';gull.shadow=true;
       yield* s.act(['ready',.8,'huh'],['scan',.8]);
     }
     s.hold();
@@ -1367,18 +1685,18 @@ pastimes.set('Catch of the day',{
     // And nothing goes wrong.
     yield* s.act(['ready',.4]);
     for(const [i,fish] of cooking.entries()) {
-      yield* s.act(['reach',.55]);
+      yield* s.act(['bend-deep',.55]);
       s.remove(fish);
-      s.hold(['grilled-fish',.9]);
+      s.hold(['grilled-fish',.8]);
       if(i===1 && gull.p==='gull-rest') {
         yield* s.act(['offer',.7],['release',.1]);
         s.hold();
-        const treat=s.add('grilled-fish',s.x+42,s.y-58,{s:.8});
+        const treat=s.add('grilled-fish',s.x+42,s.y-58,{s:.8,shadow:392});
         yield s.to(treat,{x:gull.x-6,y:gull.y-16},.6,{arc:18});
         s.remove(treat);
         s.play('bird');
         yield* s.act(['wave',1,'laugh']);
-        gull.p='bird';gull.flap=9;
+        gull.p='bird';gull.flap=9;gull.shadow=false;
         s.to(gull,{x:1040,y:80},3);
         continue;
       }
@@ -1387,7 +1705,7 @@ pastimes.set('Catch of the day',{
         yield 1.3*fires()+.5;
         s.play(bite%2 ? 'slurp' : 'cake-sand');
         s.dy=-1.5;yield .12;s.dy=0;
-        s.hold(['grilled-fish',.9-bite*.13]);
+        s.hold(['grilled-fish',.8]);s.held[0].eaten=(bite+1)/5;
       }
       s.hold();
       yield* s.act(['sit',1.4,s.choose(['hum','sigh','laugh'])],['ready',.4]);
@@ -1397,13 +1715,19 @@ pastimes.set('Catch of the day',{
     yield* asleepFor(s,9.5*Math.max(.6,fires()));
     yield* s.act(['sit',1.2,'huh'],['ready',.6],['high',1.8,'yawn'],['ready',.4]);
     s.play('fizz');
-    s.to(flames,{o:0},1.4);
+    s.to(flames,{eaten:1},1.4);
     s.to(light,{o:0},1.4);
-    yield* s.act(['reach',1.6],['crouch',.8]);
-    s.remove(grill);
+    s.face=-1;
+    yield* s.act(['crouch',.8]);
     s.remove(bucket);
     s.catch=bucket.count;
-    s.hold(['bucket',1.1],['grill',.7,0,[6,-14]]);
+    s.hold(['bucket',1.1]);
+    yield* s.act(['ready',.5]);
+    s.face=1;
+    yield* s.act(['reach',.8],['crouch',.8]);
+    s.remove(flames);
+    s.remove(grill);
+    s.hold(['grill',propSize.grill],['bucket',1.1,0,[5,-30]]);
     yield* s.stash();
     s.catch=0;
     yield* s.go(330);
@@ -1414,6 +1738,7 @@ pastimes.set('Catch of the day',{
 
 pastimes.set('No service',{
   length:{relaxed:4.5,lively:3.2,wild:2.4},
+  sand:[440,560],
   when:world=>world.tablet===1 || world.tablet===2 && world.round%3===0,
   *play(s) {
     const slow=Math.max(.5,s.pace);
@@ -1455,7 +1780,10 @@ pastimes.set('No service',{
     // Maybe it is better over here.
     s.run(function*() {
       const crab=s.add('crab',s.mark+250,424,{s:.8,shadow:true});
-      yield* crabWalk(s,crab,s.mark+64,7,393);
+      // It waits where he is not about to walk, and comes closer when he has gone the other way.
+      yield* crabWalk(s,crab,s.mark+146,3.5,400);
+      yield ()=>s.x<s.mark;
+      yield* crabWalk(s,crab,s.mark+70,3.5,393);
       yield ()=>s.waved;
       yield 1;
       yield* crabWalk(s,crab,s.mark+260,6,430);
@@ -1488,9 +1816,11 @@ pastimes.set('No service',{
 
 const parcels=['vanity','trunk','pie'];
 pastimes.set('Special delivery',{
+  sand:[450,500],
   length:{relaxed:5,lively:4,wild:3.2},
   *play(s) {
     const what=!s.world.vanity ? 'vanity' : !s.world.trunk ? 'trunk' : 'pie';
+    s.mark=clearMark(s,160,180);
     const landing=s.mark+82;
     yield* s.go(s.mark);
     yield* s.act(['ready',1],['crouch',.6],['sit',7*s.pace,'hum']);
@@ -1506,8 +1836,8 @@ pastimes.set('Special delivery',{
     // It does not stop. Something else does.
     yield ()=>plane.x>=landing-44;
     const high=plane.y+9;
-    const crate=s.add('crate',landing-50,high,{s:.3});
-    const canopy=s.add('parachute',crate.x,high,{s:.05});
+    const crate=s.add('crate',landing-50,high,{s:.3,shadow:396});
+    const canopy=s.add('parachute',crate.x,high,{s:.05,shadow:396,contact:false});
     const fall=s.run(function*() {
       const start=s.t;
       while(true) {
@@ -1537,10 +1867,10 @@ pastimes.set('Special delivery',{
     s.play('crash');
     s.run(puff(s,landing-18,396,1.6));
     s.run(puff(s,landing+18,396,1.6));
-    s.run(function*() {yield s.to(canopy,{x:landing+74,y:392,a:.5,o:.95},1.7);yield 4;yield s.to(canopy,{x:1060,y:446},11);s.remove(canopy);}());
+    s.run(function*() {yield s.to(canopy,{x:landing+82,y:351,a:1.42},1.7);canopy.contact=true;yield 4;canopy.contact=false;yield s.to(canopy,{x:1060,y:416},11);s.remove(canopy);}());
     yield* s.act(['crouch',1.4,'gasp'],['ready',.7]);
     yield* s.go(s.mark+22);
-    yield* s.act(['reach',.7,'huh'],['listen',1.2],['reach',.5,'wood-thump'],['ready',.6]);
+    yield* s.act([pushPose(crate),.7,'huh'],['listen',1.2],[pushPose(crate),.5,'wood-thump'],['ready',.6]);
     yield* s.stash(['hammer',1]);
     yield* s.go(s.mark+30);
     for(let i=0;i<3;i++) {
@@ -1556,41 +1886,56 @@ pastimes.set('Special delivery',{
     if(what==='pie') {
       // All that, for this.
       yield* s.act(['reach',1.1]);
-      s.hold(['pie',1]);
-      yield* s.act(['offer',1.5,'gasp'],['high',1.6,'laugh'],['crouch',.5],['sit',.8]);
-      for(let i=0;i<5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.hold(['pie',1-i*.13]);yield 1.6*Math.max(.5,s.pace);}
+      s.hold(['pie',propSize.pie]);
+      yield* s.act(['offer',1.5,'gasp'],['high',1.6,'laugh']);
+      // Room for his legs before he sits down in front of the crate.
+      yield* s.go(s.mark+8);
+      yield* s.act(['crouch',.5],['sit',.8]);
+      for(let i=0;i<5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.hold(['pie',propSize.pie]);s.held[0].eaten=i/5;yield 1.6*Math.max(.5,s.pace);}
       s.hold();
       yield* s.act(['sit',2,'sigh'],['ready',.5],['wide',1,'hum']);
     } else {
+      // It comes out beside the crate, on the side of the palm, and he makes room for it.
+      const beside=landing-128;
+      yield* s.go(beside-roomBeside({p:what,s:keepsakeSize[what]}),ground,1,1.2);
       const item=s.add(what,landing,372,{s:.5});
       s.play('star');
-      yield s.to(item,{x:landing-4,y:396,s:keepsakeSize[what]},1,{arc:26});
+      yield s.to(item,{x:beside,y:396,s:keepsakeSize[what]},1,{arc:26});
       item.shadow=true;
       yield* s.act(['wide',1.5,'gasp'],['ready',.8],['scan',1.2,'huh']);
-      // The empty crate gets a shove out of the way.
-      s.to(crate,{x:landing+62},1.2);
-      s.play('wood-drag');
       if(what==='vanity') {
         s.vanityLights=s.add('glow',item.x,item.y-46,{layer:'glow',o:0,draw:vanityGlow});
-        yield* s.go(item.x-34);
+        yield* s.go(item.x-roomBeside(item));
         s.play('antenna-click');
         yield* s.act(['reach',.7]);
         s.to(s.vanityLights,{o:1},.5);
         s.play('star');
         yield* s.act(['ready',1.1,'gasp'],['wide',1.2,'laugh'],['listen',1.1],['high',1.2],['scan',1.4,'huh'],['ready',1,'whistle']);
       } else {
-        yield* s.go(item.x-32);
+        yield* s.go(item.x-roomBeside(item));
         item.p='trunk-open';
         s.play('wood-thump');
         yield* s.act(['crouch',1.2]);
         s.hold(['cloth',1]);
         yield* s.act(['offer',1.2,'huh'],['high',1.4,'laugh']);
+        // Each one is in his hand first, and on his head after that.
+        s.hold(['wizard-hat',1]);
+        yield* s.act(['offer',.6]);
         s.hold();
-        s.hat={p:'wizard-hat',s:1,a:.05,o:[0,5]};
-        yield* s.act(['ready',1,'cloth'],['wide',1.2]);
-        s.hat={p:'crown',s:1,a:0,o:[0,4]};
-        yield* s.act(['ready',1,'cloth'],['high',1.4,'laugh']);
+        s.hat={p:'wizard-hat',s:1,a:.05};
+        yield* s.act(['ready',1.2,'cloth'],['wide',1.2]);
         s.hat=null;
+        s.hold(['wizard-hat',1]);
+        yield* s.act(['offer',.6]);
+        s.hold(['crown',1]);
+        yield .5;
+        s.hold();
+        s.hat={p:'crown',s:1,a:0};
+        yield* s.act(['ready',1.2,'cloth'],['high',1.4,'laugh']);
+        s.hat=null;
+        s.hold(['crown',1]);
+        yield* s.act(['offer',.6],['crouch',.6]);
+        s.hold();
         item.p='trunk';
         s.play('wood-thump');
       }
@@ -1604,7 +1949,12 @@ pastimes.set('Special delivery',{
       s.world[what]=true;
       yield* s.act(['high',1.1,'laugh']);
     }
-    // A good crate is a good crate.
+    // A good crate is a good crate. The lid goes back on first.
+    yield* s.go(crate.x-roomBeside(crate),ground,1);
+    yield* s.act(['crouch',.7]);
+    crate.p='crate';
+    s.play('wood-thump');
+    yield .4;
     yield* stow(s,crate);
     s.world.drops++;
     yield* s.go(330);

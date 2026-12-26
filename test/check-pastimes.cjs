@@ -44,8 +44,8 @@ for(const title of listed) {
     if(title==='Something to wear') world.wanted=Object.keys(costumes)[run%Object.keys(costumes).length];
     if(title==='Something for the collection') world.finds=ids.filter(id=>id!==ids[run%ids.length] && camp[id].on!==ids[run%ids.length]);
     if(title==='Housewarming') world.finds=ids;
-    if(title==='Somebody wants the chest') world.chest={x:[690,326,455][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
-    if(title==='A quiet while' && run%2) {world.finds=ids;world.chest={x:[690,326,455][run%3],y:355,at:Date.now(),until:Date.now()+9e7,end:'gulls'};}
+    if(title==='Somebody wants the chest') world.chest={x:[690,516,470][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
+    if(title==='A quiet while' && run%2) {world.finds=ids;world.chest={x:[690,516,470][run%3],y:355,at:Date.now(),until:Date.now()+9e7,end:'gulls'};}
     // Every stage of the hut, and the mending once it stands.
     if(title==='A roof of his own') world.hut=run%11;
     if(title==='Lines in the sand' && run%2) world.drawing={kind:'sun',at:Date.now()-run*36e5/4};

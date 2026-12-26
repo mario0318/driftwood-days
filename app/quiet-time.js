@@ -54,7 +54,7 @@ keepsakeArt['drift-pole']=ctx=>pole(ctx,-27,0,27,0,4.6);
 keepsakeArt.board=ctx=>board(ctx,-20,-4,40,8);
 keepsakeArt.frond=ctx=>pole(ctx,0,0,0,40,1.4);
 keepsakeArt['dry-frond']=keepsakeArt.frond;
-Object.assign(propGrips,{stick:{at:[0,-2]},'drift-pole':{at:[-6,0]},board:{at:[-6,0]},frond:{at:[0,5]},'dry-frond':{at:[0,5]},handful:{base:1,top:-5}});
+Object.assign(propGrips,{stick:{at:[0,-2],feet:[[0,13.9]],slide:[0,10],hip:1.85},'drift-pole':{at:[-6,0]},board:{at:[-6,0]},frond:{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},'dry-frond':{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},handful:{base:1,top:-5}});
 // Sand he has scooped up, running out between his fingers.
 keepsakeArt.handful=ctx=>{
   ctx.fillStyle='#e3b878';
@@ -145,10 +145,15 @@ function* bigIdea(s) {
 }
 
 // He picks something off the sand and turns it over for as long as it is interesting.
-const curios=[['shell',.75,'shell'],['pebble',.95,'sand-scratch'],['coin',1.25,'coin'],['coconut',.95,'coconut'],['bottle',.85,'bottle'],['boot',.9,'boot-drip']];
+const curios=[['shell',.75,'shell'],['pebble',.95,'sand-scratch'],['coin',1.05,'coin'],['coconut',.9,'coconut'],['bottle',.85,'bottle'],['boot',1,'boot-drip']];
+// How high its middle is when it lies on the sand.
+const lyingHeight=(p,size,angle)=>typeof footprintOf==='function' ? footprintOf(p,size,angle)?.foot ?? 0 : 0;
 function* turnItOver(s,seconds) {
-  const [p,size,sound]=s.choose(curios), px=s.x+24*s.face;
-  const thing=s.add(p,px,s.y+1,{s:size,a:.5,clip:s.y+2,layer:'back'});
+  const [p,size,sound]=s.choose(curios), reach=p==='boot' ? 52 : 42, lamp=s.world.nightLight;
+  // Nothing lies in his fire. He looks on the other side of him then.
+  if(lamp && !lamp.held && Math.abs(s.x+reach*s.face-lamp.x)<36 && Math.abs(s.y-lamp.y)<30) s.face=-s.face;
+  const px=s.x+reach*s.face;
+  const thing=s.add(p,px,s.y+3-lyingHeight(p,size,.5),{s:size,a:.5,layer:'back',shadow:true});
   yield* s.act(['ponder',1.6,'huh'],['crouch',1.4,sound]);
   s.remove(thing);
   s.hold([p,size,0]);
@@ -156,7 +161,8 @@ function* turnItOver(s,seconds) {
   const until=s.t+seconds;
   while(s.t<until) {
     const held=s.held[0];
-    s.to(held,{a:s.between(-.8,.8)},1.1);
+    // The bottle is long enough to poke him in the eye.
+    s.to(held,{a:s.between(p==='bottle' ? -.1 : -.8,.8)},1.1);
     if(s.chance(.35)) s.play(sound);
     yield s.between(2.2,4.5);
     const next=s.random();
@@ -165,14 +171,17 @@ function* turnItOver(s,seconds) {
       for(let i=0;i<6;i++) {s.to(held,{a:held.a+(i%2 ? -.3 : .3)},.2);if(i%2) s.play('cloth');yield .24;}
       yield 1.2;
     } else if(next<.5) {
+      // Upright again before he gets up, or it lies along his arm.
+      yield s.to(held,{a:0},.4);
       yield* s.act(['ready',.8],[p==='shell' || p==='bottle' || p==='coconut' ? 'listen' : 'offer',s.between(2.5,4),p==='shell' ? 'shell-whistle' : 'huh'],
         ['offer',1.6,s.choose(['laugh','hum','huh'])],['crouch',.6]);
       s.strike('sit');
     } else if(next<.7) s.play(s.choose(['hum','huh','mutter']));
   }
+  s.to(s.held[0],{a:0},.8);
   yield* s.act(['sit',1.4,'sigh'],['crouch',1,sound]);
   s.hold();
-  const back=s.add(p,px,s.y+1,{s:size,a:.4,clip:s.y+2,layer:'back'});
+  const back=s.add(p,px+3*s.face,s.y+3-lyingHeight(p,size,.4),{s:size,a:.4,layer:'back',shadow:true});
   yield* s.act(['ponder',2.4]);
   // He pushes it back into the sand for next time.
   s.run(function*() {yield s.to(back,{y:back.y+16},2.6);s.remove(back);}());
@@ -192,7 +201,7 @@ function* skipStones(s,seconds) {
     s.hold();
     s.strike('release');
     s.play('whoosh');
-    const count=1+Math.floor(s.random()*s.random()*8)+(s.t>until ? 4 : 0), stone=s.add('pebble',s.x+42,s.y-57,{s:.4});
+    const count=1+Math.floor(s.random()*s.random()*8)+(s.t>until ? 4 : 0), stone=s.add('pebble',s.x+42,s.y-57,{s:.5,thrown:true});
     let px=786, hop=20;
     yield s.to(stone,{x:px,y:424,a:5},.5,{smooth:false});
     for(let i=0;i<count;i++) {
@@ -219,7 +228,8 @@ function* weave(s,seconds) {
   yield* gatherPalmFrond(s);
   yield* s.go(s.between(470,560),s.between(378,388),1,.75);
   yield* s.act(['ready',1],['crouch',.9]);
-  const pile=s.add('dry-frond',s.x-21,s.y-4,{s:.9,a:1.5,layer:'back'});
+  s.hold();
+  const pile=s.add('dry-frond',s.x-21,s.y-4,{s:.95,a:1.5,layer:'back',shadow:true});
   s.play('cloth');
   s.hold(['dry-frond',.62,-.6]);
   const mat=s.add('weaving',s.x+15,s.y-21,{grown:.06,draw:drawWeaving});
@@ -249,7 +259,7 @@ function* weave(s,seconds) {
   s.remove(pile);
   yield* s.act(['ponder',2.4,'huh']);
   s.remove(mat);
-  s.hold(['mat-roll',.62]);
+  s.hold(['mat-roll',propSize['mat-roll']]);
   s.play('cloth');
   yield* s.act(['ready',1],['offer',2,'laugh'],['ready',1]);
   yield* s.stash();
@@ -371,7 +381,7 @@ Object.assign(idling,{
   },
   // His own front step, once there is a roof over it.
   *atHome(s,seconds) {
-    yield* s.go(hutAt[0]-4,hutAt[1]+7,1,.75);
+    yield* intoTheHut(s);
     yield* s.act(['ready',1.4],['crouch',.8],['rest',3],['gaze',3,s.chance(.5) ? 'sigh' : 'hum']);
     if(s.chance(.5)) yield* turnItOver(s,seconds*.7);
     else {
@@ -381,6 +391,7 @@ Object.assign(idling,{
       yield* s.act(['rest',2,'huh'],['gaze',2.5]);
     }
     yield* standUp(s);
+    yield* outOfTheHut(s);
   },
 });
 
@@ -554,13 +565,13 @@ function* drawInSand(s,kind,budget=150) {
   const {extras}=sandArt[kind];
   if(extras.length) {
     // And something from his own collection to finish it.
-    yield* s.stash(...extras.map(([p,,,size],i)=>[p,size*1.15,0,i ? [5,-7] : undefined]));
+    yield* s.stash(...extras.map(([p,,,size],i)=>[p,size,0,i ? [5,-7] : undefined]));
     for(let i=0;i<extras.length;i++) {
       const [px,py]=onSand(extras[i].slice(1,3));
       yield* s.go(px-22,Math.max(356,py-4),1,.75);
       yield* s.act(['crouch',1.5]);
       art.extras=i+1;
-      s.hold(...extras.slice(i+1).map(([p,,,size])=>[p,size*1.15]));
+      s.hold(...extras.slice(i+1).map(([p,,,size])=>[p,size]));
       s.play('shell');
       yield* s.act(['crouch',1],['ready',1.2]);
     }
@@ -571,6 +582,7 @@ function* drawInSand(s,kind,budget=150) {
 pastimes.set('Lines in the sand',{
   length:{relaxed:7,lively:5,wild:4},
   // He needs the light for it.
+  sand:[360,540],
   when:(world,darkness=0)=>darkness<.55,
   *play(s) {
     const slow=Math.max(.5,s.pace), old=s.world.drawing, [cx,cy]=sandSpot;
@@ -580,7 +592,7 @@ pastimes.set('Lines in the sand',{
     yield* s.go(cx-70,386,1,.6);
     yield* s.act(['crouch',.8],['ponder',4*slow,'huh'],['rest',2.5],['gaze',4*slow],['rest',1,'gasp'],['ready',1]);
     // A clean sheet first. He sweeps it with a palm frond.
-    yield* s.stash(['frond',1,.3]);
+    yield* s.stash(['frond',1,-.3]);
     let before=null;
     if(old && sandArt[old.kind]) {
       before=s.add('sand-art',cx,cy,{layer:'back',kind:old.kind,o:drawingLeft(old,s.now()),draw:drawSandArt});
@@ -593,7 +605,7 @@ pastimes.set('Lines in the sand',{
       for(let k=0;k<3;k++) {
         s.strike(k%2 ? 'crouch' : 'reach');
         s.play('sand-scratch');
-        s.to(s.held[0],{a:k%2 ? .9 : 1.7},.5);
+        s.to(s.held[0],{a:k%2 ? -1.45 : -.5},.5);
         s.run(puff(s,s.x+34*s.face,s.y,.9));
         if(before) s.to(before,{o:before.o*.72},.6);
         yield .75;
@@ -624,25 +636,20 @@ pastimes.set('A clear head',{
   length:{relaxed:6,lively:4,wild:3},
   *play(s) {
     const slow=Math.max(.5,s.pace), seconds=minutesFor(s.title,s.pace)*60;
+    // His mat, and the crab that sits down with him, need this much.
+    s.mark=clearMark(s,80,110);
     yield* s.go(s.mark-60,384,1,.6);
     yield* s.act(['ready',4*slow],['scan',4*slow],['ready',2.5,'sigh']);
     // He makes himself a proper place for it.
     yield* s.stash(['mat-roll',.8]);
+    const mat=yield* unrollMat(s,s.mark+4,381,.62,382);
     yield* s.go(s.mark,382,1,.75);
-    yield* s.act(['ready',1],['crouch',1]);
-    s.hold();
-    const mat=s.add('palm-mat',s.mark+4,387,{s:.62,layer:'back'});
-    s.play('paper');
-    yield* s.act(['crouch',1.6],['ready',1.6],['high',2,'yawn'],['wide',2],['ready',1]);
+    yield* s.act(['ready',1.6],['high',2,'yawn'],['wide',2],['ready',1]);
     yield* meditation(s,seconds*.3,'gull');
     // The second sitting goes better.
     yield* s.act(['ready',3*slow],['listen',3],['ready',1.5,'hum']);
     yield* meditation(s,seconds*.34,'crab');
-    yield* s.go(s.mark-24,386,1,.8);
-    yield* s.act(['crouch',1.4]);
-    s.remove(mat);
-    s.hold(['mat-roll',.8]);
-    s.play('paper');
+    yield* rollUpMat(s,mat,382);
     yield* s.act(['ready',1.5,'whistle']);
     yield* s.stash();
   },
@@ -674,17 +681,19 @@ const hutStages=[
   {name:'ropes',from:'chest',bring:'spool',jobs:[
     {at:[-49,-57],front:[['rope',-49,-57]]},{at:[49,-57],front:[['rope',49,-57]]},
     {at:[-40,-92],front:[['rope',-40,-95]]},{at:[40,-92],front:[['rope',40,-95]]},
-    {at:[4,-4],bring:'mat-roll',rear:[['mat',2,-5]]}]},
+    {at:[4,-4],bring:'mat-roll',rear:[['mat',2,1.5]]}]},
   {name:'side walls',from:'palm',bring:'dry-frond',jobs:bothWays.flatMap(side=>[0,1].map(i=>
     ({at:[side*49,-30],rear:[['side',side*(43+i*5),-62+i*2,60],['side',side*(46+i*5),-61+i*2,60]]})))},
   {name:'braces',from:'sea',bring:'drift-pole',jobs:[
     {at:[-56,-16],front:[['pole',-66,3,-49,-38]]},{at:[56,-16],front:[['pole',66,3,49,-38]]},
-    {at:[-50,0],bring:'pebble',front:[['thing','pebble',-54,3,.62],['thing','pebble',-45,4,.46]]},
-    {at:[50,0],bring:'pebble',front:[['thing','pebble',45,4,.5],['thing','pebble',54,3,.6]]}]},
-  {name:'shells',from:'chest',bring:'shell',jobs:[-39,-31,21,30,39].map((px,i)=>
-    ({at:[px,-52],front:[['charm',px,-57,7+(i%2)*5]]}))},
+    {at:[-50,0],bring:'pebble',front:[['thing','pebble',-54,3,.6],['thing','pebble',-45,4,.6]]},
+    {at:[50,0],bring:'pebble',front:[['thing','pebble',45,4,.6],['thing','pebble',54,3,.6]]}]},
+  // The one further from where he stands goes up first, so that no shell has to pass through another.
+  {name:'shells',from:'chest',bring:'shell',jobs:[[-31,12],[-39,7],[21,7],[30,12],[39,7]].map(([px,down])=>
+    ({at:[px,-52],front:[['charm',px,-57,down]]}))},
 ];
-const hutIsDue=world=>Date.now()>=(world.nextHut ?? 0);
+// While the sea chest stands where he comes ashore with the wood, he leaves the building for another day.
+const hutIsDue=world=>Date.now()>=(world.nextHut ?? 0) && !(world.chest?.x>640);
 
 function drawHutPart(ctx,[kind,...v]) {
   if(kind==='pole') pole(ctx,...v);
@@ -734,11 +743,13 @@ function drawHutPart(ctx,[kind,...v]) {
     ctx.translate(px,py);ctx.rotate(swing);
     ctx.strokeStyle='#8a6a44';ctx.lineWidth=.8;
     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,long);ctx.stroke();
-    drawProp(ctx,'shell',0,long+3,.34);
+    drawProp(ctx,'shell',0,long+3,hungShell);
     ctx.restore();
   }
 }
 
+const hungShell=.34;
+const slides=({front})=>front?.[0][0]==='thing';
 // "site" is the work going on right now: how many jobs of the next stage are up, and the one in his hands.
 function drawHut(ctx,world,layer,site) {
   const level=world.hut ?? 0;
@@ -746,9 +757,10 @@ function drawHut(ctx,world,layer,site) {
   ctx.save();
   ctx.translate(...hutAt);
   // Each pole throws its own line. The back ones stand a little further up the sand than the front ones.
-  castShadow(ctx,['hut',level,site?.placed ?? '',layer].join('|'),pen=>{
+  const slid=site?.loose && slides(hutStages[site.loose[0]].jobs[site.loose[1]]) ? {loose:site.loose,sag:Math.round(site.sag*10)/10} : {};
+  castShadow(ctx,['hut',level,site?.placed ?? '',layer,slid.sag ?? ''].join('|'),pen=>{
     pen.translate(-hutAt[0],-hutAt[1]);
-    drawHut(pen,world,layer,site && {placed:site.placed,fit:0,from:[0,0]});
+    drawHut(pen,world,layer,site && {placed:site.placed,fit:0,from:[0,0],...slid});
   },...hutAt,{level:hutAt[1]+(layer==='rear' ? -7 : 2),opacity:1});
   // A finished hut holds still apart from the shells that hang from the eaves. It is painted once and copied,
   // which saves hundreds of small pictures in every frame, and the shells swing on top as before.
@@ -777,10 +789,24 @@ function paintHut(ctx,level,layer,site,charms) {
   }
   // Older, darker straw underneath, so the sea never shows between the fronds.
   const under=stage=>layer!=='front' ? 0 : stage<level ? 1 : stage===level && site ? Math.min(1,site.placed/hutStages[stage].jobs.filter(({front})=>front[0][0]==='thatch').length) : 0;
+  // A bundle that comes loose takes its own piece of it along.
+  const sag=job=>{
+    const [px,py]=job.at;
+    // What stands on the sand slides a little. Only what hangs or leans can sag.
+    if(slides(job)) ctx.translate(Math.sign(px)*site.sag*7,0);
+    else {ctx.translate(px,py-14+site.sag*9);ctx.rotate(site.sag*.75);ctx.translate(-px,-py+14);}
+  };
   ctx.fillStyle='#8a6737';
   for(const [stage,top,foot,high,low] of [[4,48,55,-76,-53],[5,40,48,-95,-70]]) {
-    const done=under(stage);
-    if(done) {ctx.beginPath();polygon(ctx,[[-top,high],[-top+2*top*done,high],[-foot+2*foot*done,low],[-foot,low]]);ctx.fill();}
+    const done=under(stage), {jobs}=hutStages[stage], bundles=jobs.filter(({front})=>front[0][0]==='thatch').length;
+    const piece=(from,to)=>{
+      if(to>from) {ctx.beginPath();polygon(ctx,[[-top+2*top*from,high],[-top+2*top*to,high],[-foot+2*foot*to,low],[-foot+2*foot*from,low]]);ctx.fill();}
+    };
+    const i=site?.loose?.[0]===stage && site.loose[1]<bundles ? site.loose[1] : -1;
+    if(i<0) {piece(0,done);continue;}
+    piece(0,i/bundles);
+    piece((i+1)/bundles,done);
+    ctx.save();sag(jobs[i]);piece(i/bundles,(i+1)/bundles);ctx.restore();
   }
   hutStages.forEach(({jobs},stage)=>jobs.forEach((job,i)=>{
     const parts=job[layer], building=stage===level && site;
@@ -789,12 +815,11 @@ function paintHut(ctx,level,layer,site,charms) {
       if(building && i===site.placed) {
         const out=1-site.fit, [px,py]=job.at;
         ctx.translate((site.from[0]-px)*out+px,(site.from[1]-py)*out+py);
-        ctx.rotate(.5*out);
+        if(parts[0][0]!=='charm') ctx.rotate(.5*out);
+        // A shell is as large as it was in his hand, and hangs smaller there against the wall.
+        if(parts[0][0]==='charm') {const size=mix(1,buildSize.shell/hungShell,out);ctx.scale(size,size);}
         ctx.translate(-px,-py);
-      } else if(site?.loose?.[0]===stage && site.loose[1]===i) {
-        const [px,py]=job.at;
-        ctx.translate(px,py-14+site.sag*9);ctx.rotate(site.sag*.75);ctx.translate(-px,-py+14);
-      }
+      } else if(site?.loose?.[0]===stage && site.loose[1]===i) sag(job);
       for(const part of parts) if(wanted(part)) drawHutPart(ctx,part);
       ctx.restore();
     }
@@ -808,13 +833,13 @@ function paintHut(ctx,level,layer,site,charms) {
 // He is in the doorway, so the eaves and the front posts belong in front of him.
 const underHisRoof=(px,py)=>Math.abs(px-hutAt[0])<30 && py<hutAt[1]+10;
 
-const buildSize={shell:.55,pebble:.6,'mat-roll':.7,'drift-pole':.95,board:.95,'dry-frond':.95,spool:.9};
+const buildSize={shell:.55,pebble:.6,'mat-roll':.8,'drift-pole':.95,board:.95,'dry-frond':.95,spool:.9};
 // Dry leaves wait out of sight behind the crown, slip out from under it when he pushes, fall in view, and
 // are picked up in front of the palm. The painted tree stays intact; he gathers its old fronds.
 function* gatherPalmFrond(s,count=1) {
   const crown=typeof palmPoint==='function' ? palmPoint(275,157) : [300,98];
   const leaves=Array.from({length:count},(_,i)=>s.add('dry-frond',crown[0]+i*6,crown[1]+i*2,
-    {s:i ? .9 : .95,a:-.08-i*.13,layer:'back',behind:'palm'}));
+    {s:.95,a:-.08-i*.13,layer:'back',behind:'palm'}));
   const lower=(x,y,a,seconds)=>leaves.map((leaf,i)=>s.to(leaf,{x:x+i*6,y,a:a-i*.08},seconds,{smooth:false}))[0];
   yield* s.go(255,385,-1,.75);
   yield* s.act(['scan',1.8,'huh'],['reach',.8]);
@@ -824,50 +849,61 @@ function* gatherPalmFrond(s,count=1) {
   yield* s.act(['offer',.6,'palm-rustle','pull'],['scan',.5]);
   leaves.forEach(leaf=>{leaf.shadow=379;});
   yield lower(303,190,.4,.9);
-  yield lower(310,270,.9,.8);
+  yield lower(322,270,.9,.8);
   // Clear of the tree, so from here they come down on this side of it.
   leaves.forEach(leaf=>{leaf.behind=null;});
-  yield lower(300,379,Math.PI/2,.7);
+  yield lower(324,379,Math.PI/2,.7);
   s.play('paper');
-  yield* s.go(325,390,-1,.65);
+  yield* s.go(260,390,1,.65);
   yield* s.act(['crouch',1,'paper']);
   leaves.forEach(leaf=>s.remove(leaf));
   s.hold(...leaves.map((leaf,i)=>['dry-frond',leaf.s,-Math.PI+.4-i*.1,[-2*i,-4*i]]));
   yield* s.act(['offer',1.1],['ready',.8]);
 }
 // Two loads from wherever the next part comes from, put down in a heap beside the hut.
+// Where the parts lie until he fits them, out of his way while he works at the near post.
+const heapAt=[hutAt[0]-102,378];
 function* fetchMaterials(s,{from,bring,jobs},heap) {
-  const [hx,hy]=[hutAt[0]-92,378], loads=from==='chest' ? 1 : from==='sea' ? Math.min(3,Math.ceil(jobs.length/2)) : 2, leafy=bring==='dry-frond';
+  const [hx,hy]=heapAt, loads=from==='chest' ? 1 : from==='sea' ? Math.min(3,Math.ceil(jobs.length/2)) : 2, leafy=bring==='dry-frond';
   let stacked=0;
   for(let load=0;load<loads;load++) {
     const count=load===loads-1 ? jobs.length-stacked : Math.ceil(jobs.length/loads);
     if(from==='sea') {
+      if(stacked) {yield* s.go(hx-24,hy-12,1,.75);yield* s.go(hx+80,hy-12,1,.75);}
       yield* s.go(690,388,1,.75);
       yield* s.act(['ready',1.6],['scan',2.6,load ? 'hum' : 'huh']);
-      const wood=s.add(bring,1010,452,{s:1,a:.2,ripple:true,bob:1.8});
-      const drift=s.to(wood,{x:800,y:424,a:-.1},s.between(20,28)*Math.max(.5,s.pace),{smooth:false});
+      // As many come in as he carries away.
+      const wood=[[0,0,0],[5,-5,.15]].slice(0,count).map(([dx,dy,a],i)=>({dx,dy,a,thing:s.add(bring,1010+dx,452+dy,{s:1,a:.2+a,ripple:!i,bob:1.8})}));
+      const washed=(x,y,a,...how)=>wood.map(one=>s.to(one.thing,{x:x+one.dx,y:y+one.dy,a:a+one.a},...how))[0];
+      const drift=washed(800,424,-.1,s.between(20,28)*Math.max(.5,s.pace),{smooth:false});
       yield* s.act(['ready',drift*.2],['scan',drift*.2,'whistle'],['ready',drift*.2,'hum'],['listen',drift*.15],['ready',drift*.25]);
       yield* s.act(['point',1.2,'hey'],['ready',.6]);
       yield* s.go(738,ground,1,.9);
       yield* s.act(['crouch',.8],['reach',1.2,'strain']);
-      wood.ripple=false;wood.bob=0;
+      for(const {thing} of wood) thing.bob=0;
       s.play('boot-water');
-      yield s.to(wood,{x:768,y:398,a:.1},1.6);
+      yield washed(768,398,-.05,1.6);
       yield* s.act(['crouch',1,'wood-drag']);
-      s.remove(wood);
+      for(const {thing} of wood) s.remove(thing);
     } else if(from==='palm' && leafy) yield* gatherPalmFrond(s,count);
     else yield* s.stash([bring,buildSize[bring],leafy ? .4 : 0]);
     s.hold([bring,buildSize[bring],leafy ? -Math.PI+.5 : -.1],
-      ...(count>1 && from!=='chest' ? [[bring,.9,leafy ? -Math.PI+.15 : .05,[-2,-4]]] : []),
-      ...(leafy && count>2 ? [[bring,.85,-Math.PI+.1,[-4,-8]]] : []));
+      ...(count>1 && from!=='chest' ? [[bring,buildSize[bring],leafy ? -Math.PI+.15 : .05,[-2,-4]]] : []),
+      ...(leafy && count>2 ? [[bring,buildSize[bring],-Math.PI+.1,[-2.6,-5.4]]] : []));
     yield* s.act(['ready',.8,from==='sea' ? 'boot-drip' : 'hum']);
-    yield* s.go(hx-26,hy+2,1,.75);
+    // From the sea he comes round behind the heap, not over it.
+    if(stacked && s.x>hx+60) {yield* s.go(hx+80,hy-14,-1,.75);yield* s.go(hx-46,hy-12,-1,.75);}
+    yield* s.go(hx-29,hy+2,1,.75);
     yield* s.act(['crouch',1.2]);
     s.hold();
     for(let i=0;i<count;i++) {
       const tilt=s.between(-.14,.14), p=jobs[jobs.length-1-stacked].bring ?? bring, frond=p==='dry-frond';
-      heap.push(s.add(p,hx+s.between(-5,5)+(frond ? 22 : 0),hy+stacked*-2.6+4,
-        {s:buildSize[p],a:frond ? Math.PI/2+tilt : tilt,layer:'back',shadow:!stacked}));
+      // Spools and shells are in a row, the next one nearest to him, the spools behind the roll of matting. All else is a heap.
+      const row=['spool','shell'].includes(bring), small=['spool','shell'].includes(p), dx=small ? 10+(p==='shell' ? 15 : 13)*(jobs.length-1-stacked) : row ? 40 : (['drift-pole','board'].includes(p) ? 24+s.between(-1.5,1.5) : 18+s.between(-4,4))+(frond ? 32 : 0);
+      // A stone for the poles lies in front of them, not under them.
+      const before=p==='pebble' && bring!=='pebble' ? 10 : 0;
+      heap.push(s.add(p,hx+dx,hy+(small ? 11 : row ? 23 : stacked*-2.6+(['drift-pole','board'].includes(p) ? 13 : 11))+before,
+        {s:buildSize[p],a:frond ? Math.PI/2+tilt : tilt,shadow:row || !heap.some(one=>one.p===p)}));
       stacked++;
     }
     s.play(leafy ? 'paper' : 'wood-thump');
@@ -875,20 +911,32 @@ function* fetchMaterials(s,{from,bring,jobs},heap) {
   }
 }
 
+// He stands with his feet clear of a post, at the length of his arm and the hammer. What is up in the roof he takes from below.
+const hutReach=(stage,job)=>job.at[1]>=-50 && (job.bring ?? stage.bring)==='drift-pole' ? 50 : 27;
+
 // One part from the heap to its place.
 function* fitPart(s,stage,i,heap) {
   const job=stage.jobs[i], [jx,jy]=job.at, side=jx>0 ? -1 : 1, bring=job.bring ?? stage.bring, leafy=bring==='dry-frond';
-  yield* s.go(hutAt[0]-92-26,380,1,.85);
-  yield* s.act(['crouch',1.1]);
-  const next=heap.pop();
-  if(next) s.remove(next);
-  s.hold([bring,buildSize[bring],leafy ? -Math.PI+.4 : -.05]);
+  const next=heap.pop(), turn=leafy ? -Math.PI+.4 : -.05, grip=placeHeld(bring,'ground',0,buildSize[bring],turn);
+  // Spools stand in a row, so he goes to the next one. And he goes so near that his hand is at what he takes.
+  const beside=bring==='spool' && next ? next.x-(next.p==='spool' ? 36 : 45) : heapAt[0]-(['drift-pole','board'].includes(bring) ? 22 : 26);
+  // A long pole would lie across his feet then: he takes that by its end and draws it to him.
+  const long=['drift-pole','board'].includes(bring);
+  yield* s.go(next && !leafy && !long ? Math.max(beside,next.x-grip.x-3) : beside,next && !leafy && !long ? 382 : long ? 379 : 380,1,.85);
+  yield* s.act(['crouch',next ? .65 : 1.1]);
+  if(next) {
+    // He draws it to him over the sand. It does not hop into his hand.
+    yield s.to(next,{x:s.x+grip.x*s.face,y:s.y+grip.y,a:grip.angle+(leafy ? 2*Math.PI : 0)},.45);
+    s.remove(next);
+  }
+  s.hold([bring,buildSize[bring],turn]);
   s.play(leafy ? 'paper' : 'wood-thump');
-  yield* s.go(hutAt[0]+jx-side*27,hutAt[1]+(jy<-40 ? 14 : 18),side,.6);
+  yield* s.go(hutAt[0]+jx-side*hutReach(stage,job),hutAt[1]+(jy<-40 ? 14 : 18),side,.6);
   yield* s.act(['offer',s.between(.8,1.6)]);
-  const high=jy<-50, pose=high ? 'high' : jy<-24 ? 'reach' : 'crouch';
+  const high=jy<-50, post=hutReach(stage,job)>40, pose=high ? 'high' : jy<-24 || post ? 'reach' : 'crouch';
   s.strike(pose);
-  s.hut.from=[s.x-hutAt[0]+24*side,s.y-hutAt[1]-(high ? 74 : jy<-24 ? 50 : 8)];
+  // It sets off from his hands, not from his face.
+  s.hut.from=[s.x-hutAt[0]+(pose==='reach' ? 42 : 24)*side,s.y-hutAt[1]-(high ? 74 : jy<-24 || post ? 50 : 8)];
   s.hold();
   s.hut.fit=.001;
   yield s.to(s.hut,{fit:1},high ? 1.5 : 1.1);
@@ -914,6 +962,7 @@ function* fitPart(s,stage,i,heap) {
 
 pastimes.set('A roof of his own',{
   length:{relaxed:9,lively:7,wild:6},
+  sand:[470,660],
   when:hutIsDue,
   *play(s) {
     const slow=Math.max(.5,s.pace), [hx,hy]=hutAt;
@@ -943,7 +992,7 @@ pastimes.set('A roof of his own',{
         s.to(s.hut,{sag:1},.7);
         yield* s.act(['ready',.7],['scan',1.2,'gasp'],['wide',1.3,'grumble'],['ready',1]);
         const job=stage.jobs[i], side=job.at[0]>0 ? -1 : 1;
-        yield* s.go(hx+job.at[0]-side*27,hy+14,side,.9);
+        yield* s.go(hx+job.at[0]-side*hutReach(stage,job),hy+14,side,.9);
         s.strike(job.at[1]<-50 ? 'high' : 'reach');
         s.play('strain');
         yield s.to(s.hut,{sag:0},1.6);
@@ -951,7 +1000,8 @@ pastimes.set('A roof of his own',{
         s.play(stage.bring==='dry-frond' ? 'rope-creak' : 'wood-thump');
         yield* s.act(['reach',1],['ready',1.4,'sigh']);
       } else if(i%3===2 && i<stage.jobs.length-1) {
-        yield* s.go(hx-30,ground,1,.8);
+        // From here he walks behind the heap, not through it.
+        yield* s.go(hx-20,380,1,.8);
         yield* s.act(['ready',3*slow],['scan',2],['ready',1.4,s.choose(['hum','whistle','mutter'])]);
       }
     }
@@ -973,12 +1023,22 @@ pastimes.set('A roof of his own',{
   },
 });
 
+// In and out between the front posts, never through one of them.
+function* intoTheHut(s) {
+  yield* s.go(hutAt[0]-4,hutAt[1]+30,1,.75);
+  yield* s.go(hutAt[0]-4,hutAt[1]+4,1,.6);
+}
+function* outOfTheHut(s) {
+  yield* s.go(hutAt[0]-4,hutAt[1]+30,1,.6);
+}
+
 function* tryTheRoof(s) {
   const slow=Math.max(.5,s.pace);
-  yield* s.go(hutAt[0]-4,hutAt[1]+7,1,.75);
+  yield* intoTheHut(s);
   yield* s.act(['ready',2],['crouch',.8],['rest',3],['gaze',5*slow,'huh'],['rest',4*slow],['gaze',3,'laugh']);
   yield* siftSand(s);
   yield* s.act(['ponder',4],['rest',4*slow,'sigh'],['crouch',.8],['ready',1]);
+  yield* outOfTheHut(s);
   yield* s.go(hutAt[0]-40,386,1,.75);
 }
 

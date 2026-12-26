@@ -20,6 +20,18 @@ function polygon(ctx, points) {
   ctx.closePath();
 }
 
+// How far a point is from the beach, and 0 on it. Beyond a few pixels a thing is in the water, and floats or stands in it.
+function offSand(x,y) {
+  let within=false, far=Infinity;
+  sand.forEach(([ax,ay],i)=>{
+    const [bx,by]=sand[(i+1)%sand.length], dx=bx-ax, dy=by-ay;
+    if(ay>y!==by>y && x<ax+dx*(y-ay)/dy) within=!within;
+    const along=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+    far=Math.min(far,Math.hypot(ax+dx*along-x,ay+dy*along-y));
+  });
+  return within ? 0 : far;
+}
+
 // A front takes its time. The envelope below is written for one of 158 seconds.
 const frontStretch = 2.5;
 const weatherPeriod = 158*frontStretch;
@@ -110,7 +122,7 @@ function advanceWeatherPhases(previous, previousTime, time, {gust,wind}) {
   ]));
 }
 
-function drawOcean(ctx, texture, time, weather, phases) {
+function drawOcean(ctx, texture, time, weather, phases, light) {
   ctx.save();
   ctx.beginPath();
   polygon(ctx,beachOutline);
@@ -148,6 +160,22 @@ function drawOcean(ctx, texture, time, weather, phases) {
     ctx.bezierCurveTo(x+w*.35,y-2.2*depth,x+w*.8,y-1.7*depth,x+w,y+.2);
     ctx.stroke();
   }
+  if(light?.seaMix>.01) {
+    // The sea takes the hue of the sky over it. The waves above keep well clear of the palm and the rocks, but the
+    // hue goes right up to them, or a bright rim of day would be left there.
+    ctx.restore();
+    ctx.save();
+    for(const shape of [sand,...(typeof seaSolids==='undefined' ? [] : seaSolids)]) {
+      ctx.beginPath();polygon(ctx,beachOutline);polygon(ctx,shape);ctx.clip('evenodd');
+    }
+    const hue=light.seaHue.map(value=>value*170);
+    ctx.globalCompositeOperation='color';
+    ctx.fillStyle=rgb(hue,light.seaMix);
+    ctx.fillRect(0,253,960,287);
+    ctx.globalCompositeOperation='multiply';
+    ctx.fillStyle=rgb([1,1,1].map(()=>255*(1-.3*light.night)));
+    ctx.fillRect(0,253,960,287);
+  }
   ctx.restore();
 }
 
@@ -163,13 +191,19 @@ function drawBreakers(ctx,time,weather,phases,liveSea) {
       x+Math.sin(time*1.6+i*.8)*1.5,
       y+approach*(13+weather.wind*8)-wash*(4+weather.gust*5)+Math.sin(i*.84+time*1.9)*2.65,
     ]);
-    ctx.strokeStyle='rgba(165,225,197,'+(alpha*.45)+')';
+    // It runs out toward both ends of the beach, where the painted sea goes on, and never stops at a line.
+    const runningOut=(rgb,strength)=>{
+      const from=tideline[0][0], to=tideline.at(-1)[0], along=ctx.createLinearGradient(from,0,to,0);
+      for(const [at,share] of [[0,0],[.07,1],[.86,1],[1,0]]) along.addColorStop(at,`rgba(${rgb},${strength*share})`);
+      return along;
+    };
+    ctx.strokeStyle=runningOut('165,225,197',Math.max(0,alpha*.45));
     ctx.lineWidth=3+wash*7;
     ctx.beginPath();
     points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
     ctx.stroke();
     ctx.lineWidth=1+wash*2.25;
-    ctx.strokeStyle='rgba(242,255,231,'+alpha+')';
+    ctx.strokeStyle=runningOut('242,255,231',Math.max(0,alpha));
     ctx.stroke();
     if(wash>.04) for(let i=1;i<points.length-1;i++) {
       const [x,y]=points[i];
@@ -177,7 +211,7 @@ function drawBreakers(ctx,time,weather,phases,liveSea) {
       for(let n=0;n<5;n++) {
         const wave=Math.sin(n*8.27+i*2.1+time*2);
         ctx.fillStyle='rgba(246,255,239,'+(wash*(.13+n*.065))+')';
-        ctx.fillRect(x+wave*spread,y+Math.sin(n*3+time*3)*wash*5,1+n*.41,1+wash*.6);
+        ctx.beginPath();ctx.ellipse(x+wave*spread,y+Math.sin(n*3+time*3)*wash*5,(1+n*.41)*.6,(1+wash*.6)*.55,0,0,7);ctx.fill();
       }
     }
   }
@@ -204,7 +238,8 @@ const cloudBanks = [
 ];
 // The dark bank only comes with the heaviest rain. It blows in from the left edge and leaves
 // on the right, both off screen, so it never has to appear or vanish in view.
-const frontBank={tile:3,width:590,y:44,opacity:.95,enters:4,leaves:150};
+const frontBank={tile:3,width:590,y:44,opacity:.95,enters:4,leaves:150,pace:11.4};
+const fastestCloud=Math.max(...cloudBanks.map(({speed})=>speed));
 // The same number always gives the same answer, so a cloud keeps its shape while it crosses.
 const cloudChance=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
 
@@ -245,7 +280,9 @@ function drawOvercast(ctx,weather) {
   ctx.fillRect(0,0,960,253);
 }
 
-function drawWeather(ctx,time,weather,layer,phases) {
+// "light" is lightNow's answer. What blows past in front is painted after the night is laid over the picture,
+// so it has to bring the dark with it, or the leaves glow. Rain still catches a little of the sky.
+function drawWeather(ctx,time,weather,layer,phases,light) {
   const {wind,rain,passing,gust}=weather;
   const leafTime=phases ? phases.leaf : time*(.54+wind*.8);
   if(layer==='sky') {
@@ -255,19 +292,25 @@ function drawWeather(ctx,time,weather,layer,phases) {
     }
     return;
   }
+  const seen=(color,by,least=0)=>{
+    const gray=(color[0]+color[1]+color[2])/3, fade=light?.fade ?? 0;
+    return color.map((value,i)=>Math.round((value+(gray-value)*fade)*Math.min(1,least+(1-least)*(by ? by[i] : 255)/255))).join();
+  };
+  // The leaves are seen against the sky.
+  const leaf=seen([132,148,58],light?.low), drop=seen([218,235,244],light?.ground,.3), ring=seen([205,235,238],light?.ground,.3);
   // Leaves and salt spray travel through the same wind field as the slanted rain.
   for(let i=0;i<12;i++) {
     const p=loopPhase(leafTime+i*.59,7+i%3);
     const a=Math.sin(p*Math.PI)*(.14+gust*.74);
     const x=221+p*(130+i%4*50)+Math.sin(i+time*2.3)*3;
     const y=155+i%5*13+p*(71+i*3)+Math.sin(time*2+i)*7;
-    ctx.fillStyle='rgba(132,148,58,'+a+')';
+    ctx.fillStyle='rgba('+leaf+','+a+')';
     ctx.beginPath();
     ctx.ellipse(x,y,2.25,1.15,time*4+i,0,Math.PI*2);
     ctx.fill();
   }
   if(rain<.02) return;
-  ctx.strokeStyle='rgba(218,235,244,'+(.34*rain)+')';
+  ctx.strokeStyle='rgba('+drop+','+(.34*rain)+')';
   ctx.lineWidth=1.0;
   ctx.beginPath();
   for(let i=0;i<128;i++) {
@@ -281,7 +324,7 @@ function drawWeather(ctx,time,weather,layer,phases) {
     const p=loopPhase(time+i*.271,.84);
     const x=52+(i*137.1)%857;
     const y=416+(i*23.13)%109;
-    ctx.strokeStyle='rgba(205,235,238,'+(.41*rain*(1-p))+')';
+    ctx.strokeStyle='rgba('+ring+','+(.41*rain*(1-p))+')';
     ctx.beginPath();
     ctx.ellipse(x,y,1+p*4,.4+p*1.25,0,0,Math.PI*2);
     ctx.stroke();

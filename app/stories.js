@@ -34,32 +34,99 @@ const storyHeads = {
   rest:[-2,-60], gaze:[-2,-60], ponder:[-2,-60], meditate:[-2,-60], cupped:[-4,-61],
 };
 
-// How far each real hat comes down over the hair, so that it is worn and not balanced on top. Standing,
-// then with his head lower and forward on the ground. Hoods and helmets are painted to fit and stay put.
-const hatDepth={'straw-hat':[7,9.2],'wizard-hat':[6.5,8.5],'santa-hat':[7,8.5],'green-hat':[6.5,8.5],nightcap:[7,8.5],
-  crown:[6,7.5],antennae:[4.5,6]};
-// How far his head tips in the in-between pictures, forward being positive. Whatever he wears on it tips along.
-const headTurns={bend:.06,'bend-deep':.16,'grip-close':.2,rising:.14,'lower-seat':.1,'hammer-down':.13,'hammer-rebound':.12,
-  'push-brace':.1,'push-lean':.1,'nod-off':.2,'head-down':.4,'wake-seat':.12,'stretch-seat':-.25,'yawn-seat':-.08};
-const headTurnAt=new Map(Object.entries(headTurns).map(([name,turn])=>[storyPoses[name].join(''),turn]));
-// Where a hat goes from the top of his hair, and how it leans when his head does.
-function seatHat(p,story,[ox,oy]=[0,0]) {
-  const depth=hatDepth[p];
-  const [book,frame]=story?.pose ?? [], tip=story?.walking || story?.turning ? 0 : headTurnAt.get(book+frame) ?? 0;
-  if(tip) {
-    const c=Math.cos(tip), n=Math.sin(tip), [x,y]=depth ? [.5,depth[0]] : [ox,oy];
-    return [x*c-y*n,x*n+y*c,tip];
-  }
-  if(!depth) return [ox,oy,0];
-  const low=!story?.walking && !story?.turning && book==='ground';
-  const lean=!low ? 0 : frame===5 ? .24 : frame===4 ? .16 : ({7:-.2,8:.2}[frame] ?? 0);
-  return [(low ? 1 : .5)+lean*6,depth[low ? 1 : 0]-(story?.walking && p==='straw-hat' ? 2 : 0),lean];
+// The middle of his face in every painting of him and how far his head tips in it, forward being positive. From his feet,
+// facing right, on the picture as it is shown. They are measured on the paintings. In head-down and in the picture from
+// the front it cannot, so those two were placed by hand. Whatever he wears is seated by this and never by the tips of his
+// hair. The fourth number is how far a hat sits back on a bowed head, where more of its crown is to be seen.
+// An added pose gets its own from addPoses.
+const faceAt={
+  hands0:[2,-69,0], hands1:[17.9,-57.1,0.14], hands2:[-1.3,-67.1,-0.14], hands3:[-4.8,-64.3,-0.02], hands4:[17.2,-64.3,0.07], hands5:[0.4,-69.2,-0.21],
+  play0:[0.1,-69.7,0.01], play1:[-0.1,-69.9,-0.02], play2:[0.4,-70.3,0], play3:[6,-71.2,0], play4:[-1.5,-71.1,-0.03], play5:[1.8,-69.4,-0.04],
+  ground0:[7.8,-41.3,0.29], ground1:[-1.9,-42.4,0.24], ground2:[5.1,-43.2,0.12], ground3:[14.3,-42,0.57,1], ground4:[11.1,-40.7,0.63,1.5], ground5:[-0.3,-41.4,0.89,2],
+  moveDown0:[13.6,-66.1,0.12], moveDown1:[16.2,-54.5,0.26], moveDown2:[10.9,-44.4,0.36], moveDown3:[15,-55.7,0.21], moveDown4:[7.8,-51.3,0.18], moveDown5:[-2.9,-47.9,0.1],
+  moveArms0:[0.5,-70.4,-0.02], moveArms1:[-0.3,-71.2,-0.04], moveArms2:[5.2,-70.3,-0.06], moveArms3:[-0.4,-70.3,-0.05], moveArms4:[0,-69.5,-0.05], moveArms5:[0,-70,-0.1],
+  moveWork0:[-1.3,-63.4,-0.03], moveWork1:[16.8,-63.6,0.07], moveWork2:[7,-63.7,0.19], moveWork3:[8.2,-63.3,0.17], moveWork4:[12.6,-61.3,0.17], moveWork5:[17.8,-62.4,0.12],
+  moveRest0:[6.8,-43,0.3], moveRest1:[5.6,-36.9,0.96,4], moveRest2:[5.9,-42.4,0.22], moveRest3:[-3.9,-45.8,-0.33], moveRest4:[1.7,-44.6,-0.14], moveRest5:[1.6,-63.9,-0.05],
+  fishing0:[6,-68,0.04], fishing1:[-1.6,-61.7,-0.05], fishing2:[5.7,-68.3,-0.13], fishing3:[2,-70.1,0.04],
+  front0:[.3,-69,0],
+};
+// Points on his head, from the middle of his face and with his head level: where the edge of a hat runs from the side and
+// from the front, and how it slopes. It clears his brow and passes just over his ear.
+const brimLine={side:[-3,-7.4,-.17],front:[0,-7,0]};
+// How each thing sits. "at" is the spot of its painting that goes on "on", a point on his head, which is the middle of the
+// brim line if nothing is said. "tilt" is how far the painting has to be turned to lie level on that line. "hair" is how
+// far above the line his hair ends under it, and without it all of his hair shows. "size" is for what has only one.
+// "follow" is how much of the tilt of his head it takes on: a gull stands upright and the helmet rests on his shoulders.
+const hatFits={
+  'straw-hat':{at:[0,1.2],hair:1.4},
+  'wizard-hat':{at:[-.2,1.6],hair:1.4},
+  'santa-hat':{at:[2.7,1.4],tilt:-.06,hair:2},
+  'green-hat':{at:[-.2,1.4],hair:1.4},
+  nightcap:{at:[4.2,.6],tilt:-.06,hair:2},
+  crown:{at:[0,3.2],hair:4},
+  antennae:{at:[-.5,-7.2],on:[-3,-12.2]},
+  bucket:{at:[0,-6.7],hair:3.4},
+  // On his head like the hood of a cloak, or blown over all of it.
+  'head-scarf':{at:[0,0],on:[0,0],hair:3,size:1},
+  'cloth-over':{at:[0,0],on:[0,0],hair:3,size:1},
+  sail:{at:[0,0],on:[-2,-6]},
+  book:{at:[0,0],on:[0,-6]},
+  'gull-rest':{at:[-.5,0],on:[-3.5,-12],follow:0},
+  // Painted round his head in the standing picture, so they go where they were painted.
+  hood:{at:[4,13],on:[0,0],hair:1},
+  'hero-mask':{at:[3,13.7],on:[0,0]},
+  'space-helmet':{at:[0,10],on:[-1.5,-2.2],follow:.35},
+};
+for(const name of ['capybara-hood','capybara-yuzu','tanuki-hood','statue-hood','shark-hood']) hatFits[name]=hatFits.hood;
+// Hands that are in front of whatever he has on his head, by picture.
+const handsOverHat={
+  moveRest3:[[[-20.2,-64.4],[-16.5,-64.7],[-14.6,-63.1],[-14.3,-60.4],[-15.1,-57.6],[-17.3,-56],[-17.5,-54.9],[-16.2,-53.1],[-14.4,-50.4],[-13.6,-48.6],[-12,-48.9],[-11,-45.8],[-12.2,-43.3],[-15.4,-40.4],[-19.7,-39.8],[-21.4,-42.6],[-22.4,-45],[-21.5,-48],[-23.3,-53.5],[-24.2,-58.5],[-23.4,-62]],[[3.8,-61.3],[4.5,-63.3],[7.6,-64.7],[11.7,-62.6],[12.4,-59.5],[11.5,-56.7],[12,-48.5],[4.2,-49],[5.8,-56.7],[4,-59]]],
+  play2:[[[-16.7,-87],[-15.3,-86.3],[-16,-84],[-13,-84],[-12.6,-82.9],[-14.6,-81.8],[-12.6,-80.9],[-13,-79.3],[-15.1,-78.8],[-16.5,-76.3],[-18,-75.6],[-18,-68.6],[-16.4,-67.9],[-13.9,-66.4],[-13.9,-65],[-15.4,-62.1],[-16.4,-60],[-20,-58.2],[-24.3,-61.7],[-23.9,-65],[-23.2,-69.3],[-21.4,-77.9],[-20.3,-82],[-18.5,-85.2]]],
+  play5:[[[-10.5,-73.3],[-8.9,-74.9],[-6.2,-74.9],[-5.9,-72.6],[-5.9,-70.8],[-4.8,-67.6],[-5.1,-65.1],[-7.6,-60.1],[-11.6,-54.4],[-15.9,-50.4],[-20.1,-52.9],[-21.2,-58.3],[-18.4,-62.9],[-14.4,-63.6],[-11.9,-64.7],[-10.1,-65.8],[-11.4,-69.7]]],
+  hands3:[[[-27.5,-68.4],[-26.4,-70.6],[-22.1,-72.1],[-20,-71.3],[-19.4,-69.7],[-20.4,-68.8],[-22,-67.4],[-20,-67],[-20,-65.4],[-22.9,-64.5],[-25,-63.8],[-25.4,-59.5],[-36,-55],[-36,-66]]],
+  moveWork3:[[[-16.6,-74.2],[-14.3,-78.1],[-12.1,-79.1],[-10.2,-78.3],[-8.4,-76.4],[-7.6,-74.1],[-8.4,-72.4],[-10.4,-70.3],[-12.4,-70.1],[-13.9,-68.1],[-14.9,-66.4],[-19,-59],[-30,-58],[-30,-74]]],
+  ground3:[[[-4.6,-61.3],[-1.9,-64],[1.5,-62.9],[2.7,-61.4],[3.7,-59.7],[2.9,-58],[0.8,-56.6],[-1.4,-55.1],[-3.5,-55.1],[-5.3,-52.4],[-4.9,-50.6],[-5.6,-49.3],[-9.6,-48.4],[-16,-52],[-15.3,-54],[-8.9,-59.1]]],
+  moveRest5:[[[3.7,-77],[4.6,-78.3],[6.5,-78.8],[9.2,-78.2],[12.4,-75.6],[15.1,-72.5],[19.2,-67.9],[19.9,-66.5],[18.7,-63.4],[16,-63.6],[12.8,-65.2],[10.5,-69.3],[9.6,-70.7],[6.9,-71],[5.1,-72.5],[4.2,-73.8],[3.6,-75.4]]],
+  hands5:[[[2.3,-79.7],[3.5,-81],[6.2,-81.5],[9.4,-81.5],[12.5,-80.1],[15.7,-77.6],[18.9,-74.2],[20.7,-71.5],[20.7,-69.2],[18.5,-66.9],[14.4,-68.3],[12.8,-71.9],[11,-75.5],[9.4,-75.3],[5.3,-76.5],[4.6,-77.4],[5.3,-78],[3.5,-79]],[[12.9,-71.5],[20.8,-72.4],[22.7,-70],[22.1,-66],[20.3,-62.7],[12,-55.6],[10,-55],[8.5,-58.5],[9,-63],[10.5,-67]]],
+  hands2:[[[13,-82],[26,-88],[26,-66],[16,-62],[9,-54.5],[9,-57],[8.3,-61],[8.2,-67.2],[12.1,-70.4],[13.6,-74]]],
+  moveArms2:[[[19.5,-82],[30,-88],[30,-66],[21,-62],[17,-58.8],[13,-59.5],[13.5,-61],[14.8,-64],[14.8,-69.3],[16.1,-69.3],[18.6,-73.6],[18.8,-77]]],
+  moveArms3:[[[11.5,-81],[26,-86],[26,-66],[18,-60],[10,-56.5],[9,-59],[9,-64.5],[9.4,-66.4],[12,-68.6],[14.6,-72.5],[12,-76]]],
+  moveArms1:[[[8.6,-82],[18,-82],[18,-60],[10,-60],[8.6,-74]]],
+};
+const onHead=([x,y,turn],[px,py])=>{const c=Math.cos(turn), n=Math.sin(turn);return [x+px*c-py*n,y+px*n+py*c];};
+// All of the head a hat covers, from its brow to the back, on a line "above" the edge of the hat: the hair that has to go.
+function hairUnder(fit,face,front) {
+  const [lx,ly,slope]=front ? brimLine.front : brimLine.side, line=at=>ly-fit.hair+(at-lx)*Math.tan(slope), back=face[3] ?? 0;
+  // The hat sits further back on a bowed head and his forehead stays where it is.
+  const brow=back<2 ? [[5.6-back,line(5.6)],[6-back,-6.3]] : [[1.6,Math.min(-11,line(1.6))],[4.4,-8.9],[6.4,-8.3],[6.6,-6.5]];
+  const behind=back<2 || fit.on ? [[-19.6-back,-1+back*.8],[-14.8-back,-3.7+back*.4]] : [[-19.6-back,-6],[-16.2-back,-6]];
+  return (front ? [[-15,-2],[-10,line(-10)],[10,line(10)],[15,-2],[15,-32],[-15,-32]] :
+    [...behind,[-10.5-back,line(-10.5)],...brow,[12,back<2 ? -5.2 : -8.5],[12,-32],[-19.6-back,-32]]).map(p=>onHead(face,p));
+}
+// Where his face is in what is shown of him now. The stage says so in story.face (faceNow in shore.js), which also knows his
+// breath, his step and his tilted head. Anywhere else it is the picture of his pose.
+function faceOf(story) {
+  if(story?.faceAt) return story.faceAt;
+  return faceAt[story?.turning ? 'front0' : (story?.pose ?? ['hands',0]).join('')] ?? faceAt.hands0;
+}
+// Some things have a painting of their own for when they are on him, or for when he faces you.
+const wornArt=(p,story)=>(story?.turning || story?.fromFront) && keepsakeArt[p+'-front'] ? p+'-front' : keepsakeArt[p+'-worn'] ? p+'-worn' : p;
+// Where a thing on his head goes, from the top of his hair, and how it leans with his head.
+function seatHat(p,story,{s=1,a=0}={}) {
+  const fit=hatFits[p], face=faceOf(story), front=face===faceAt.front0 || story?.fromFront, [tx,ty]=story?.head ?? storyHeads.ready;
+  if(!fit) return [0,0,0];
+  const [lx,ly,slope]=front ? brimLine.front : brimLine.side;
+  const lean=face[2]*(fit.follow ?? 1)+(fit.on ? 0 : slope)+(fit.tilt ?? 0), size=Math.abs(fit.size ?? s);
+  const [px,py]=onHead(face,fit.on ?? [lx-(face[3] ?? 0),ly]), c=Math.cos(lean+a), n=Math.sin(lean+a), [ax,ay]=fit.at;
+  return [px-(ax*c-ay*n)*size-tx,py-(ax*n+ay*c)*size-ty,lean];
 }
 
 // Whether there is anything in his hands for him to be looking at.
 function handsFull(kind,time,extra) {
-  // The rod and the straw hat in these four are drawn by the scene itself.
-  if(['fish_land','boot_land','crabline','hat_break'].includes(kind)) return true;
+  // The rod in these three and the straw hat are drawn by the scene itself.
+  if(['fish_land','boot_land','crabline'].includes(kind)) return true;
+  // While the wind has the hat his hands are empty.
+  if(kind==='hat_break') return time<4.15 || time>=6.7;
   if(extra?.pose && gripActions.has(extra.action.name) && extra.props?.some(p=>!stationaryProps.has(p))) return true;
   return (keyframedBeats.get(kind) ?? []).some(({hold,k})=>hold && time>=hold[0] && time<hold[1] ||
     k?.some(([at,px],i)=>px==='hand' && time>=at-.05 && time<(k[i+1]?.[0] ?? at+.4)));
@@ -118,6 +185,38 @@ function storyPoseAt(poses,time) {
   return storyPoses[poses.findLast(([start])=>time>=start)[1]];
 }
 
+// Every pose of a story in the order it is seen, the added actions among them: [start, pose, which way he faces].
+// Seams between the story and an action change his pose like any other moment does.
+const poseTracks=new Map();
+function poseTrack([kind,steps]) {
+  if(poseTracks.has(kind)) return poseTracks.get(kind);
+  const spans=typeof catalogPolish==='undefined' ? [] : catalogPolish.get(kind)?.spans ?? [], all=[];
+  const stepAt=time=>steps.findLast(([start])=>time>=start) ?? steps[0];
+  // What he takes in his hand decides whether he bends down for it.
+  for(const span of spans) handledSprite({kind,extra:{span}});
+  const later=time=>spans.reduce((sum,{at,duration})=>sum+(at<=time ? duration : 0),0);
+  for(const [start,pose,face=1] of steps) all.push([start+later(start),pose,face,start]);
+  for(const {at,start,duration,actions} of spans) {
+    const [,pose,face=1]=stepAt(at);
+    for(const action of actions) action.poses.forEach((each,i)=>all.push([start+action.start+(action.changes[i-1] ?? 0),each,face]));
+    // Two actions can follow each other at one point of the story.
+    if(!spans.some(other=>other.at===at && other.start>start)) all.push([start+duration,pose,face]);
+  }
+  all.sort((a,b)=>a[0]-b[0]);
+  // An action that begins just after a pose would leave that pose on the stage for a picture or two. It is not seen at all.
+  const track=[];
+  all.forEach((each,i)=>{
+    const last=track.at(-1);
+    if((last || heightOf(each[1])!=='stand') && all[i+1] && all[i+1][0]-each[0]<.2 && each[2]===(last ?? all[i+1])[2] || last?.[1]===each[1] && last[2]===each[2]) return;
+    track.push(each);
+  });
+  // Before he turns round he gets up. There is no painting of him turning on the sand.
+  for(let i=track.length-1;i>0;i--) if(track[i][2]!==track[i-1][2] && heightOf(track[i-1][1])!=='stand' && track[i][0]-track[i-1][0]>.9)
+    track.splice(i,0,[track[i][0]-.35,'ready',track[i-1][2]]);
+  poseTracks.set(kind,track);
+  return track;
+}
+
 function storyState(name,time) {
   const plan=stories.get(name);
   if(!plan || time<0) return null;
@@ -125,36 +224,34 @@ function storyState(name,time) {
   const extra=typeof addedSceneAction==='function' ? addedSceneAction(plan[0],time) : null;
   time=extra?.storyTime ?? time;
   const step=plan[1].findLast(([start])=>time>=start);
-  let poseName=extra?.pose ?? step[1];
+  // The script's clock and prop cues do not move. Only a sufficiently long pose borrows its first moments.
+  const track=poseTrack(plan);
+  let at=Math.max(0,track.findLastIndex(([start])=>elapsed>=start-1e-6));
+  // To the last digit the props' clock decides whether a pose of the story has begun.
+  if(at && !extra?.pose && time<track[at][3]) at--;
+  const wanted=track[at][1];
+  let poseName=wanted;
   const holding=handsFull(plan[0],time,extra);
   if(poseName==='sit' && !holding) poseName='rest';
-  const index=plan[1].indexOf(step), before=plan[1][index-1], next=plan[1][index+1];
-  // The script's clock and prop cues do not move. Only a sufficiently long pose borrows its first moments.
-  let prior=before?.[1], age=time-step[0], duration=next ? next[0]-step[0] : Infinity;
-  if(extra?.pose) {
-    const action=extra.action, index=action.changes.findLastIndex(at=>extra.phase>=at)+1;
-    prior=index>0 ? action.poses[index-1] : undefined;
-    age=extra.poseAge;
-    duration=(action.changes[index] ?? action.length)-(action.changes[index-1] ?? 0);
-  }
-  if(prior && (extra?.pose || (before[2] ?? 1)===(step[2] ?? 1)) && typeof standardMove==='function') {
-    let move=standardMove(prior,poseName,holding,duration);
+  const [since,,face]=track[at], [,prior,priorFace]=track[at-1] ?? [0,'ready',face];
+  // He swings through the front view when he looks back over his shoulder, and goes down after that. With something
+  // in his hand he does not: both hands are on his hips in that painting.
+  const turnTime=typeof standardMoves==='undefined' ? .11 : standardMoves.turn.frames[0][1], turned=priorFace!==face, front=turned && !holding;
+  const age=Math.max(0,elapsed-since-(front ? turnTime : 0)), turning=front && elapsed-since<turnTime;
+  if(typeof standardMove==='function') {
+    let move=standardMove(turned ? 'ready' : prior,poseName,holding,(track[at+1]?.[0] ?? Infinity)-since-(front ? turnTime : 0));
     const hat=(keyframedBeats.get(plan[0]) ?? []).find(({wear})=>wear && time>=wear[0] && time<wear[1]);
     if(hat) move=hatSafeMove(move,hat.p);
-    poseName=movePicture(move,age,poseName);
+    poseName=turning && heightOf(wanted)!=='stand' ? 'ready' : movePicture(move,age,poseName);
   }
   const pose=storyPoses[poseName];
-  const face=step[2] ?? 1;
-  // Swing through the front view when he looks back over his shoulder.
-  const turnTime=typeof standardMoves==='undefined' ? .11 : standardMoves.turn.frames[0][1];
-  const turning=!extra?.pose && Boolean(before) && (before[2] ?? 1)!==face && time-step[0]<turnTime;
   const [dx,dy]=bodyOffsetAt(plan[0],time);
   const [book,frame]=pose;
   const [handX,handY]=grips[book][frame];
   const lean=plan[0]==='gambit' ? 7*Math.max(
     Math.sin(Math.PI*ease((time-3.2)/.8)),Math.sin(Math.PI*ease((time-6.6)/1.0)),
   ) : 0;
-  return {kind:plan[0],pose,grip:[(handX+lean)*face,handY],time,elapsed,lean,face,turning,dx,dy,extra,
+  return {kind:plan[0],wanted,holding,poseBegan:since,poseEnds:track[at+1]?.[0] ?? Infinity,pose,grip:[(handX+lean)*face,handY],time,elapsed,lean,face,turning,dx,dy,extra,
     sincePose:extra?.poseAge ?? time-step[0],head:storyHeads[turning ? 'ready' : poseName]};
 }
 
@@ -178,16 +275,30 @@ function drawSandWriting(x,y,t,hand) {
   }
 }
 
-function drawTangledLine(t,x,y,hand,opacity,tip) {
+// The rod in his hand in a pose or on a walk that has no painting with a rod.
+function drawLooseRod(ctx,scene,hand,angle,opacity) {
+  const flip=scene.flip ?? 1, {x:px,y:py,angle:turn,cover}=scene.holdAt?.('rod',1.06,angle) ?? {...hand,angle};
+  const paint=pen=>drawProp(pen,'rod',px,py,1.06*flip,turn*flip,opacity);
+  paint(ctx);
+  joinHim(ctx,'rod',px,py,paint);
+  if(cover) scene.drawFingers?.(ctx,cover);
+}
+
+function drawTangledLine(scene,t,x,y,hand,opacity,tip) {
   const pull=ease((t-2.5)/1.18)*(1-ease((t-4.1)/.8));
   const angle=.48-pull*.88+(t>5.84?Math.sin(t*16)*.16*(1-ease((t-5.84)/2)):0);
-  if(!tip) drawProp(ctx,'rod',hand.x,hand.y,1.06,angle,opacity);
-  const tipX=tip?.x ?? hand.x+1.06*(29*Math.cos(angle)+23*Math.sin(angle));
-  const tipY=tip?.y ?? hand.y+1.06*(29*Math.sin(angle)-23*Math.cos(angle));
-  if(t<.95 || t>8.65) return;
+  if(!tip) {
+    drawLooseRod(ctx,scene,hand,angle,opacity);
+  }
+  const flip=scene.flip ?? 1, held=scene.holdAt?.('rod',1.06,angle) ?? {...hand,angle};
+  const {x:tipX,y:tipY}=tip ?? rodEndAt(held.x,held.y,1.06,held.angle,flip);
+  // Wound in again as soon as he has the cloth.
+  if(t<.95 || t>7.12) return;
   const flight=ease((t-.95)/.74);
   const release=ease((t-5.89)/.91), wind=Math.sin(t*16)*pull*4;
-  const snagX=mix(x+69,hand.x,release),snagY=mix(y-31,hand.y+13,release);
+  // The hook sits in the cloth until he has it in his hand.
+  const caught=settledSprites('tangled_line').find(({p})=>p==='cloth'), cloth=t<7.12 && sampleBeatKeys(caught.k,t);
+  const snagX=cloth ? x+cloth[0] : mix(x+72,hand.x,release),snagY=cloth ? y+cloth[1]+2 : mix(y-7,hand.y+13,release);
   const endX=mix(tipX,snagX,flight),endY=mix(tipY,snagY,flight)-Math.sin(flight*Math.PI)*22;
   ctx.save();ctx.globalAlpha=opacity;
   stroke([[tipX,tipY],[(tipX+endX)/2,(tipY+endY)/2+wind+release*9],[endX,endY]],'#e1e7cf',.9);
@@ -243,14 +354,14 @@ function fishingFrame(time) {
 }
 
 function fishingAction(ctx,scene,x,y,opacity) {
-  const {kind,time:t,grip}=scene;
+  const {kind,time:t}=scene;
   if(t>=5.7) {
-    fishingPayoff(ctx,kind,t,x,y,grip,opacity);
+    fishingPayoff(ctx,scene,x,y,opacity);
     return;
   }
   if(t<.95) return;
   const frame=fishingFrame(t);
-  const [tipX,tipY]=frame===2 ? [63,-90] : [45,-37];
+  const [tipX,tipY]=rodTips[frame===2 ? 2 : 3];
   const fly=ease((t-.95)/.7);
   const pull=ease((t-4.62)/1.08);
   const nibble=(Math.sin(t*23)*2.7)*(
@@ -269,61 +380,76 @@ function fishingAction(ctx,scene,x,y,opacity) {
   } else {
     const prop=kind==='boot_land'?'boot':kind==='crabline'?'crab':'fish';
     const twist=kind==='fish_land'?Math.sin(t*18)*.34:kind==='boot_land'?.38:0;
-    drawProp(ctx,prop,catchX,catchY,kind==='crabline'?.95:1.22,twist,1,t*11);
+    castProp(ctx,prop,catchX,catchY,kind==='crabline'?.95:1.22,twist,{level:y-2,lifted:true,contact:false,opacity:opacity*ease((t-4.62)/.2)});
+    drawProp(ctx,prop,catchX,catchY,kind==='crabline'?.95:1.22,twist,ease((t-4.62)/.2),t*11);
   }
   ctx.restore();
 }
 
-function fishingPayoff(ctx,kind,t,x,y,[hx,hy],opacity) {
+function fishingPayoff(ctx,scene,x,y,opacity) {
+  const {kind,time:t,grip:[hx,hy]}=scene;
   const between=(start,end)=>ease((t-start)/(end-start));
   const boot=kind==='boot_land', crab=kind==='crabline';
   const back=between(9.91,10.47);
   const lay=between(5.7,6.1);
-  const rodX=mix(x+6,x+hx,back), rodY=mix(y-4,y+hy,back);
-  drawProp(ctx,'rod',mix(x+34,rodX,lay),mix(y-46,rodY,lay),1.06,.48+1.08*lay*(1-back),opacity);
+  const rodX=mix(x+32+plantedRod.dx,x+hx,back), rodY=mix(y+plantedRod.dy,y+hy,back), leans=mix(.48,plantedRod.angle,lay*(1-back));
+  // Its butt in the wet sand beside him. Laid down it would lie in the sea.
+  const rod=['rod',mix(x+34,rodX,lay),mix(y-46,rodY,lay),1.06,leans];
+  if(lay>.5 && back<.5) castProp(ctx,...rod,{level:y+1,lifted:true,opacity});
+  else joinHim(ctx,...rod.slice(0,3),pen=>drawProp(pen,...rod,opacity));
+  drawProp(ctx,...rod,opacity);
 
   const catchType=boot?'boot':crab?'crab':'fish';
   const catchScale=crab?.95:1.22;
   const down=between(5.7,6.3);
-  const grab=between(crab?6.96:6.43,crab?7.65:7.04);
+  // While his hand is still down there. Then it comes up with him.
+  const grab=between(boot || crab?6.3:6.43,boot || crab?6.58:6.78);
   const leaveAt=boot?8.6:crab?7.9:7.64;
   const waterAt=boot?9.37:crab?9.24:8.42;
   const swim=between(waterAt,waterAt+.47);
   if(swim>=1) return;
   let objectX=mix(x+49,x+(crab?43:23),down);
   let objectY=mix(y-29,y-7,down);
-  let angle=boot?.4:0;
+  let angle=boot?.4:0, cover;
   if(t<leaveAt) {
-    objectX=mix(objectX,x+hx,grab);
-    objectY=mix(objectY,y+hy-5,grab);
-    if(t<6.45 && down>.8) castProp(ctx,catchType,objectX,objectY,catchScale,0,{level:y-2,opacity});
-    if(boot && t>=7.09) {
-      angle=.9+Math.sin(t*21)*.24*(1-between(7.62,8.0));
-      for(const shift of [0,.4,.75]) {
-        const drop=((t-7.05)*2.7+shift)%1;
-        ctx.fillStyle='rgba(164,222,223,'+((1-drop)*opacity)+')';
-        ctx.fillRect(objectX+4+shift*8,objectY+8+drop*36,1.3,3.1);
-      }
-    }
+    if(boot && t>=7.09) angle=.9+Math.sin(t*21)*.24*(1-between(7.62,8.0));
     if(!boot && !crab) angle=Math.sin(t*25)*(.17+.35*between(7.12,7.56));
+    const held=scene.holdAt?.(catchType,catchScale,angle) ?? {x:x+hx,y:y+hy-5,angle};
+    objectX=mix(objectX,held.x,grab);
+    objectY=mix(objectY,held.y,grab);
+    if(grab===1) cover=held.cover;
+    if(boot && t>=7.09) for(const shift of [0,.4,.75]) {
+      const drop=((t-7.05)*2.7+shift)%1;
+      ctx.fillStyle='rgba(164,222,223,'+((1-drop)*opacity)+')';
+      ctx.beginPath();ctx.ellipse(objectX+4.6+shift*8,objectY+9.5+drop*36,.8,1.7,0,0,7);ctx.fill();
+    }
   } else {
-    const start={x:x+(boot?42:crab?26:21),y:y-(boot?61:crab?59:81)};
+    // It leaves from the hand it was in.
+    const from=placeHeld(catchType,...storyPoses[boot ? 'windup' : crab ? 'offer' : 'high'],catchScale,boot ? .9 : 0);
+    const start={x:x+from.x,y:y+from.y};
     const landing={x:x+(crab?124:141),y:y+27};
     const crabLands=8.34;
     const scurry=between(crabLands,waterAt);
+    // The boot is heavy. It gathers speed in his hand and goes over his head in one high arc.
+    const thrown=(t-leaveAt)/(waterAt-leaveAt), lobbed=(thrown<.25 ? thrown*thrown*2 : thrown-.125)/.875;
     const result=crab ? t<crabLands ? arcPoint(start,{x:x+52,y:y-4},(t-leaveAt)/(crabLands-leaveAt),7) :
       {x:mix(x+52,landing.x,scurry),y:mix(y-4,landing.y,scurry)-2*Math.sin(scurry*Math.PI*6)**2} :
-      arcPoint(start,landing,(t-leaveAt)/(waterAt-leaveAt),31);
+      boot ? arcPoint(start,landing,lobbed,102) : arcPoint(start,landing,thrown,31);
     objectX=result.x+swim*(crab?23:16);
     objectY=result.y+swim*6;
-    angle=(t-leaveAt)*(boot?5:crab?0:9);
+    angle=boot ? .9+(t-leaveAt)*5 : (t-leaveAt)*(crab?0:9);
+    if(boot) objectY=overHisHead(scene,catchType,objectX,objectY,catchScale,angle,true);
     if(t>=waterAt) waterfallRipples(objectX,landing.y,t-waterAt);
   }
   if(swim>0) {
     ctx.save();ctx.beginPath();ctx.rect(0,0,width,y+29);ctx.clip();
     objectY+=swim*22;
   }
+  // In his hand it is a part of him. Before and after that its shadow is on the sand under it, until the water has it.
+  if(cover || t<leaveAt && grab===1) joinHim(ctx,catchType,objectX,objectY,pen=>drawProp(pen,catchType,objectX,objectY,catchScale,angle,opacity,0));
+  else castProp(ctx,catchType,objectX,objectY,catchScale,angle,{level:y-2,lifted:true,opacity:opacity*(1-swim)});
   drawProp(ctx,catchType,objectX,objectY,catchScale,angle,opacity,t*11);
+  if(cover) scene.drawFingers?.(ctx,cover);
   if(swim>0) ctx.restore();
 }
 
@@ -339,6 +465,12 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
     sandBelow=null;
     drawProp(ctx,name,a,b,scale,angle,opacity,t*11);
   };
+  // For what he holds or wears.
+  const hisProp=(name,a,b,scale=1,angle=0)=>{
+    sandBelow=null;
+    prop(name,a,b,scale,angle);
+    joinHim(ctx,name,a,b,pen=>drawProp(pen,name,a,b,scale,angle,opacity,0));
+  };
   const at=(start,end)=>ease((t-start)/(end-start));
   const shadow=(a,b)=>{sandBelow=b;};
   const water=(a,b)=>waterfallRipples(a,b,t);
@@ -347,19 +479,27 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
     if(t<4.15) {
       const [book,index]=scene.pose;
       // Sitting down, he moves from pose to pose and the hat goes with his head.
-      const [dx,dy,lean]=seatHat('straw-hat',scene);
-      prop('straw-hat',scene.headAt.x+dx,scene.headAt.y+dy,1.02,.02+lean);
-    } else if(t<7.05) {
+      const {face}=scene, [dx,dy,lean]=seatHat('straw-hat',scene,{s:1.02,a:.02});
+      hisProp('straw-hat',scene.headAt.x+dx*face,scene.headAt.y+dy,1.02*face,(.02+lean)*face);
+      scene.drawHandsOverHat?.(ctx);
+    } else if(t<6.7) {
       const lift=at(4.15,5.22);
       const hatX=x+mix(5,48,lift),hatY=y+mix(-51,-3,lift)-Math.sin(Math.PI*lift)*42;
-      if(t>=5.22) shadow(hatX,y,.54);
-      prop('straw-hat',hatX,hatY,1.02,.26+lift*3.17);
-    } else if(t<7.65) {
-      const lift=at(7.05,7.65);
-      prop('straw-hat',mix(x+48,hand.x,lift),mix(y-3,hand.y,lift),1.02,3.43*(1-lift));
+      const turn=.26+lift*3.17;
+      castProp(ctx,'straw-hat',hatX,hatY,1.02,turn,{level:y-3+propFoot('straw-hat',1.02,3.43),lifted:true,opacity});
+      prop('straw-hat',hatX,hatY,1.02,turn);
+    } else if(t<7.05) {
+      // He has it before he straightens up again.
+      const lift=at(6.7,7.05);
+      const grip=scene.holdAt?.('straw-hat',1.02,.08) ?? {...hand,angle:0};
+      const a=mix(x+48,grip.x,lift), b=mix(y-3,grip.y,lift), turn=mix(3.43,grip.angle,lift);
+      if(lift<.6) {
+        castProp(ctx,'straw-hat',a,b,1.02,turn,{level:y-3+propFoot('straw-hat',1.02,3.43),lifted:true,opacity});
+        prop('straw-hat',a,b,1.02,turn);
+      } else hisProp('straw-hat',a,b,1.02,turn);
     } else {
       const grip=scene.holdAt?.('straw-hat',1.02,.08) ?? hand;
-      prop('straw-hat',grip.x,grip.y,1.02,.08);
+      hisProp('straw-hat',grip.x,grip.y,1.02,.08);
       if(grip.cover) scene.drawFingers(ctx,grip.cover);
     }
     return;
@@ -367,18 +507,23 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
   if(isFishingStory(kind)) {
     if(!glowing) {
       if(scene.extra?.pose) {
-        if(scene.rodFrame===undefined) prop('rod',hand.x,hand.y,1.06*scene.face,
-          (.46+.22*Math.sin(scene.extra.phase*3))*scene.face);
+        if(scene.rodFrame===undefined) drawLooseRod(ctx,scene,hand,.46+.22*Math.sin(scene.extra.phase*3),opacity);
       } else fishingAction(ctx,scene,x,y,opacity);
     }
     return;
   }
   if (keyframedBeats.has(kind)) {
     playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene});
-    if(scene.leftover) return;
+    if(kind==='tangled_line' && !scene.leftover && !glowing && Boolean(scene.lineBehind)===storyBack) drawTangledLine(scene,t,x,y,hand,opacity,scene.rodTip);
+    if(scene.leftover || storyBack) return;
     if(kind==='crooked_mast' && !glowing) {
       const p=at(2.4,5.2);
-      stroke([[x+43,y-64],[x+37+p*11,y-37],[x+57,y-25]],'#daccaa',1.25);
+      // From the top of the mast to a peg in the sand, slack at first.
+      const mast=settledSprites(kind).find(({p,k})=>p==='plank' && k), [mx,my,size,tilt]=sampleBeatKeys(mast.k,Math.max(t,mast.k[0][0])) ?? [], [tx,ty]=tiePoints.plank;
+      if(t>=2.4 && t<8.1) {
+        const top=[x+mx+(tx*Math.cos(tilt)-ty*Math.sin(tilt))*size,y+my+(tx*Math.sin(tilt)+ty*Math.cos(tilt))*size], peg=[x+mx+34,y-2];
+        stroke([top,[mix(top[0],peg[0],.5),mix(top[1],peg[1],.5)+(1-p)*9],peg],'#daccaa',1.25);
+      }
     }
     if(kind==='sand_reign' && !glowing && t>=4 && t<5.25) {
       const reach=at(4,4.5)*(1-at(4.65,5.25));
@@ -397,7 +542,6 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
       if(t>=3.35) stroke([[x+dx,y+dy],[midX+fray*24,midY+fray*18]],'#e3e8c7',.85);
     }
     if(kind==='sand_writing' && !glowing) drawSandWriting(x,y,t,hand);
-    if(kind==='tangled_line' && !glowing) drawTangledLine(t,x,y,hand,opacity,scene.rodTip);
     return;
   }
   if (glowing) {
@@ -516,8 +660,8 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
       prop('chess',boardX,boardY,.85);
       const moveA=at(2.5,3.12),moveB=at(5.5,6);
       ctx.save(); ctx.globalAlpha*=opacity;
-      ctx.fillStyle='#e9bf78';ctx.fillRect(boardX-5+moveA*6,boardY-4-moveA*4,3,5);
-      ctx.fillStyle='#553c32';ctx.fillRect(boardX+6-moveB*7,boardY-8+moveB*5,3,5);
+      drawPawn(ctx,boardX+7-moveB*7,boardY-6+moveB*5,'#4a4256');
+      drawPawn(ctx,boardX-5+moveA*6,boardY-1-moveA*4,'#fff1bd');
       ctx.restore();
       const finX=x+118-65*at(0,2)+110*at(6.2,9);
       prop('fin',finX,y+22,.91-.24*at(6.2,9));
@@ -527,7 +671,7 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
     case 'supper': case 'tea': {
       const fireX=x+43;
       shadow(fireX,y,.8);
-      prop('fire',fireX,y,.72+Math.sin(t*16)*.07);
+      prop('fire',fireX,y,.76);
       prop(kind==='supper'?'pan':'coconut',kind==='tea'&&t>3.8?hand.x:fireX-1,
         kind==='tea'&&t>3.8?hand.y:y-16,.83);
       if(kind==='supper') {
@@ -730,7 +874,7 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
       const fireX=x+43;
       const gustPush=Math.sin(Math.PI*at(1.7,4.1));
       shadow(fireX,y,.82);
-      prop('fire',fireX,y,.74+Math.sin(t*15)*.07,-gustPush*.48);
+      prop('fire',fireX,y,.78,-gustPush*.48);
       const holdingPan=t>=3.4 && t<4.8;
       const panAngle=t>=3.5 && t<3.9 ? -.32 : 0;
       prop('pan',holdingPan ? hand.x : fireX-1,holdingPan ? hand.y : y-16,.84,panAngle);
@@ -913,32 +1057,38 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
     case 'gambit': {
       const lower=at(.4,1.15);
       const pack=at(10.25,11.3);
-      const bx=mix(x+16,x+32,lower)-pack*16;
-      const by=mix(y-43,y-9,lower)-pack*34;
-      shadow(x+36,y-3,.85*lower*(1-pack));
-      prop('chess',bx,by,1.08);
+      // From his hand to the sand and back into it, one board of one size.
+      const size=propSize.chess, down=lower*(1-pack), grip=scene.holdAt?.('chess',size,-.18) ?? {...hand,angle:0};
+      const bx=mix(grip.x,x+50,down), by=mix(grip.y,y-8,down), slope=mix(grip.angle*(scene.flip ?? 1),0,down);
+      if(down<.5) hisProp('chess',bx,by,size,slope);
+      else {
+        castProp(ctx,'chess',bx,by,size,slope,{level:y-8+propFoot('chess',size),lifted:true,opacity});
+        prop('chess',bx,by,size,slope);
+      }
       // The castaway moves first, the crab answers, then steals the piece the castaway just moved.
       const extra=scene.extra;
       const checking=extra?.action?.name==='chessReply';
       const swap=checking ? Math.sin(Math.PI*ease((extra.phase-1.9)/2.9)) : 0;
-      const crabX=x+143-84*at(1.1,3.1)+113*at(9.9,11.9)-12*swap;
+      const crabX=x+163-79*at(1.1,3.1)+108*at(9.9,11.9)-12*swap;
       if(t>=1.1) {
+        ctx.save();ctx.globalAlpha*=ease(sinceStart(scene,1.1)/.3);
         shadow(crabX,y,.65);
         prop('crab',crabX,y-1,.92);
+        ctx.restore();
       }
-      if(t>=1.15 && t<10.3) {
+      if(t>=1.15) {
         const hisMove=at(3.25,3.8), crabMove=at(5.35,6.05), reply=at(6.8,7.5);
         const stolen=at(9.05,9.3);
         const test=extra?.action?.name==='chessMove' ? Math.sin(Math.PI*ease((extra.phase-1.25)/3.55)) : 0;
-        const paleX=mix(bx-10+5*hisMove+5*reply+test*8,crabX-13,stolen);
-        const paleY=by-5-Math.sin(Math.PI*hisMove)*6-Math.sin(Math.PI*reply)*7-5*stolen-test*6;
-        const darkY=by-9-Math.sin(Math.PI*crabMove)*5-swap*5;
+        const paleX=mix(bx-8+4*hisMove+4*reply+test*7,crabX+pawnInClaw[0],stolen);
+        const paleY=mix(by-5-Math.sin(Math.PI*hisMove)*6-Math.sin(Math.PI*reply)*7-test*6,y+pawnInClaw[1],stolen);
+        const darkY=by-6-Math.sin(Math.PI*crabMove)*5-swap*5;
         ctx.save();
         ctx.globalAlpha*=opacity;
-        ctx.fillStyle='#fff1bd';
-        ctx.fillRect(paleX-2,paleY-5,4,6);
-        ctx.fillStyle='#373142';
-        ctx.fillRect(bx+10-crabMove*8-swap*7,darkY-4,4,6);
+        ctx.globalAlpha*=ease(sinceStart(scene,1.15)/.3);
+        drawPawn(ctx,paleX,paleY,'#fff1bd');
+        ctx.globalAlpha*=1-at(10.3,10.6);
+        drawPawn(ctx,bx+8-crabMove*6-swap*6,darkY,'#4a4256');
         ctx.restore();
       }
       break;

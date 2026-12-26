@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.24
+
+- By day every shadow on the island falls the same way. On dark nights shadows fall away from the fire or lamp, and hanging, flying and held things have their own.
+- He stays the same size and width in every picture, and his movements run into each other without jumps.
+- What he holds sits in his hand, what he wears sits on his head, and nothing changes size between his hand and the sand.
+- He walks round the bush, his fire, his furniture and his guests instead of through them.
+- Things keep their distance on the sand, and he pushes heavy ones with both hands.
+
 ## 0.9.23
 
 - The flashlight's beam follows its lens when it points either way or tilts.

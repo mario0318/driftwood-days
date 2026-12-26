@@ -270,8 +270,8 @@
       }
       this.targetX = targetX;
       this.targetY = typeof targetY === 'number' ? targetY : this.y;
-      // Optional [x, y] to pass on the way, for walking around something.
-      this.waypoint = (options && options.via) || null;
+      // Optional [[x, y], ...] to pass on the way, for walking around something.
+      this.bends = [...((options && options.via) || [])];
       this.arrivalFacing = opts.arrivalFacing === 1 || opts.arrivalFacing === -1 ? opts.arrivalFacing : null;
 
       if (this.state === STATES.ACTION_ENTER || this.state === STATES.ACTION_LOOP) {
@@ -389,16 +389,17 @@
       if (this.restPhase !== null) {
         const dx = this.targetX - this.x;
         const dy = (this.targetY === null ? this.y : this.targetY) - this.y;
-        const bend = this.waypoint;
-        const distance = bend
-          ? Math.hypot(bend[0] - this.x, bend[1] - this.y) + Math.hypot(this.targetX - bend[0], this.y + dy - bend[1])
-          : Math.hypot(dx, dy);
+        let distance = 0, from = [this.x, this.y];
+        for (const at of [...this.bends, [this.x + dx, this.y + dy]]) {
+          distance += Math.hypot(at[0] - from[0], at[1] - from[1]);
+          from = at;
+        }
         // Fit a whole number of steps to this leg so the last one lands with the feet together.
         const steps = Math.max(1, Math.round(distance / (this.stridePixelsPerCycle / 2)));
         this.legStride = distance / steps * 2;
         this.legDistance = distance;
         this.legTravelled = 0;
-        this.legHeading = distance ? { x: dx / distance, y: dy / distance } : { x: 0, y: 0 };
+        this._head(...(this.bends[0] || from));
         this._enterClip(STATES.WALK_LOOP, this.walkClip);
         this.walkCyclePhase = this.restPhase;
         this.frameIndex = Math.floor(this.restPhase * this.getCurrentClip().frames.length);
@@ -662,12 +663,18 @@
       this._refreshSockets(dt);
     }
 
+    // Which way this piece of the leg goes. The planted foot is held back along it.
+    _head(x, y) {
+      const dx = x - this.x, dy = y - this.y, left = Math.hypot(dx, dy);
+      this.legHeading = left ? { x: dx / left, y: dy / left } : { x: 0, y: 0 };
+    }
+
     _stepMovement(dt) {
       if (this.targetX === null) {
         return 0;
       }
-      if (this.waypoint) {
-        const [bendX, bendY] = this.waypoint;
+      if (this.bends.length) {
+        const [bendX, bendY] = this.bends[0];
         const left = Math.hypot(bendX - this.x, bendY - this.y);
         const step = this.walkSpeed * dt;
         if (step < left) {
@@ -677,7 +684,8 @@
         }
         this.x = bendX;
         this.y = bendY;
-        this.waypoint = null;
+        this.bends.shift();
+        this._head(...(this.bends[0] || [this.targetX, this.targetY !== null ? this.targetY : this.y]));
         return left;
       }
       const dx = this.targetX - this.x;

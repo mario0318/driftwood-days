@@ -18,7 +18,8 @@ const nightSpot=nightSpots[1];
 const discoFoot={x:318,y:390};
 const nightProp=kind=>fireKinds.includes(kind) ? 'fire-ring' :
   ({lantern:'lamp',battery:'flashlight',jar:'light-jar',disco:'disco-ball'})[kind];
-const nightSize=lamp=>lamp.kind==='lantern' ? (lamp.own ? .85 : 1.15) : lamp.kind==='disco' ? 1.2 : 1;
+// The same size standing there as in his hand, and that is in propSize (acting.js).
+const nightSize=lamp=>propSize[nightProp(lamp.kind)];
 const nightFoot=lamp=>lamp.kind==='disco' ? discoFoot :
   Number.isFinite(lamp.x) ? {x:lamp.x,y:lamp.y ?? nightSpot.y} : nightSpot;
 
@@ -29,12 +30,92 @@ function nightPosition(lamp) {
   return {x:foot.x+(px+16-foot.x)*lift,y:foot.y+(py+68-foot.y)*lift};
 }
 
+// What stands on the open sand through one scene after another, for his walks (wayRound in locomotion.js).
+// The same for what a scene leaves lying on the sand: {p,x,y,s,a}, as catalogLeftovers gives it.
+// Furniture has no outline of its own (paintedOutlines), so there it is the width of the painting.
+function paintedPrint(p,s) {
+  const art=typeof paintedObjects==='undefined' ? null : paintedObjects.get(p), size=Math.abs(s);
+  return art ? {low:-art.displayWidth*art.anchorX*size,high:art.displayWidth*(1-art.anchorX)*size,foot:art.displayHeight*(1-art.anchorY)*size} : null;
+}
+// What is drawn by its foot (drawStanding in camp.js) has its foot at y. `on` is the sand a thing stands on, if the scene says so.
+function lyingThings(things) {
+  return things.map(({p,x,y,s=1,a=0,draw,shadow})=>{
+    // Where only the long scenes are loaded nothing has been measured, and a thing is as wide as a book.
+    const print=typeof footprintOf==='function' ? footprintOf(p,s,a) ?? paintedPrint(p,s) : {low:-13,high:13,foot:0};
+    const foot=print && y+(typeof drawStanding==='function' && draw===drawStanding ? 0 : print.foot);
+    // Up on something else it is in nobody's way. What it stands on is.
+    if(Number.isFinite(shadow) && Math.abs(foot-shadow)>8) return null;
+    return print && {x:x+(print.low+print.high)/2,foot,half:(print.high-print.low)/2+27,front:7,
+      // Something wide is deep as well.
+      back:Math.max(10,6+(print.high-print.low)*.25)};
+  }).filter(Boolean);
+}
+
+function standingOn(world,except) {
+  const all=[], thing=(x,y,half)=>all.push({x,foot:y,half,front:9,back:14});
+  if(Number.isFinite(world?.treasure) && !except?.has('treasure')) thing(...keepsakes.treasure,40);
+  if(world?.chest && !except?.has('chest')) thing(world.chest.x,world.chest.y,48);
+  // The stones at the foot of the posts, once the hut has got that far.
+  if(world?.hut>=9 && typeof hutAt!=='undefined' && !except?.has('hut')) for(const side of [-1,1]) all.push({x:hutAt[0]+side*50,foot:hutAt[1]+4,half:38,front:7,back:10});
+  const lamp=world?.nightLight;
+  if(lamp && !lamp.held && !['moon','plankton','disco'].includes(lamp.kind)) {const {x,y}=nightFoot(lamp);all.push({x,foot:y,half:33,front:12,back:20});}
+  return all;
+}
+
+const lightStep=40;
 // His light stands somewhere else every night, so a scene may send him right on top of it. He stops beside it.
-function clearOfLight(world,px,py) {
+function clearOfLight(world,px,py,face=0) {
   const lamp=world?.nightLight;
   if(!lamp || lamp.held || ['moon','plankton','disco'].includes(lamp.kind)) return px;
   const {x,y}=nightFoot(lamp);
-  return Math.abs(px-x)<33 && Math.abs(py-y)<16 ? x+(px<x ? -44 : 44) : px;
+  // To tend it he stands closer than he sits. With his legs out his toes reach farthest, so more room when he looks at it.
+  if(Math.abs(px-x+lightStep)<.01) return px;
+  const side=px<x ? -1 : 1, room=face===-side ? 60 : 50;
+  return Math.abs(px-x)<room-1 && Math.abs(py-y)<16 ? x+side*room : px;
+}
+
+// The sand a short scene needs, read off its script: where he stands in it and where its things lie, as [left,right].
+// The few that are drawn by hand say nothing about their things and get a fair piece of the beach. A long scene that
+// works in one place says so itself, as "sand:[left,right]". The others make room (clearMark, bedside, outSpot).
+const sandOf=new Map();
+function sandFor(title) {
+  if(sandOf.has(title)) return sandOf.get(title);
+  if(pastimes.has(title)) {const own=pastimes.get(title).sand ?? [];return Array.isArray(own[0]) ? own : own.length ? [own] : [];}
+  const [kind,poses]=stories.get(title) ?? [], home=episodes.find(([name])=>name===title)?.[1], needed=[];
+  if(!kind || home===undefined) return needed;
+  const sprites=settledSprites(kind);
+  if(!sprites) needed.push([home-60,home+130]);
+  else {
+    const {moves=[],body=[]}=beatOptions.get(kind) ?? {};
+    for(const [at] of [...poses,...moves,...body]) {
+      const stands=home+(moveAt(kind,at)?.[1] ?? 0)+bodyOffsetAt(kind,at)[0];
+      needed.push([stands-24,stands+24]);
+    }
+    // And the few steps he takes while the story waits.
+    for(const [,dx] of catalogPolish.get(kind)?.moves ?? []) needed.push([home+dx-24,home+dx+24]);
+    for(const {p,k} of sprites) {
+      let before=null;
+      for(const [,px,py,scale,angle] of k ?? []) {
+        const print=footprintOf(p,Math.abs(scale),angle ?? 0), foot=py+(print?.foot ?? 0);
+        const down=foot>-26 && foot<24 ? [home+px+(print?.left ?? -8),home+px+(print?.right ?? 8)] : null;
+        if(down) needed.push(before ? [Math.min(before[0],down[0]),Math.max(before[1],down[1])] : down);
+        before=down;
+      }
+    }
+  }
+  sandOf.set(title,needed);
+  return needed;
+}
+
+// His light stands on the open sand all night. A short scene that needs that very spot is not on until it is gone.
+const lightRoom=30;
+function lightInTheWay(world,title) {
+  const lamp=world?.nightLight;
+  if(!lamp || ['moon','plankton','disco'].includes(lamp.kind)) return false;
+  // Where he sleeps goes along with the light (shore.js), and everything in that scene with him.
+  const [,home,how]=episodes.find(([name])=>name===title) ?? [];
+  const x=nightFoot(lamp).x-(how==='nap' && !pastimes.has(title) ? bedside({world,darkness:1},home)-home : 0);
+  return sandFor(title).some(([left,right])=>x>left-lightRoom && x<right+lightRoom);
 }
 
 // Where he lies down. After dark that is beside his light, on whichever side there is more beach, with
@@ -55,9 +136,32 @@ function eveningDarkness(s) {
 
 // Where he stands to tend it.
 function* toLight(s,lamp) {
-  // Far enough back that his feet stay out of the stone ring.
-  const {x}=nightFoot(lamp);
-  yield* s.go(x-40,390,1);
+  // Far enough back that his feet stay out of the stone ring. Behind the flashlight, so he can lay it down the way he holds it.
+  // As far up the beach as the light, or it would climb the sand by itself when he lets go.
+  const {x,y}=nightFoot(lamp), way=lamp.kind==='battery' ? torchWay(lamp) : 1;
+  yield* s.go(x-lightStep*way,y,way);
+}
+
+// The light belongs to the island and what he holds to the scene, so for a moment it travels between the two like
+// everything else he puts down or picks up (s.hold in pastimes.js). Only the drawing knows, and it is never saved.
+const nightTravel=new WeakMap();
+function setLight(s,lamp) {
+  const at=s.held.find(({p})=>p===nightProp(lamp.kind))?.at;
+  s.hold();
+  lamp.held=false;
+  if(at && s.t-at.t<.2) nightTravel.set(lamp,{s,at,since:s.t});
+}
+// How far the middle of a painted thing is above the spot it stands on.
+function standingBase(p,size) {
+  const art=typeof paintedObjects==='undefined' ? null : paintedObjects.get(p);
+  return art ? art.displayHeight*(1-art.anchorY)*size : 0;
+}
+function takeLight(s,lamp) {
+  const p=nightProp(lamp.kind), size=nightSize(lamp);
+  const {x,y}=lamp.kind==='battery' ? torchGeometry(lamp) : nightFoot(lamp);
+  lamp.held=true;
+  s.pickedUp({p,x,y:y-standingBase(p,size),s:size});
+  s.hold([p,size]);
 }
 function* fetch(s,lamp,...items) {
   yield* s.stash(...items);
@@ -80,7 +184,7 @@ function pickNight(s,now) {
   return s.choose(nightMethods.filter(kind=>kind!==last));
 }
 
-function* eveningChore(s,ahead=0) {
+function* eveningChore(s,ahead=0,title=s.title) {
   // A scene saved before these chores existed finishes with its original timing and dice.
   if(s.evenings===false) return;
   if(s.lying || s.breathAt!==null || s.held.length || s.nightBusy) return;
@@ -100,7 +204,13 @@ function* eveningChore(s,ahead=0) {
     const before=s.world.lastNightSpot;
     // The party needs room for its guests on the right of the fire.
     const room=nightSpots.filter(spot=>spot.x!==before && (spot.x<500 || !partyIsDue(s.world)));
-    Object.assign(lamp,s.choose(room));
+    // Never at the door of his hut, and not where the scene he is about to play needs the sand. On a holiday it
+    // leaves the beach free for what belongs to that night.
+    const holiday=holidayAt(new Date(s.now())), tonight=holiday ? episodes.filter(([title,,,,,,tag])=>tag===holiday.tag && nightScenes.has(title)) : [];
+    const suits=titles=>({x,y})=>!titles.some(title=>lightInTheWay({nightLight:{kind,x,y}},title));
+    const clear=room.filter(({x})=>!(s.world.hut>0 && Math.abs(x-hutAt[0])<60)).filter(suits([title]));
+    const free=clear.filter(suits(tonight.map(([name])=>name)));
+    Object.assign(lamp,s.choose(free.length ? free : clear.length ? clear : room));
     s.world.lastNightSpot=lamp.x;
   }
   if(kind==='lantern' && s.world.finds?.includes('lamp')) lamp.own=true;
@@ -125,13 +235,13 @@ function* putAway(s,old) {
   const home=[s.x,s.y,s.face];
   yield* toLight(s,old);
   if(old.kind==='disco' && old.lift) {
-    s.hold(['spool',.8]);
+    s.hold(['spool',propSize.spool]);
     s.strike('reach');
     yield s.to(old,{lift:0},5);
     yield* fetch(s,old);
   }
   if(fireKinds.includes(old.kind)) {
-    yield* fetch(s,old,['bucket',.85]);
+    yield* fetch(s,old,['bucket',propSize.bucket]);
     yield* s.act(['offer',1.8,'pour']);
     old.lit=false;
     yield* fetch(s,old);
@@ -140,8 +250,7 @@ function* putAway(s,old) {
     old.lit=false;
   }
   yield* s.act(['crouch',1.5]);
-  old.held=true;
-  s.hold([nightProp(old.kind),nightSize(old)]);
+  takeLight(s,old);
   if(old.own) {
     // His own lamp goes back with the rest of his things.
     s.world.nightLight=null;
@@ -160,17 +269,16 @@ function* putAway(s,old) {
 
 // The stone ring, and something to burn in it. Some nights the wood comes off the beach first.
 function* layFire(s,lamp) {
-  yield* fetch(s,lamp,['fire-ring',1]);
+  yield* fetch(s,lamp,['fire-ring',propSize['fire-ring']]);
   yield* s.act(['crouch',1.5]);
-  s.hold();
-  lamp.held=false;
+  setLight(s,lamp);
   if(s.chance(.3)) {
     yield* s.go(s.between(560,700),392,1);
     yield* s.act(['scan',2],['crouch',1.8,'wood-drag']);
-    s.hold(['kindling',.65]);
+    s.hold(['kindling',propSize.kindling]);
     yield* s.act(['ready',1]);
     yield* toLight(s,lamp);
-  } else yield* fetch(s,lamp,['kindling',.65]);
+  } else yield* fetch(s,lamp,['kindling',propSize.kindling]);
   yield* s.act(['crouch',2],['offer',1.5]);
   s.hold(); // The twigs are laid into the painted log pile.
 }
@@ -206,7 +314,7 @@ function* fromAbove(s,lamp) {
 const lighting={
   *sticks(s,lamp) {
     yield* layFire(s,lamp);
-    yield* fetch(s,lamp,['fire-drill',.8]);
+    yield* fetch(s,lamp,['fire-drill',propSize['fire-drill']]);
     const tries=s.choose([1,2,2,3,4]);
     for(let i=0;i<tries;i++)
       yield* s.act(['strike',3.5,'sand-scratch'],['crouch',1.6,i ? 'blow' : ''],['ponder',1.4,i===tries-1 ? 'sigh' : 'huh']);
@@ -214,14 +322,14 @@ const lighting={
     if(tries>=3 && s.chance(.5)) {
       // He gives up on the drill and gets the matches.
       yield* s.act(['ready',1.5,'grumble']);
-      yield* fetch(s,lamp,['matchbox',.8]);
+      yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
       yield* s.act(['strike',1.6],['crouch',1.5]);
     } else yield* s.act(['strike',3,'sand-scratch'],['crouch',2,'blow']);
     yield* catchFire(s,lamp);
   },
   *matches(s,lamp) {
     yield* layFire(s,lamp);
-    yield* fetch(s,lamp,['matchbox',.8]);
+    yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
     const duds=s.choose([0,1,1,2]);
     for(let i=0;i<duds;i++) yield* s.act(['strike',1.4],['offer',1,'fizz'],['ponder',1.6,i ? 'grumble' : 'huh']);
     yield* s.act(['strike',1.4],['crouch',1.8]);
@@ -231,11 +339,11 @@ const lighting={
   },
   *gas(s,lamp) {
     yield* layFire(s,lamp);
-    yield* fetch(s,lamp,['fuel-can',.8]);
+    yield* fetch(s,lamp,['fuel-can',propSize['fuel-can']]);
     const generous=s.chance(.35);
     yield* s.act(['offer',generous ? 3.4 : 2,'pour'],['crouch',1.5]);
     // He puts the fuel away before bringing a match anywhere near the wood.
-    yield* fetch(s,lamp,['matchbox',.8]);
+    yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
     yield* s.act(['strike',1.6],['crouch',1.2]);
     if(generous) {
       lamp.lit=true;
@@ -249,30 +357,27 @@ const lighting={
     yield* catchFire(s,lamp);
   },
   *lantern(s,lamp) {
-    // The one he dug up is a little smaller than the old one.
-    yield* fetch(s,lamp,['lamp',lamp.own ? .85 : 1.15]);
+    yield* fetch(s,lamp,['lamp',propSize.lamp]);
     yield* s.act(['crouch',1.5]);
-    s.hold();
-    lamp.held=false;
+    setLight(s,lamp);
     if(s.chance(.35)) {
       // It is dry.
       yield* s.act(['crouch',1.2],['ponder',1.6,'huh']);
-      yield* fetch(s,lamp,['fuel-can',.8]);
+      yield* fetch(s,lamp,['fuel-can',propSize['fuel-can']]);
       yield* s.act(['crouch',1],['offer',2.4,'pour']);
     }
-    yield* fetch(s,lamp,['matchbox',.8]);
+    yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
     if(s.chance(.4)) yield* s.act(['crouch',2],['reach',1.6],['ponder',1.2]); // the wick wants trimming
     yield* s.act(['strike',1.4],['crouch',1.6]);
     lamp.lit=true;
     yield* s.act(['offer',2],['gaze',2.5,'hum']);
   },
   *battery(s,lamp) {
-    yield* fetch(s,lamp,['flashlight',.9]);
+    yield* fetch(s,lamp,['flashlight',propSize.flashlight]);
     yield* s.act(['strike',1.4],['ponder',2.2,'huh']);
     yield* s.act(['crouch',1.2]);
-    s.hold();
-    lamp.held=false;
-    yield* fetch(s,lamp,['batteries',.65]);
+    setLight(s,lamp);
+    yield* fetch(s,lamp,['batteries',propSize.batteries]);
     yield* s.act(['crouch',2],['strike',1.6]);
     s.hold(); // The batteries go inside the flashlight.
     if(s.chance(.3)) yield* s.act(['ponder',1.8,'grumble'],['crouch',2.2],['strike',1.4]); // in backwards
@@ -291,15 +396,14 @@ const lighting={
   *jar(s,lamp) {
     // A little luminous seawater, returned to the shore in the morning.
     s.world.nightLight=null;
-    yield* fetch(s,lamp,['light-jar',1]);
+    yield* fetch(s,lamp,['light-jar',propSize['light-jar']]);
     yield* s.go(690,390,1);
     yield* s.act(['crouch',3,'pour'],['offer',3],['ponder',2.5]);
     if(s.chance(.4)) yield* s.act(['wide',1.2,'jelly-high'],['offer',1.6,'jelly-chord']); // a shake makes it brighter
     yield* toLight(s,lamp);
     yield* s.act(['crouch',1.5]);
-    s.hold();
+    setLight(s,lamp);
     s.world.nightLight=lamp;
-    lamp.held=false;
     lamp.lit=true;
     yield* s.act(['gaze',3.5,'hum']);
   },
@@ -316,7 +420,7 @@ const lighting={
     lamp.held=false;
     yield* s.act(['scan',2],['gaze',3,'hum']);
     if(s.chance(.5)) {
-      yield* s.stash(['matchbox',.8]);
+      yield* s.stash(['matchbox',propSize.matchbox]);
       yield* s.act(['ready',1],['gaze',2.5]);
       yield* s.stash();
     }
@@ -324,20 +428,19 @@ const lighting={
   },
   // Once in a long while. The ball goes up in the palm, the radio comes out, and a crab drops by.
   *disco(s,lamp) {
-    yield* fetch(s,lamp,['disco-ball',1.2]);
+    yield* fetch(s,lamp,['disco-ball',propSize['disco-ball']]);
     yield* s.act(['crouch',1.5]);
-    s.hold();
-    lamp.held=false;
+    setLight(s,lamp);
     lamp.lift=0;
-    yield* fetch(s,lamp,['spool',.8]);
+    yield* fetch(s,lamp,['spool',propSize.spool]);
     yield* s.act(['crouch',2],['reach',2]);
     yield s.to(lamp,{lift:1},6);
     yield* s.act(['reach',2],['gaze',2,'huh']);
-    yield* s.stash(['radio',.95]);
+    yield* s.stash(['radio',propSize.radio]);
     yield* s.go(352,388,1);
     yield* s.act(['crouch',1.4]);
     s.hold();
-    const radio=s.add('radio',382,386,{s:.95,shadow:true});
+    const radio=s.add('radio',382,384,{s:propSize.radio,shadow:true});
     yield* s.act(['reach',1.4,'radio-tune'],['listen',1.8,'radio-static'],['reach',1.2,'radio-tune']);
     lamp.lit=true;
     s.play('magic');
@@ -364,7 +467,7 @@ const lighting={
     yield* s.go(radio.x-30,388,1);
     yield* s.act(['crouch',1.4]);
     s.remove(radio);
-    s.hold(['radio',.95]);
+    s.hold(['radio',propSize.radio]);
     yield* s.stash();
     yield* toLight(s,lamp);
     yield* s.act(['sit',3],['gaze',5,'hum'],['gaze',3,'sigh']);
@@ -375,6 +478,15 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
   const lamp=world.nightLight, p=lamp && nightProp(lamp.kind);
   if(!p || lamp.held || !visible(nightFoot(lamp).y)) return;
   const {x,y}=nightPosition(lamp), size=nightSize(lamp);
+  const travel=nightTravel.get(lamp), part=travel ? 1-ease((travel.s.t-travel.since)/.3) : 0;
+  if(part>0) {
+    const {at}=travel, rest=lamp.kind==='battery' ? torchGeometry(lamp) : {x,y:y-standingBase(p,size),scale:size,angle:0};
+    const px=mix(rest.x,at.x,part), py=mix(rest.y,at.y,part), angle=mix(rest.angle,at.angle,part);
+    // Its shadow waits on the sand where it is going.
+    castProp(ctx,p,px,py,rest.scale,angle,{level:nightFoot(lamp).y,lifted:true});
+    drawProp(ctx,p,px,py,rest.scale,angle);
+    return;
+  }
   if(lamp.kind==='battery') {
     const local=torchGeometry(lamp,{x:0,y:0}),torch=torchGeometry(lamp);
     castShadow(ctx,'night battery '+torch.way+' '+torch.aim.toFixed(2),pen=>
@@ -398,8 +510,13 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
 // light comes first in the list.
 const nightLook={sticks:[370,[255,160,78],.95],matches:[340,[255,164,84],.92],gas:[360,[255,170,92],.94],
   lantern:[300,[255,196,120],.88],battery:[250,[222,236,255],.92],jar:[230,[112,228,206],.74],disco:[200,[228,224,250],.3]};
-// What each one does to the color of the things it falls on.
-const nightTint={battery:'168,204,255',jar:'96,232,206',disco:'214,208,255'};
+// The color it shows things in: a fire about 1900 K, a lantern 2200 K, the flashlight a little bluer than day.
+const nightTint={sticks:'255,186,108',matches:'255,188,112',gas:'255,192,116',lantern:'255,206,138',
+  battery:'198,222,255',jar:'104,236,210',disco:'214,208,255'};
+// How far above the sand each one burns, which decides how long the shadows are, how soft it makes them
+// (a wide flame more than a small bulb) and how much of the shade it takes. The mirror ball sends light
+// from everywhere at once and the glowing shallows light the sand from the side, so neither throws a shadow.
+const nightShadow={sticks:[44,.55,1],matches:[42,.55,1],gas:[46,.6,1],lantern:[30,.3,.9],battery:[26,.35,.95],jar:[24,.4,.62]};
 // Three slow waves that never line up, with now and then a quick dip.
 const fireFlicker=time=>.89+.055*Math.sin(time*7.3)+.035*Math.sin(time*13.1+1.3)+.02*Math.sin(time*2.1)
   -.07*Math.max(0,Math.sin(time*1.37)*Math.sin(time*4.9))**4;
@@ -415,15 +532,35 @@ function torchGeometry(lamp,at=nightPosition(lamp)) {
   const lens={x:x+way*(wide*.48*c+high*.5*sn),y:y+wide*.48*sn-high*.5*c};
   return {x,y,scale:way*size,angle:way*aim,way,aim,lens};
 }
+// Nothing goes from dark to light in one picture. A fire takes hold, a wick comes up, a bulb is quick; and all of
+// them die down the same way, also when he has already picked the thing up.
+const lampRise={sticks:1.6,matches:1.4,gas:.7,lantern:.9,battery:.14,jar:1.2,disco:.8,plankton:2.5};
+const burning={world:null,lamp:null,level:0,time:0};
+function lampNow(world,time) {
+  const now=world?.nightLight, on=Boolean(now?.lit && !now.held), step=time-burning.time;
+  if(burning.world!==world || step<0 || step>1.5) Object.assign(burning,{world,lamp:on ? now : null,level:on ? 1 : 0,time});
+  else if(on && burning.lamp && burning.lamp.at!==now.at && step===0) Object.assign(burning,{lamp:now,level:1});
+  else if(step>0) {
+    if(on) burning.lamp=now;
+    const {lamp}=burning;
+    if(lamp) burning.level=Math.max(0,Math.min(1,burning.level+(on ? 1 : -1)*step/lampRise[lamp.kind]));
+    if(!on && burning.level<=0) burning.lamp=null;
+    burning.time=time;
+  }
+  // Where it stood while it was lit, for the moment it takes to go out.
+  if(on) burning.at={x:burning.lamp.x,y:burning.lamp.y};
+  return burning.lamp && burning.level>0 ? {lamp:on ? burning.lamp : {...burning.lamp,...burning.at},level:ease(burning.level)} : null;
+}
+
 function nightLights(world,darkness,time,weather) {
-  const lights=[], night=ease((darkness-.12)/.5);
-  if(night<.02) return lights;
-  const lamp=world.nightLight;
-  if(lamp?.lit && !lamp.held) {
+  const lights=[], dark=ease((darkness-.12)/.5);
+  if(dark<.02) return lights;
+  const lit=lampNow(world,time), lamp=lit?.lamp, night=dark*(lit?.level ?? 0);
+  if(lamp && night>.002) {
     if(lamp.kind==='plankton') {
       for(let i=0;i<glowingShallows.length-1;i++) {
         const [ax,ay]=glowingShallows[i], [bx,by]=glowingShallows[i+1];
-        lights.push({x:(ax+bx)/2,y:(ay+by)/2+9,ground:(ay+by)/2+9,reach:150,color:[96,232,214],tint:'96,232,214',
+        lights.push({x:(ax+bx)/2,y:(ay+by)/2+9,ground:(ay+by)/2+9,reach:150,color:[96,232,214],tint:'96,232,214',spot:true,
           strength:.46*night*(.8+.2*Math.sin(time*.8+i*1.7))});
       }
     } else if(nightLook[lamp.kind]) {
@@ -431,7 +568,7 @@ function nightLights(world,darkness,time,weather) {
       const flare=lamp.flare ?? 0, own=lamp.kind==='lantern' && lamp.own ? .92 : 1, ground=nightFoot(lamp).y;
       const flicker=fire ? fireFlicker(time) : lamp.kind==='lantern' ? .97+.03*Math.sin(time*5.1) : 1;
       const torch=lamp.kind==='battery' ? torchGeometry(lamp) : null;
-      lights.push({x:torch?.lens.x ?? x,y:torch?.lens.y ?? y-12,ground,reach:reach*own*(1+flare*.4)*(fire ? .9+.1*flicker : 1),color,fire,tint:nightTint[lamp.kind],
+      lights.push({x:torch?.lens.x ?? x,y:torch?.lens.y ?? y-12,ground,reach:reach*own*(1+flare*.4)*(fire ? .9+.1*flicker : 1),color,fire,main:true,tint:nightTint[lamp.kind],
         strength:Math.min(.98,strength*own*flicker*(1+flare*.2))*night*(fire ? 1-.35*(weather?.rain ?? 0) : 1)});
       if(lamp.kind==='battery') {
         // The beam opens as it goes and lights whatever stands in its way.
@@ -441,7 +578,7 @@ function nightLights(world,darkness,time,weather) {
             reach:wide,color,tint:nightTint.battery,strength:bright*night});
       }
       if(lamp.kind==='disco') for(const {x:bx,y:by,color:tint,strength:bright} of discoBeams(time))
-        lights.push({x:bx,y:by-10,ground:by,reach:104,color:tint,tint:tint.join(),strength:bright*night});
+        lights.push({x:bx,y:by-10,ground:by,reach:120,color:tint,tint:tint.join(),spot:true,strength:bright*night});
     }
   }
   return lights;
@@ -462,14 +599,19 @@ function discoBeams(time) {
 // The front edge of the sand on the right, where the shallows glow.
 const glowingShallows=[[878,362],[888,376],[785,382],[736,386],[660,394],[601,398],[560,399]];
 
+// The ring has its own logs, so only flames go on them. Rain keeps them low.
+function nightFlames(ctx,x,y,level,flare,time,weather) {
+  drawProp(ctx,'flames',x,y-9,.95,0,1,time*11,1-level*(1+flare*.6)*(1-.4*(weather?.rain ?? 0)));
+}
+
 // part 'light' leaves out the flames and 'flames' draws only them, so each can be laid down on its own.
 function drawNightGlow(ctx,world,darkness,time,weather,part) {
-  const lamp=world.nightLight;
-  if(!lamp?.lit || lamp.held) return;
-  const night=ease((darkness-.12)/.5);
+  const lit=lampNow(world,time);
+  if(!lit) return;
+  const {lamp,level}=lit, night=ease((darkness-.12)/.5)*level;
   const {x,y}=nightPosition(lamp), kind=lamp.kind, fire=fireKinds.includes(kind), flare=lamp.flare ?? 0;
   if(part==='flames') {
-    if(fire) drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
+    if(fire) nightFlames(ctx,x,y,level,flare,time,weather);
     return;
   }
   ctx.save();
@@ -492,15 +634,15 @@ function drawNightGlow(ctx,world,darkness,time,weather,part) {
     ctx.save();
     ctx.translate(light.x,ground);
     ctx.scale(1,.4);
-    glow(0,0,rx,'rgba('+light.color+','+(fire ? .3 : .24)*light.strength+')');
+    glow(0,0,rx,'rgba('+light.color+','+(fire ? .13 : .1)*light.strength+')');
     ctx.restore();
-    glow(light.x,light.y,(fire ? 52 : 34)*shimmer*(1+flare*.5),'rgba('+color+','+.34*night+')');
+    glow(light.x,light.y,(fire ? 58 : 36)*shimmer*(1+flare*.5),'rgba('+color+','+(fire ? .3 : .32)*night+')');
     if(kind!=='disco') shimmerOnWater(ctx,light.x,ground,light,time);
   }
   glow(light?.x ?? x,light?.y ?? y-12,fire ? 13 : 11,'rgba('+color+','+.5*night+')');
   if(fire && part!=='light') {
     ctx.globalCompositeOperation='source-over';
-    drawProp(ctx,'fire',x,y-3,(.85+.035*Math.sin(time*5))*(1+flare*.6),0,1-.4*(weather?.rain ?? 0),time*11);
+    nightFlames(ctx,x,y,level,flare,time,weather);
   }
   if(kind==='battery') {
     // Widest and faintest at the far end, with a brighter core, and it never wavers.
@@ -529,10 +671,17 @@ function drawNightGlow(ctx,world,darkness,time,weather,part) {
       light.addColorStop(0,'rgba('+color+','+near*night+')');
       light.addColorStop(1,'rgba('+color+','+far*night+')');
       ctx.fillStyle=light;
-      ctx.beginPath();
-      ctx.moveTo(x-uy*2+ux*9,fromY+ux*2+uy*9);ctx.lineTo(toX-uy*wide,toY+ux*wide);
-      ctx.lineTo(toX+uy*wide,toY-ux*wide);ctx.lineTo(x+uy*2+ux*9,fromY-ux*2+uy*9);
-      ctx.closePath();ctx.fill();
+      // Light has no edge in the air. Several wedges in one another make it brightest in the middle.
+      const whole=ctx.globalAlpha;
+      ctx.globalAlpha=whole*.2;
+      for(const part of [1,.82,.64,.46,.28]) {
+        const from=2*part, to=wide*1.25*part;
+        ctx.beginPath();
+        ctx.moveTo(x-uy*from+ux*9,fromY+ux*from+uy*9);ctx.lineTo(toX-uy*to,toY+ux*to);
+        ctx.lineTo(toX+uy*to,toY-ux*to);ctx.lineTo(x+uy*from+ux*9,fromY-ux*from+uy*9);
+        ctx.closePath();ctx.fill();
+      }
+      ctx.globalAlpha=whole;
     };
     // Some light goes up past the leaves and is lost in the air.
     for(let i=0;i<6;i++) {
@@ -585,25 +734,20 @@ function shimmerOnWater(ctx,x,ground,light,time) {
   ctx.restore();
 }
 
-// A fire, a lantern or a flashlight at night throws shadows away from itself. This hands the shadow code a light
-// where the flame is, fading in as the sun goes and out again at dawn. Its flicker moves the shadows' depth.
-function nightShade(world,clock,time=0,weather) {
-  const lamp=world.nightLight;
-  if(!lamp?.lit || lamp.held || !['sticks','matches','gas','lantern','battery'].includes(lamp.kind)) return clock;
-  const night=ease((clock.darkness-.35)/.4);
-  if(night<.02) return clock;
-  const light=nightLights(world,clock.darkness,time,weather)[0];
-  if(!light) return clock;
-  return {...clock,point:{x:light.x,y:light.ground,reach:Math.min(330,light.reach*1.1),
-    strength:(fireKinds.includes(lamp.kind) ? .5 : .42)*light.strength/Math.max(.01,ease((clock.darkness-.12)/.5)),weight:night}};
-}
-
-// What lights the sides of things now: a low sun warmly, the moon coolly, or nothing in the middle of
-// the day when the light comes from straight above.
-function skyEdgeLight(clock,weather) {
-  const clear=(1-.45*(weather?.passing ?? 0))*(1-.9*(weather?.rain ?? 0));
-  const sun=clock.dusk*.34*clear, moon=clock.moonlight*.2*clear;
-  return sun>moon ? {x:clock.lightX,color:[255,174,108],strength:sun} : {x:clock.moonX,color:[176,200,255],strength:moon};
+// The lamp as the light model (lightNow in lighting.js) needs it to work out shadows. That model decides whether it
+// is asked at all: only when neither the sun nor the moon gives a direction. The flicker is in the depth of the
+// shadows, and a slow sway of the flame moves them by about a pixel.
+function lampShade(world,night,time=0,weather) {
+  const lit=lampNow(world,time), shape=lit && nightShadow[lit.lamp.kind];
+  if(!shape) return null;
+  const {lamp,level}=lit, [height,soft,depth]=shape, light=nightLights(world,1,time,weather)[0];
+  if(!light) return null;
+  const fire=fireKinds.includes(lamp.kind), torch=lamp.kind==='battery' && torchGeometry(lamp), steady=nightLook[lamp.kind];
+  const sway=fire ? Math.round((Math.sin(time*1.7)+.6*Math.sin(time*2.9+1))*1.5)/2 : 0;
+  return {kind:lamp.kind,far:false,x:light.x+sway,home:light.x,y:light.ground,height,soft,power:steady[2],
+    reach:steady[0]*(lamp.kind==='battery' ? 1.7 : 1.15),
+    strength:lightRules.lampDepth*depth*night*light.strength/steady[2],
+    beam:torch ? {way:torch.way,slope:Math.sin(torch.aim)*.4} : null};
 }
 
 // Only at a natural break. In particular, nothing in this routine wakes him up. The housewarming
@@ -612,7 +756,7 @@ for(const [title,activity] of pastimes) {
   if(title==='Housewarming') continue;
   const play=activity.play;
   activity.play=function*(s) {
-    yield* eveningChore(s,title==='A quiet while' ? 360 : minutesFor(title,s.pace)*60);
+    yield* eveningChore(s,title==='A quiet while' ? 360 : minutesFor(title,s.pace)*60,title);
     yield* play(s);
   };
 }

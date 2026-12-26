@@ -41,6 +41,132 @@ function gradeSheet(data, stride, poses) {
   }
 }
 
+// The painted sheets carry a faint veil around him, from the tool that cut them out. Anything see-through that is more
+// than a few pixels from solid paint is not part of him. Soft edges and the tips of his hair are closer than that.
+// A sheet with a thicker veil than that is badly cut out. Cut it out again, do not filter it here: his line goes too.
+function clearVeil(data, width, height, reach = 3) {
+  const solid = 110, clear = [];
+  const ring = [];
+  for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) {
+    if ((x || y) && x * x + y * y <= reach * reach + 1) ring.push([x, y]);
+  }
+  for (let y = 0, i = 3; y < height; y++) {
+    for (let x = 0; x < width; x++, i += 4) {
+      const a = data[i];
+      if (a === 0 || a >= solid) continue;
+      let near = false;
+      if (a > 7) for (const [dx, dy] of ring) {
+        const u = x + dx, v = y + dy;
+        if (u >= 0 && v >= 0 && u < width && v < height && data[(v * width + u) * 4 + 3] >= solid) { near = true; break; }
+      }
+      if (!near) clear.push(i);
+    }
+  }
+  for (const i of clear) data[i] = 0;
+}
+
+// Five materials, told apart by hue. Unlike material() it knows his hair from his sash.
+function paintKind(r, g, b) {
+  if (b > r * 1.1 && b > g * 1.06 && b > 48) return 4;
+  if (r > 90 && r > g * 2.7 && g < b * 1.75) return 2;
+  if (r > 135 && g > r * .72 && b < g * .9) return 3;
+  if (r > 150 && g > r * .4 && g < r * .72 && b < g * .85) return 0;
+  if (r > 50 && r <= 140 && g > r * .35 && g < r * .62) return 1;
+  return -1;
+}
+
+// The brighter side of each material on some pictures: how it is lit differs less there than in the shade.
+function readPalette(data, stride, poses) {
+  const counts = Array.from({ length: 5 }, () => [0, 1, 2].map(() => new Uint32Array(256))), totals = [0, 0, 0, 0, 0];
+  for (const { left, top, width, height } of poses) {
+    for (let y = top; y < top + height; y += 2) for (let x = left; x < left + width; x += 2) {
+      const i = (y * stride + x) * 4;
+      if (data[i + 3] < 250) continue;
+      const kind = paintKind(data[i], data[i + 1], data[i + 2]);
+      if (kind < 0) continue;
+      totals[kind]++;
+      for (let c = 0; c < 3; c++) counts[kind][c][data[i + c]]++;
+    }
+  }
+  return counts.map((channels, kind) => totals[kind] < 60 ? null : channels.map(count => {
+    let left = totals[kind] * .75, value = 0;
+    while (left > 0 && value < 256) left -= count[value++];
+    return value - 1;
+  }));
+}
+
+// Brings a sheet to the colors he has on the standing picture.
+function matchPalette(data, stride, poses, palette) {
+  const found = readPalette(data, stride, poses), goal = ['skin', 'hair', 'sash', 'shirt', 'trousers'].map(name => palette[name]);
+  const gains = found.map((color, kind) => color ? color.map((value, c) => Math.max(.78, Math.min(1.28, goal[kind][c] / value))) : [1, 1, 1]);
+  for (const { left, top, width, height } of poses) {
+    for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) {
+      const i = (y * stride + x) * 4;
+      if (data[i + 3] < 110) continue;
+      const r = data[i], kind = paintKind(r, data[i + 1], data[i + 2]);
+      if (kind < 0) continue;
+      // Eased in where one material shades into another, so no edge shows.
+      const amount = kind === 1 ? Math.min(1, (r - 50) / 25, (140 - r) / 25) : kind === 0 ? Math.min(1, (r - 150) / 25) :
+        kind === 2 ? Math.min(1, (r - 90) / 25) : kind === 3 ? Math.min(1, (r - 135) / 25) : Math.min(1, (data[i + 2] - 48) / 20);
+      for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 + (gains[kind][c] - 1) * amount);
+    }
+  }
+}
+
+// How dark he is at his outline, by the number of pixels in from the edge. The line is part of the paint, so two sheets
+// with the same colors still look like two men when it is black on one and faint on the other.
+function outlineDepths(data, stride, { left, top, width, height }, reach) {
+  const depth = new Uint8Array(width * height), solid = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[((y + top) * stride + x + left) * 4 + 3] >= 128;
+  let ring = [];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (solid(x, y) && !(solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1))) { depth[y * width + x] = 1; ring.push(x, y); }
+  }
+  for (let level = 2; level <= reach; level++) {
+    const next = [];
+    for (let i = 0; i < ring.length; i += 2) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = ring[i] + dx, y = ring[i + 1] + dy;
+      if (solid(x, y) && !depth[y * width + x]) { depth[y * width + x] = level; next.push(x, y); }
+    }
+    ring = next;
+  }
+  return depth;
+}
+// The standard line in the pixels of a sheet that is painted larger or smaller than the standing one.
+function outlineAt({ scale, light }, own) {
+  const count = Math.max(2, Math.round(light.length * scale / own));
+  return Array.from({ length: count }, (_, k) => {
+    const at = Math.max(0, Math.min(light.length - 1, (k + .5) * own / scale - .5)), low = Math.floor(at);
+    return light[low] + (light[Math.min(light.length - 1, low + 1)] - light[low]) * (at - low);
+  });
+}
+function matchOutline(data, stride, poses, goal) {
+  const light = i => .3 * data[i] + .59 * data[i + 1] + .11 * data[i + 2], ink = [52, 30, 18], inkLight = .3 * 52 + .59 * 30 + .11 * 18;
+  const sums = goal.map(() => 0), counts = goal.map(() => 0);
+  const depths = poses.map(pose => outlineDepths(data, stride, pose, goal.length));
+  const each = visit => poses.forEach(({ left, top, width }, n) => depths[n].forEach((level, at) => {
+    if (level) visit(level - 1, ((top + Math.floor(at / width)) * stride + left + at % width) * 4);
+  }));
+  each((k, i) => { sums[k] += light(i); counts[k]++; });
+  const found = sums.map((sum, k) => sum / Math.max(1, counts[k]));
+  each((k, i) => {
+    const gain = goal[k] / found[k], lift = Math.max(0, goal[k] - found[k]) / inkLight;
+    for (let c = 0; c < 3; c++) data[i + c] = gain < 1 ? data[i + c] * gain : data[i + c] + ink[c] * lift;
+  });
+  return found;
+}
+
+// Takes the outermost pixels off a sheet whose line is too thick, and leaves a soft edge.
+function peelOutline(data, stride, poses, pixels) {
+  for (const pose of poses) {
+    const depths = outlineDepths(data, stride, pose, pixels + 1);
+    depths.forEach((level, at) => {
+      const i = ((pose.top + Math.floor(at / pose.width)) * stride + pose.left + at % pose.width) * 4 + 3;
+      if (data[i] < 128 || level && level < pixels) data[i] = 0;
+      else if (level) data[i] = level === pixels ? 45 : 170;
+    });
+  }
+}
+
 async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, rows = [0, 1], options = {}) {
   const image = new Image();
   image.src = source;
@@ -52,6 +178,7 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
   context.drawImage(image, 0, 0);
   const pixels = context.getImageData(0, 0, sheet.width, sheet.height);
   const { data } = pixels;
+  clearVeil(data, sheet.width, sheet.height);
   const poses = [];
   for (let row = 0; row < rows.length - 1; row++) {
     for (let i = 0; i < boundaries.length - 1; i++) {
@@ -78,7 +205,7 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
   }
   if (options.grade !== false) {
     gradeSheet(data, sheet.width, poses);
-    context.putImageData(pixels, 0, 0);
+    if (options.palette) matchPalette(data, sheet.width, poses, options.palette);
   }
 
   const landmarks = options.landmarks || [];
@@ -94,6 +221,9 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
     refHeight = bodyFraction ? sheet.height * bodyFraction : Math.max(...poses.map(pose => pose.height));
   }
   const scale = stageHeight / refHeight;
+  if (options.peel) peelOutline(data, sheet.width, poses, options.peel);
+  if (options.outline) matchOutline(data, sheet.width, poses, outlineAt(options.outline, scale));
+  context.putImageData(pixels, 0, 0);
 
   const frames = poses.map(({ left, top, width, height }, index) => {
     const lm = landmarks[index] || null;
@@ -113,12 +243,13 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
       sy: top,
       sw: width,
       sh: height,
-      drawScale: scale,
+      drawScale: scale * (options.painted?.[index] ?? 1),
       anchors,
     };
   });
 
-  const draw = (context2d, index) => {
+  // The painting as it was made, in the units its hands and outlines were measured in.
+  const painted = (context2d, index) => {
     const f = frames[index % frames.length];
     const fragments=options.fragments?.[index % frames.length];
     if(fragments) {
@@ -141,6 +272,17 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
     );
     if(fragments) context2d.restore();
   };
+  // The same at his standard size and on his feet (frame-standard.js).
+  const draw = (context2d, index) => {
+    const [wide, tall, shift] = options.fits?.[index % frames.length] ?? [1, 1, 0];
+    if (wide === 1 && tall === 1 && !shift) return painted(context2d, index);
+    context2d.save();
+    context2d.translate(shift, 0);
+    context2d.scale(wide, tall);
+    painted(context2d, index);
+    context2d.restore();
+  };
+  draw.painted = painted;
   draw.sheet = sheet;
   draw.scale = scale;
   draw.frames = frames;

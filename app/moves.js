@@ -5,10 +5,15 @@
 // `moment` names the intention; scripts still own the actual prop contact and timing.
 const standardMoves={
   'turn':{frames:[['front',.11]],loop:false,moment:null},
-  'sit-down':{frames:[['bend',.12],['bend-deep',.14],['lower-seat',.14],['hand-to-sand',.14]],heldFrames:[['ready',.18],['crouch',.28]],loop:false,moment:null},
-  'stand-up':{frames:[['hand-to-sand',.12],['lower-seat',.14],['rising',.14],['bend',.14]],heldFrames:[['crouch',.28]],loop:false,moment:null},
-  'pick-up':{frames:[['grip-close',.14],['rising',.14]],heldFrames:[['crouch',.24]],loop:false,moment:'closed'},
-  'put-down':{frames:[['rising',.14],['grip-close',.14]],heldFrames:[['offer',.18]],loop:false,moment:'open'},
+  'sit-down':{frames:[['bend',.12],['bend-deep',.14],['lower-seat',.14],['hand-to-sand',.14]],heldFrames:[['bend',.11],['bend-deep',.12],['crouch',.23]],loop:false,moment:null},
+  'stand-up':{frames:[['hand-to-sand',.12],['lower-seat',.14],['rising',.14],['bend',.14]],heldFrames:[['crouch',.23],['bend-deep',.12],['bend',.11]],loop:false,moment:null},
+  'bend-down':{frames:[['bend',.11],['bend-deep',.12]],loop:false,moment:null},
+  'straighten':{frames:[['bend-deep',.12],['bend',.11]],loop:false,moment:null},
+  'half-bend':{frames:[['bend',.14]],loop:false,moment:null},
+  'quick-bend':{frames:[['bend',.09]],loop:false,moment:null},
+  'settle':{frames:[['lower-seat',.14]],loop:false,moment:null},
+  'pick-up':{frames:[['grip-close',.14],['rising',.14]],heldFrames:[['bend-deep',.12],['bend',.12]],loop:false,moment:'closed'},
+  'put-down':{frames:[['rising',.14],['grip-close',.14]],heldFrames:[['bend',.09],['bend-deep',.09]],loop:false,moment:'open'},
   'take':{frames:[['half-reach',.2]],loop:false,moment:'closed'},
   'give':{frames:[['half-reach',.2]],loop:false,moment:'open'},
   'look-out':{frames:[['brow-rise',.22]],loop:false,moment:null},
@@ -30,6 +35,20 @@ const standardMoves={
 
 // Things small enough for the painted reach down and back up.
 const fittedPickups=new Set(['book','shell','pebble','coconut','bottle','cup']);
+
+// On his feet with his back straight. Down to the sand and up again he goes through a bend, whatever he has in his hand.
+const upright=new Set(['ready','scan','reach','offer','listen','wide','high','wave']);
+
+// How high his body is in each pose. Whenever that changes there is a picture in between, also in stories nobody has written yet.
+const bodyHeights={stand:new Set([...upright,'windup','release']),kneel:new Set(['crouch','raise','strike']),
+  seat:new Set(['sit','rest','gaze','ponder','meditate','cupped','point','sleep'])};
+const heightOf=pose=>Object.keys(bodyHeights).find(name=>bodyHeights[name].has(pose));
+// The first that fits into the time the pose has.
+const heightMoves={
+  'stand kneel':['bend-down'],'kneel stand':['straighten'],'stand seat':['sit-down','bend-down'],'seat stand':['stand-up','straighten'],
+  'kneel seat':['settle'],'seat kneel':['settle'],
+};
+const moveTime=(name,held)=>(held && standardMoves[name].heldFrames || standardMoves[name].frames).reduce((sum,[,time])=>sum+time,0);
 
 function standardMove(from,to,held,seconds,context=null,requested=null) {
   if(!(seconds>0) || from===to) return null;
@@ -61,6 +80,12 @@ function standardMove(from,to,held,seconds,context=null,requested=null) {
     if(added.moves.has(requested)) name=requested;
     name??=[...added.moves].find(([,move])=>move.to===to && move.from.includes(from))?.[0];
   }
+  if(!name || heightOf(from)!==heightOf(to) && seconds<moveTime(name,held)+.2) {
+    // With his hand above his head he only goes through half of it, or the thing in it would drop and come up again.
+    const between=from==='raise' && heightOf(to)==='stand' || to==='raise' && heightOf(from)==='stand' ? ['half-bend'] :
+      heightMoves[heightOf(from)+' '+heightOf(to)] ?? [];
+    name=between.find(each=>seconds>=moveTime(each,held)+.2) ?? (between.length && between[0]!=='settle' && seconds>=.18 ? 'quick-bend' : name);
+  }
   if(!name) return null;
   const move=standardMoves[name];
   // The hammer frames have a measured grip; other unverified carried things keep their old frames.
@@ -68,7 +93,7 @@ function standardMove(from,to,held,seconds,context=null,requested=null) {
   const useHeldFrames=held && move.heldFrames && !(name==='hammer-rebound' && context==='hammer') && !fittedPickup;
   const frames=useHeldFrames ? move.heldFrames : move.frames;
   const cycle=frames.reduce((sum,[,time])=>sum+time,0);
-  if(seconds<cycle+.2) return null;
+  if(seconds<cycle+(name==='quick-bend' ? .09 : .2)) return null;
   const duration=move.loop ? Math.min(seconds-.2,cycle*3) : cycle;
   return {name,duration,cycle,held:Boolean(useHeldFrames)};
 }

@@ -88,7 +88,8 @@ const islandRecord = (() => {
       nextCostume: moment(world.nextCostume, 4),
       chest: world.chest && chestEnds.includes(world.chest.end) && [world.chest.x, world.chest.y, world.chest.at, world.chest.until].every(Number.isFinite)
         ? {
-          x: Math.max(300, Math.min(720, world.chest.x)), y: Math.max(345, Math.min(380, world.chest.y)),
+          // Until 0.9.23 one also stood on the way to the palm.
+          x: Math.max(470, Math.min(720, world.chest.x)), y: Math.max(345, Math.min(380, world.chest.y)),
           at: Math.floor(Math.min(world.chest.at, Date.now())), until: moment(world.chest.until, 4), end: world.chest.end,
         }
         : null,

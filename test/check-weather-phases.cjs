@@ -41,7 +41,7 @@ for(const duration of [1,20,479,480,1700,14400]) {
   const resumedSky=skyStartAt(restartTime*1000+duration*1000);
   const live=islandClock(duration,started.hour,started.lunarDay);
   const relaunched=islandClock(0,resumedSky.hour,resumedSky.lunarDay);
-  for(const key of ['hour','darkness','moonX','moonY','lunarAngle','lightX']) {
+  for(const key of ['hour','darkness','moonX','moonY','lunarAngle','sunX','sunY','moonRoute']) {
     assert(Math.abs(live[key]-relaunched[key])<1e-5,`Sky ${key} changes on relaunch after ${duration}s`);
   }
 }
@@ -49,6 +49,8 @@ const fullMoon=islandClock(0,0,14.765);
 const newMoon=islandClock(0,0,0);
 assert(fullMoon.moonHeight>.99 && fullMoon.moonlight>.99);
 assert(newMoon.moonHeight<.0001 && newMoon.moonlight===0);
-assert(islandClock(0,7,0).lightX>191 && islandClock(0,17,0).lightX<191);
-assert(fullMoon.lightX>islandClock(0,4,14.765).lightX);
+assert(islandClock(0,7,0).sunX>480 && islandClock(0,17,0).sunX<480);
+assert(fullMoon.moonX>islandClock(0,4,14.765).moonX);
+// The sun and the moon are two lights. Nothing may offer a blend of where they are.
+assert(!('lightX' in fullMoon));
 console.log('Sky time, lunar phase, and light position continue across relaunch.');

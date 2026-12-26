@@ -1,7 +1,7 @@
 const vm = require('node:vm');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const scripts = ['episodes.js','props.js','castaway-landmarks.js','castaway-controller.js','locomotion.js','acting.js','staging.js','shadows.js','stories.js','moves.js','story-beats.js','interactions.js','scene-polish.js','wardrobe.js','keepsake-art.js','scene-checkpoint.js','pastimes.js','camp.js','costumes.js','thoughts.js','quiet-time.js','sea-chest.js','holidays.js','lighting.js','nightfall.js','additions.js','added.js','environment.js','water.js','raft.js','island-record.js','shore.js'].map(name => fs.readFileSync('app/'+name,'utf8')).join('\n');
+const scripts = ['episodes.js','props.js','castaway-landmarks.js','castaway-controller.js','locomotion.js','acting.js','staging.js','shadows.js','stories.js','frame-standard.js','moves.js','story-beats.js','interactions.js','scene-polish.js','wardrobe.js','keepsake-art.js','scene-checkpoint.js','pastimes.js','camp.js','costumes.js','thoughts.js','quiet-time.js','sea-chest.js','holidays.js','lighting.js','nightfall.js','additions.js','added.js','environment.js','water.js','raft.js','island-record.js','shore.js'].map(name => fs.readFileSync('app/'+name,'utf8')).join('\n');
 const renderer = new vm.Script(scripts);
 const { episodes, makeDirector } = require('../app/episodes.js');
 
@@ -47,14 +47,14 @@ for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red gl
         document, window:{dd:{get:async()=>{throw new Error('preferences unavailable');}}},
         console:{warn(){},error:error=>{throw error}}, URLSearchParams,
         location:{search:'?inspect='+episode+'&phase='+phase+'&hour='+(phase>10?0:12)+'&weather='+(phase>10?55:0)},
-        Path2D:class {roundRect() {}}, performance, paintedObjects:new Map(),
+        Path2D:class {roundRect() {}}, performance, paintedObjects:new Map([['palm-mat',{image:{},left:0,top:0,width:100,height:40,displayWidth:90,displayHeight:36,anchorX:.5,anchorY:1}]]),
         innerWidth:960,innerHeight:540,devicePixelRatio:1,addEventListener(){},
         loadFlipbook:async () => Object.assign(() => {calls++;}, {
           sheet: {}, scale:.45, frames: Array.from({length:48},()=>({sx:0,sy:0,sw:40,sh:84,drawScale:1,
             anchors:{foot:{x:20,y:84},hip:{x:20,y:42}}})),
         }),
         worldArtwork:async () => {},
-        renderPaintedObject:()=>false,
+        renderPaintedObject:()=>false, drawFire:()=>false, bitten:kind=>kind,
         Image: class { naturalWidth=1184; naturalHeight=1328; decode(){return Promise.resolve();} },
         requestAnimationFrame:fn=>{animation=fn;},
       });

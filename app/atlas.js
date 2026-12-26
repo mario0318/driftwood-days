@@ -31,6 +31,89 @@ async function loadObjectAtlas(source, definitions, columns=3, rows=3) {
   }
 }
 
+// Food keeps its size while it is eaten and loses bites. `share` is how much is gone, from 0 to 1, and `right` eats it from
+// the right. The pie leaves its tin and the fish its skewer. In a pastime set held.eaten, in a short scene eaten:[[t,share]].
+const foods={
+  pie:{inside:'#a5521f',tin:true}, cake:{inside:'#e9bf6a'}, 'grilled-fish':{inside:'#e6c9a0',from:.25,skewer:true},
+};
+function bitten(name, share=0, right=false) {
+  const food=foods[name], step=Math.round(Math.min(1,share)*8);
+  if(!step || !food || typeof paintedObjects==='undefined' || !paintedObjects.has(name)) return name;
+  const eaten=`${name}-bitten-${step}${right ? 'r' : ''}`;
+  if(paintedObjects.has(eaten)) return eaten;
+  const art=paintedObjects.get(name), {width:w,height:h}=art, out=document.createElement('canvas');
+  out.width=w;out.height=h;
+  const pen=out.getContext('2d'), rest=document.createElement('canvas');
+  rest.width=w;rest.height=h;
+  const cut=rest.getContext('2d'), draw=ctx=>ctx.drawImage(art.image,art.left,art.top,w,h,0,0,w,h);
+  draw(cut);
+  // The tin is what lies under the edge of the crust.
+  const crust=ctx=>{ctx.beginPath();ctx.ellipse(w/2,h*.47,w*.52,h*.29,0,0,Math.PI*2);ctx.rect(0,0,w,h*.47);};
+  if(food.tin) {
+    pen.beginPath();pen.ellipse(w/2,h*.52,w*.465,h*.2,0,0,Math.PI*2);
+    const shade=pen.createLinearGradient(0,h*.32,0,h*.72);shade.addColorStop(0,'#3d3630');shade.addColorStop(1,'#7d746a');
+    pen.fillStyle=shade;pen.fill();pen.lineWidth=h*.03;pen.strokeStyle='#9d958a';pen.stroke();
+    pen.save();pen.beginPath();pen.rect(0,0,w,h);pen.ellipse(w/2,h*.47,w*.5,h*.27,0,0,Math.PI*2);pen.clip('evenodd');
+    pen.beginPath();pen.rect(0,h*.47,w,h);pen.clip();draw(pen);pen.restore();
+    cut.globalCompositeOperation='destination-in';crust(cut);cut.fill();
+  }
+  if(food.skewer) {pen.beginPath();pen.moveTo(w*.25,h*.5);pen.lineTo(w*.985,h*.5);pen.lineWidth=h*.055;pen.lineCap='round';pen.strokeStyle='#8a5a33';pen.stroke();}
+  if(step<8) {
+    // A row of bites from top to bottom, no two alike, with what is inside showing along them.
+    const from=(food.from ?? 0)*w, reach=(w-from)*step*.11, r=h*.2, at=[];
+    for(let i=0;i<5;i++) at.push([reach-r*.55+Math.sin(i*2.4+step)*r*.45,h*(i+.35)/4.4,r*(1+.18*Math.sin(i*4.1+step*1.7))]);
+    const bites=()=>{cut.beginPath();cut.rect(-1,-1,Math.max(0,reach-r*.6)+1,h+2);for(const [x,y,size] of at) {cut.moveTo(x+size,y);cut.arc(x,y,size,0,Math.PI*2);}};
+    cut.save();
+    if(right) {cut.translate(w,0);cut.scale(-1,1);}
+    cut.globalCompositeOperation='source-atop';bites();cut.lineJoin='round';
+    cut.lineWidth=h*.15;cut.strokeStyle='#4a241255';cut.stroke();cut.lineWidth=h*.11;cut.strokeStyle=food.inside;cut.stroke();
+    cut.globalCompositeOperation='destination-out';bites();cut.fill();
+    cut.restore();
+    pen.drawImage(rest,0,0);
+  }
+  paintedObjects.set(eaten,{...art,image:out,left:0,top:0});
+  return eaten;
+}
+
+// The campfire is painted in one piece. Its logs lie still and keep their size, and only the flames on them grow, die down,
+// flicker and lean with the wind. 'flames' is the fire without logs, for a ring or a grill that has its own.
+let firePieces=null;
+function fireParts() {
+  if(firePieces) return firePieces;
+  const {image,left,top,width:w,height:h}=paintedObjects.get('fire');
+  const sheet=()=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+  const whole=sheet().getContext('2d',{willReadFrequently:true});
+  whole.drawImage(image,left,top,w,h,0,0,w,h);
+  const {data}=whole.getImageData(0,0,w,h), parts={logs:sheet(),flames:sheet()}, logs=parts.logs.getContext('2d'), flames=parts.flames.getContext('2d');
+  const wood=logs.createImageData(w,h), hot=flames.createImageData(w,h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const i=(y*w+x)*4, u=x/w, v=y/h, [r,g,b]=[data[i],data[i+1],data[i+2]];
+    const burns=v<.55 || r>200 && r-b>85 && (u>.22 && u<.76 && v<.65 || u>.43 && u<.58 && v<.71) || r>225 && g>200 && v<.66;
+    (burns ? hot : wood).data.set(data.subarray(i,i+4),i);
+  }
+  flames.putImageData(hot,0,0);
+  const cold=sheet();cold.getContext('2d').putImageData(wood,0,0);
+  // Where the flames stood in front of them the logs are charred.
+  logs.beginPath();
+  for(const [u,v] of [[.17,.63],[.3,.585],[.4,.56],[.49,.545],[.6,.565],[.7,.59],[.79,.63],[.62,.72],[.5,.75],[.4,.72]]) logs.lineTo(u*w,v*h);
+  logs.closePath();logs.fillStyle='#3b2318';logs.fill();logs.lineWidth=h*.012;logs.lineJoin='round';logs.strokeStyle='#25140e';logs.stroke();
+  logs.drawImage(cold,0,0);
+  return firePieces=parts;
+}
+function drawFire(ctx,phase,burn,lean,withLogs) {
+  if(typeof paintedObjects==='undefined' || !paintedObjects.has('fire')) return false;
+  const {displayWidth:w,displayHeight:h,anchorY}=paintedObjects.get('fire'), {logs,flames}=fireParts(), foot=h*(.64-anchorY);
+  if(withLogs) ctx.drawImage(logs,-w/2,-h*anchorY,w,h);
+  if(burn<.03) return true;
+  // The foot of the flames stays on the wood.
+  const tall=burn*(1+.045*Math.sin(phase*.46)+.03*Math.sin(phase*.83)), wide=.45+.55*Math.min(1.15,burn);
+  ctx.save();
+  ctx.translate(0,foot);
+  ctx.transform(wide,0,-Math.tan(lean+.03*Math.sin(phase*.31))*tall,tall,0,0);
+  ctx.drawImage(flames,-w/2,-h*.64,w,h);
+  ctx.restore();
+  return true;
+}
 function renderPaintedObject(ctx, name, phase) {
   const p=paintedObjects.get(name);
   if(!p) return false;
@@ -75,9 +158,9 @@ const worldArtwork = () => Promise.all([
     ['fire-drill',24,1],['matchbox',13,1],['kindling',26,1],
   ]),
   loadObjectAtlas('assets/visitors.png',[
-    ['crab',29,.88],['bird',34,.5],['ship',90,.88],
-    ['fin',37,.91],['whale',97,.72],['ufo',49,.62],
-    ['turtle',35,.8],['jelly',31,.37],['fish',31,.55],
+    creatureArt('crab'),creatureArt('bird'),['ship',90,.88],
+    creatureArt('fin'),creatureArt('whale'),['ufo',49,.62],
+    creatureArt('turtle'),creatureArt('jelly'),['fish',31,.55],
   ]),
   loadObjectAtlas('assets/props.png',[
     ['boot',25,.72],['bottle',13,.62],['coconut',15,.53],
@@ -90,10 +173,10 @@ const worldArtwork = () => Promise.all([
     ['flag',25,.77,.22],['radio',25,.62],['scope',24,.5,.2,true],['pumpkin',25,.87],
   ],4),
   loadObjectAtlas('assets/pilot-painted-props.png',[
-    ['gull-rest',25,.97],['radio-body',25,.62],['radio-aerial',2.1,.985],
+    creatureArt('gull-rest'),['radio-body',25,.62],['radio-aerial',2.1,.985],
   ],1),
   loadObjectAtlas('assets/catalog-shoreline.png',[
-    ['shell',23,.58],null,['straw-hat',29,.76],
+    ['shell',23,.58],null,['straw-hat',29,.76,.5,true],
     null,null,['pebble',20,.61],
     ['sign',27,.82],['boat',27,.58],['cup',14,.55],
   ]),
@@ -103,7 +186,7 @@ const worldArtwork = () => Promise.all([
     ['piano',76,.98],['stool',30,.97],['raincloud',58,.52],
   ]),
   loadObjectAtlas('assets/catalog-holiday.png',[
-    ['santa-hat',25,.87],null,['nightcap',27,.85],
+    ['santa-hat',25,.87,.5,true],null,['nightcap',27,.85,.5,true],
     ['crown',25,.79],['antennae',25,.88],['gift',22,.69],
     ['pie',25,.61],['cake',21,.62],['shamrock',15,.79],
   ]),

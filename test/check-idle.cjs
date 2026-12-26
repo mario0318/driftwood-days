@@ -25,8 +25,8 @@ for(const title of pastimes.keys()) {
       finds:run%3===0 ? ['shells','coconuts'] : title==='Something for the collection' ? ids.slice(0,run%ids.length) : ids.slice(0,2+run%12)};
     if(title==='Something to wear') world.wanted=Object.keys(costumes)[run%Object.keys(costumes).length];
     if(title==='Housewarming') world.finds=ids;
-    if(title==='Somebody wants the chest') world.chest={x:[690,326,455][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
-    if(title==='A quiet while' && run%2) world.chest={x:455,y:352,at:Date.now(),until:Date.now()+9e7,end:'gulls'};
+    if(title==='Somebody wants the chest') world.chest={x:[690,516,470][run%3],y:355,at:Date.now()-9e7,until:Date.now()-1,end:['breaks','saucer','gulls','tentacles'][run%4]};
+    if(title==='A quiet while' && run%2) world.chest={x:470,y:352,at:Date.now(),until:Date.now()+9e7,end:'gulls'};
     if(title==='A roof of his own') world.hut=run%11;
     if(title==='A quiet while') world.hut=run%2 ? 10 : 0;
     if(!(pastimes.get(title).when?.(world,0) ?? true)) continue;

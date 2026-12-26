@@ -9,7 +9,7 @@ const seaSolids=[
     [212,313],[218,309],[222,313],[232,310],
     [235,314],[229,319],[241,318],[249,327],[243,332],[255,331],[263,338],[272,343],[260,348],[100,362],[88,362],
     [100,349],[108,340],[120,337],[126,331]],
-  [[671,345],[676,337],[685,334],[693,338],[699,333],[709,327],[720,325],[729,328],[735,335],[738,345],[746,343],
+  [[671,345],[676,338],[685,335.5],[693,338.5],[700,335],[709,330],[719,328.5],[728,330.5],[735,335],[738,345],[746,343],
     [751,349],[754,358],[700,352]],
 ];
 // Wavelength, heading away from straight at the viewer, and steepness.
@@ -29,9 +29,12 @@ uniform sampler2D painting, shore;
 uniform vec4 waves[8];
 uniform float phase[8];
 uniform float wind, clear, drift, surf;
+uniform vec4 hue, gleam, path; uniform vec3 shine;
 float hash(vec2 p){p=mod(p,256.);p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+// One layer of noise shows its square cells where it is spread wide. Turned, bent and with a finer layer in it it looks like foam.
+float froth(vec2 p){p=mat2(.82,.57,-.57,.82)*p;p+=1.3*(vec2(noise(p*1.3+5.),noise(p*1.3+37.))-.5);return noise(p)*.62+noise(mat2(.6,.8,-.8,.6)*p*2.3+11.)*.38;}
 void main(){
   float depth=(at.y-253.)/287.;
   vec4 map=texture(shore,vec2(at.x/960.,depth));
@@ -71,7 +74,16 @@ void main(){
   float facets=noise(grain+vec2(drift,0.))*noise(grain*vec2(.7,1.6)+vec2(7.-drift,0.));
   float fine=1.-smoothstep(.5,1.5,scale.y/11.);
   float lit=smoothstep(.15,1.5,-slope.y+slope.x*.5);
-  water+=vec3(.80,.92,.86)*smoothstep(.50,.80,facets)*fine*lit*(.10+.38*clear)*calm;
+  water+=vec3(.80,.92,.86)*smoothstep(.50,.80,facets)*fine*lit*(.10+.38*clear)*calm*path.w;
+  // By a low sun and by night the sea has no turquoise of its own: it is the color of the sky over it, dark
+  // where it is looked down into and lighter far out, where it mirrors the horizon.
+  float bright=dot(water,vec3(.3,.59,.11));
+  water=mix(water,bright*hue.rgb*mix(1.12,.92,depth),hue.a);
+  water=mix(water,gleam.rgb*(.55+.75*bright),gleam.a*pow(1.-depth,3.)*(.55+.45*smoothstep(-.6,.6,-slope.y)));
+  // The light itself, broken up on the slopes that face it, in a path toward the viewer.
+  float off=(at.x-path.x)/(16.+path.z*depth);
+  float broken=smoothstep(-.15,1.05,-slope.y+(facets-.25)*1.9);
+  water+=shine*path.y*exp(-off*off)*(.10+.95*broken)*(1.-.62*depth)*calm;
   // Wind tears the tops off the steepest waves.
   float torn=noise(vec2(sea.x/17.,sea.y/46.)+vec2(drift*.5,0.))*.7+noise(vec2(sea.x/5.,sea.y/13.))*.3;
   float cap=smoothstep(1.05,1.75,crest+(torn-.5)*1.8)*smoothstep(.45,.95,wind)*calm;
@@ -79,7 +91,7 @@ void main(){
   float open=smoothstep(.2,1.6,solid);
   float wet=max(smoothstep(0.,2.2,room)*open,blue);
   // Surf runs in, climbs the sand and drains back.
-  float ragged=(noise(vec2(at.x*.021,surf*2.))-.5)*9.+(noise(vec2(at.x*.085,3.))-.5)*4.+(noise(at*vec2(.33,.5))-.5)*1.8;
+  float ragged=(mix(noise(vec2(at.x*.021,surf*2.)),noise(vec2(at.x*.021,surf*2.-2.)),surf)-.5)*9.+(noise(vec2(at.x*.085,3.))-.5)*4.+(noise(at*vec2(.33,.5))-.5)*1.8;
   float foam=0., film=0.;
   for(int k=0;k<2;k++){
     float p=fract(surf+float(k)*.5+(noise(vec2(at.x*.006,9.))-.5)*.16);
@@ -89,7 +101,7 @@ void main(){
     float strength=smoothstep(0.,.22,p)*(1.-smoothstep(.80,1.,p));
     float inside=smoothstep(-.5,.6,behind);
     float edge=inside*(1.-smoothstep(1.2,2.6+2.2*run,behind));
-    float lace=inside*exp(-max(behind,0.)/(5.+6.*run))*smoothstep(.40,.66,noise(at*vec2(.15,.34)+vec2(0.,-front*.12)));
+    float lace=inside*exp(-max(behind,0.)/(5.+6.*run))*smoothstep(.42,.62,froth(at*vec2(.15,.34)+vec2(0.,-front*.12)));
     foam=max(foam,strength*max(edge*(.45+.4*run)*(1.-.55*drain),lace*.6*run));
     film=max(film,strength*inside*run*(1.-smoothstep(5.,14.,beach)));
     water*=1.-.10*strength*(1.-run)*smoothstep(-9.,-1.,behind)*(1.-inside);
@@ -171,20 +183,27 @@ function createSea(painting) {
   gl.uniform1i(at('painting'),0);
   gl.uniform1i(at('shore'),1);
   gl.uniform4fv(at('waves'),seaWaves.flatMap(({x,z,steep})=>[x,z,steep,0]));
-  const places=Object.fromEntries(['phase','wind','clear','drift','surf'].map(name=>[name,at(name)]));
+  const places=Object.fromEntries(['phase','wind','clear','drift','surf','hue','gleam','path','shine'].map(name=>[name,at(name)]));
   const turn=Math.PI*2;
-  return (ctx,weather,phases)=>{
+  return (ctx,weather,phases,light)=>{
     if(gl.isContextLost()) return false;
     const scale=Math.max(.5,Math.min(2,ctx.getTransform().a));
     const w=Math.round(960*scale), h=Math.round(seaHeight*scale);
     if(layer.width!==w || layer.height!==h) {layer.width=w;layer.height=h;}
     gl.viewport(0,0,w,h);
-    // Wrapped here, because the clock is far too large a number for the graphics card.
+    // Wrapped here, because the clock is far too large a number for the graphics card. Every wrap has to land where the
+    // noise repeats: it does so every 256, and one use of the drift runs at half speed.
     gl.uniform1fv(places.phase,seaWaves.map(({pace})=>phases.oceanWave*pace%turn));
     gl.uniform1f(places.wind,weather.wind);
     gl.uniform1f(places.clear,(1-weather.rain)*(1-.6*weather.passing));
-    gl.uniform1f(places.drift,phases.oceanWave*.42%256);
+    gl.uniform1f(places.drift,phases.oceanWave*.42%512);
     gl.uniform1f(places.surf,phases.breaker/9.5%1);
+    const {night=0,seaHue=[1,1,1],seaMix=0,glow=0,glitter,sky}=light ?? {};
+    gl.uniform4f(places.hue,...seaHue.map(value=>value*(1-.22*night)),seaMix);
+    gl.uniform4f(places.gleam,...(sky?.[2] ?? [255,255,255]).slice(0,3).map(value=>value/255),.62*glow);
+    // The path widens toward the viewer, more for the large low sun than for the moon. Last: how much the small waves sparkle.
+    gl.uniform4f(places.path,glitter?.x ?? 480,(glitter?.strength ?? 0)*.8,120,1-.8*night);
+    gl.uniform3f(places.shine,...(glitter?.color ?? [1,1,1]));
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     ctx.drawImage(layer,0,seaTop,960,seaHeight);
     return true;

@@ -23,8 +23,8 @@ const camp={
   sign:     {at:[700,352],carry:['sign',.9],how:'tide',parts:[['sign',0,2,1.1,-.05]]},
   crate:    {at:[519,342],carry:['crate',.82],how:'tide',heavy:true,parts:[['crate',0,0,.82,0]]},
   books:    {at:[548,366],carry:['book',.85],how:'tide',parts:[['book',0,0,.8,0],['book',1,-7,.72,.06]]},
-  lamp:     {at:[513,342],on:'crate',carry:['lamp',.9],how:'dig',parts:[['lamp',0,0,.85,0]]},
-  friend:   {at:[494,370],on:'stool',carry:['coconut',1.2],how:'make',parts:[['coconut',0,0,1.35,.1],['straw-hat',0,-13,.72,-.06]]},
+  lamp:     {at:[513,342],on:'crate',carry:['lamp',.9],how:'dig',parts:[['lamp',0,0,.9,0]]},
+  friend:   {at:[494,370],on:'stool',carry:['coconut',1],how:'make',parts:[['coconut',0,0,1,.1],['straw-hat',0,-8,.9,-.06]]},
   flag:     {at:[684,341],carry:['flag',1.1],how:'tide',parts:[['flag',0,3,1.35,.04]]},
   kite:     {at:[352,150],how:'sky',parts:[['kite',0,0,.95,.5]]},
   star:     {at:[346,338],on:'stones',carry:['star',.9],how:'dig',parts:[['star',0,0,.72,.05]]},
@@ -57,26 +57,51 @@ const partyIsDue=world=>!world.party && stillToFind(world).length===0 && Date.no
 const behindBushes={'jet-engine':[182,348,10.7,.1],satellite:[148,348,12,-.05],crate:[158,349,.7,0],
   'crate-open':[158,347,.7,0],vanity:[198,351,.7,0],trunk:[158,349,.7,0]};
 
-// Pushed along the sand and in behind the leaves.
-function* stow(s,thing,speed=.6) {
-  const [px,base,foot,tilt]=behindBushes[thing.p], level=thing.y, lean=thing.a;
+// The way in and out is round the back of the bush, on the strip of sand between its last leaf and the water. A thing
+// has to be up there before its near side comes to the leaves, and only behind them does it come down to its place.
+const share=x=>Math.max(0,Math.min(1,x));
+// Before that he passes in front of the treasure sack (keepsakes), so he starts to climb only on this side of it.
+const pastBush={leaf:290,base:339,feet:340,sack:360};
+function behindTheBush(x,foot,rest) {
+  return pastBush.base-foot+ease(share((232-x)/30))*(rest-pastBush.base);
+}
+
+// The checks that only play the scripts load no paintings.
+const paintingOf=p=>typeof paintedObjects==='undefined' ? null : paintedObjects.get(p);
+// How far from the middle of a thing he stands so that his feet stay out of it. "side" is where he stands, 1 is right of it.
+function roomBeside({p,s=1},side=-1,foot=26) {
+  const art=paintingOf(p), wide=art ? art.displayWidth*(side>0 ? 1-art.anchorX : art.anchorX) : 10;
+  return wide*Math.abs(s)+foot;
+}
+
+// Round to the side of a big thing. While it stands nearer to us than he does, he passes behind it.
+function* goRound(s,thing,...where) {
+  thing.layer=thing.y>Math.max(s.y,where[1])+2 ? undefined : 'back';
+  yield* s.go(...where);
   thing.layer='back';
-  yield* s.go(Math.min(780,thing.x+36),Math.min(ground,Math.max(350,thing.y)),-1);
-  yield* s.act(['reach',.8,'strain','push']);
-  const from=thing.x, push=s.run(function*() {
-    while(true) {
-      thing.x=Math.max(px,Math.min(thing.x,s.x-34));
-      const p=ease(Math.min(1,(from-thing.x)/Math.max(1,from-272)));
-      thing.y=mix(level,base-foot,p);
-      thing.a=mix(lean,tilt,p);
-      thing.behind=thing.x<290;
-      thing.shadow=thing.x>268;
-      yield;
-    }
-  }());
+}
+// He sets his hands against it: up on a tall thing, down at the side of a low one.
+const pushPose=({p,s=1})=>(paintingOf(p)?.displayHeight ?? 0)*Math.abs(s)>50 ? 'reach' : 'bend-deep';
+
+// Pushed along the sand and in behind the leaves.
+function* stow(s,thing) {
+  const [px,base,foot,tilt]=behindBushes[thing.p], level=thing.y, lean=thing.a, edge=roomBeside(thing,1,0), low=pushPose(thing)!=='reach', gap=edge+haulReach(low);
+  yield* goRound(s,thing,Math.min(780,thing.x+gap),Math.min(ground,Math.max(350,thing.y)),-1);
+  yield* s.act([haulPoses[low ? 'low' : 'tall'][0],.5,'strain']);
   s.play('wood-drag');
-  yield* s.go(px+34,340,-1,speed);
-  s.stop(push);
+  const from=thing.x, near=pastBush.leaf+edge, his=[s.x,s.y];
+  // Behind his light and not through it: by then it is up there already.
+  const lamp=s.world.nightLight, light=lamp && !lamp.held && !['moon','plankton','disco'].includes(lamp.kind) ? nightFoot(lamp).x+edge+36 : 0;
+  const up=light>near && light<from+edge+36 ? Math.min(light,from-20) : near;
+  yield* s.haul(thing,px+gap,pastBush.feet,edge,low,()=>{
+    const p=ease(share((from-thing.x)/Math.max(1,from-up)));
+    // Down the beach first, and up from beside the sack.
+    const climb=ease(share((352-thing.x)/Math.max(1,352-near)));
+    thing.y=mix(mix(level,Math.min(level,360-foot),p),behindTheBush(thing.x,foot,base),climb);
+    thing.a=mix(lean,tilt,p);
+    thing.behind=thing.x<near;
+    thing.shadow=thing.x>226;
+  },x=>mix(mix(his[1],Math.min(his[1],361),share((his[0]-x)/Math.max(1,his[0]-(up>near ? up+gap : pastBush.sack)))),pastBush.feet,ease(share((pastBush.sack-x)/50))));
   s.play('palm-rustle');
   // Round the back with it, and out again with nothing.
   s.to(thing,{x:px,o:0},1.4);
@@ -96,20 +121,18 @@ function* bringOut(s,p,px,py,size) {
   const thing=s.add(p,from,base-foot,{s:size,a:tilt,o:0,layer:'back',behind:true});
   yield s.to(thing,{o:1},1.4);
   s.hidden=false;
-  const pull=s.run(function*() {
-    while(true) {
-      thing.x=Math.min(px,Math.max(thing.x,s.x-36));
-      const p=ease(Math.max(0,(thing.x-272)/Math.max(1,px-272)));
-      thing.y=mix(base-foot,py,p);
-      thing.a=tilt*(1-p);
-      thing.behind=thing.x<290;
-      thing.shadow=thing.x>268;
-      yield;
-    }
-  }());
+  const edge=roomBeside(thing,1,0), low=pushPose(thing)!=='reach', gap=edge+haulReach(low,1);
+  yield* s.go(from+gap,pastBush.feet,-1,.6);
+  yield* s.act([haulPoses[low ? 'low' : 'tall'][1],.5,'strain']);
   s.play('wood-drag');
-  yield* s.go(px+36,Math.min(ground,py+6),-1,.6);
-  s.stop(pull);
+  const out=px-26, his=[px+gap,Math.max(361,Math.min(ground,py+6))];
+  yield* s.haul(thing,...his,edge,low,()=>{
+    const p=ease(share((thing.x-out)/26));
+    thing.y=mix(behindTheBush(thing.x,foot,base),py,p);
+    thing.a=tilt*(1-ease(share((thing.x-from)/40)));
+    thing.behind=thing.x<out+13;
+    thing.shadow=thing.x>226;
+  },x=>mix(pastBush.feet,his[1],ease(share((x-306)/50))));
   Object.assign(thing,{x:px,y:py,a:0,behind:false,shadow:true});
   yield* s.act(['ready',1,'sigh']);
   return thing;
@@ -117,30 +140,30 @@ function* bringOut(s,p,px,py,size) {
 
 // No bush hides a piano. It comes apart from the lid down, and he carries the boards away.
 const pianoParts=[.76,.5,.26,0];
-const boardsInHand=[['board',.95,-.1],['board',.9,.05,[-2,-4]]];
+const boardsInHand=[['board',.95,-.1],['board',.95,.05,[-2,-4]]];
 function* hammering(s,blows) {
   for(let i=0;i<blows;i++) yield* s.act(['raise',.7],['strike',.5,'hammer'],['ready',s.between(.3,1)]);
 }
 function* takeApart(s,piano) {
   const side=Math.max(130,piano.x-56);
-  yield* s.stash(['hammer',1]);
+  yield* s.stash(['hammer',propSize.hammer]);
   for(const [i,left] of pianoParts.entries()) {
     yield* s.go(side,ground,1,.7);
     if(i) {
       yield* s.act(['crouch',1]);
       s.remove(s.tool);
-      s.hold(['hammer',1]);
+      s.hold(['hammer',propSize.hammer]);
       yield* s.act(['ready',.8]);
     }
     yield* hammering(s,3);
     const last=!left;
     s.hold();
-    if(!last) s.tool=s.add('hammer',side+14,389,{s:1,a:1.5,shadow:true});
+    if(!last) s.tool=s.add('hammer',side+14,389,{s:propSize.hammer,a:1.5,shadow:true});
     yield* s.act(['reach',1.2,'strain']);
     if(last) s.remove(piano);
     else piano.keep=left;
     s.play('wood-drag');
-    s.hold(...boardsInHand,...(last ? [['hammer',.9,.3,[4,-10]]] : []));
+    s.hold(...boardsInHand,...(last ? [['hammer',propSize.hammer,.72,[0,-11]]] : []));
     yield* s.act(['offer',1.2],['ready',1]);
     yield* s.stash();
     yield .8;
@@ -150,18 +173,18 @@ function* takeApart(s,piano) {
 function* putTogether(s,px,py,size) {
   const side=px-56, piano=s.add('piano',px,py,{s:size,layer:'back',o:0,keep:0});
   for(const [i,left] of [...pianoParts.slice(0,3).reverse(),undefined].entries()) {
-    yield* s.stash(...boardsInHand,...(i ? [] : [['hammer',.9,.3,[4,-10]]]));
+    yield* s.stash(...boardsInHand,...(i ? [] : [['hammer',propSize.hammer,.72,[0,-11]]]));
     yield* s.go(side,ground,1,.7);
     yield* s.act(['crouch',1.2,'wood-thump']);
     if(s.tool) s.remove(s.tool);
-    s.hold(['hammer',1]);
+    s.hold(['hammer',propSize.hammer]);
     Object.assign(piano,{keep:left,o:1,shadow:true});
     yield* s.act(['ready',.8]);
     yield* hammering(s,3);
     if(left) {
       yield* s.act(['crouch',.9]);
       s.hold();
-      s.tool=s.add('hammer',side+14,389,{s:1,a:1.5,shadow:true});
+      s.tool=s.add('hammer',side+14,389,{s:propSize.hammer,a:1.5,shadow:true});
     }
   }
   yield* s.stash();
@@ -178,6 +201,9 @@ function* tidyUp(s) {
   const things=[...source.keys()];
   const putAway=thing=>s.leftovers.splice(s.leftovers.indexOf(source.get(thing)),1);
   if(!things.length) return;
+  // He goes round what he has not picked up yet.
+  const around=()=>{s.standing=lyingThings([...source.keys()].filter(thing=>s.leftovers.includes(source.get(thing)) && !taken.has(thing)));}, taken=new Set();
+  around();
   yield s.between(3,7)*Math.max(.5,s.pace);
   // A sandcastle belongs to the tide. He sits down and sees it off.
   for(const castle of things.filter(({p})=>p==='castle')) {
@@ -191,6 +217,7 @@ function* tidyUp(s) {
     for(let i=0;i<3;i++) {yield slide/3;s.play(i<2 ? 'sand-crumble' : 'sigh');}
     s.remove(castle);
     putAway(castle);
+    around();
     yield* s.act(['ready',.7],['scan',2.4],['ready',1]);
   }
   for(const big of things.filter(({p})=>heavyThings.has(p))) {
@@ -199,6 +226,7 @@ function* tidyUp(s) {
       yield* takeApart(s,big);
     } else yield* stow(s,big);
     putAway(big);
+    around();
   }
   const loose=things.filter(({p})=>p!=='castle' && !heavyThings.has(p));
   while(loose.length) {
@@ -211,6 +239,8 @@ function* tidyUp(s) {
       yield* s.go(Math.max(110,Math.min(780,thing.x-side*22)),ground,side,.8);
       yield* s.act(['crouch',1.1]);
       s.remove(thing);
+      taken.add(thing);
+      around();
       armful.push(thing);
       const riding=armful.length-1;
       s.hold(...armful.map(({p,s:size},i)=>i ? [p,Math.abs(size)*.85,0,[i*4-5,-9*i]] : [p,Math.abs(size),0]));
@@ -221,6 +251,7 @@ function* tidyUp(s) {
     for(const thing of armful) putAway(thing);
     yield 1;
   }
+  s.standing=[];
 }
 
 function* lastSong(s,piano) {
@@ -237,7 +268,7 @@ const idling={
   // A nap, with his hat, a book or a cloth over his eyes. He never lies there bareheaded and staring
   // at the sky, because from across the room that looks like something worse.
   *lieDown(s,seconds) {
-    const cover=sleepCover(s), size=cover==='straw-hat' ? 1 : sleepCovers[cover];
+    const cover=sleepCover(s), size=sleepCovers[cover];
     yield* s.stash([cover,size]);
     yield* s.go(bedside(s,s.between(430,640)),s.between(383,388),1,.75);
     yield* s.act(['ready',1.5],['high',1.6,'yawn'],['crouch',.8],['sit',3]);
@@ -290,12 +321,15 @@ const idling={
     const stool=id==='friend' ? yield* setOut(s,'stool') : null;
     const put=yield* setOut(s,id,stool?.x);
     if(id==='friend') {
-      yield* s.act(['ready',1.5],['wave',1.4],['crouch',.8],['sit',4]);
+      yield* s.act(['ready',1.5],['wave',1.4]);
+      yield* sitBeside(s,put);
+      yield* s.act(['crouch',.8],['sit',4]);
       // It is a good listener.
       for(let i=0;i<2;i++) yield* s.act(['sit',2,'mutter'],['ponder',3],['rest',3.5,'mutter'],[s.choose(['point','sit']),1.8,s.choose(['mutter','laugh','huh'])],['gaze',3],['rest',2.5]);
       yield* s.act(['crouch',.8],['ready',1.4]);
     } else {
       yield* s.act(['ready',2],['crouch',1.6],['crouch',1.4,'shell'],['ready',1.4]);
+      yield* sitBeside(s,put);
       yield* s.act(['crouch',.8],['rest',2,'hum']);
       yield* passTime(s,seconds*.5);
       yield* s.act(['crouch',.8],['ready',1]);
@@ -309,21 +343,28 @@ const idling={
 // leaves room for. With nothing under it, it stands on the sand.
 function outSpot(world,id) {
   const [px,py]=camp[id].at, lamp=world.nightLight;
-  const taken=[world.chest?.x,Number.isFinite(world.treasure) ? keepsakes.treasure[0] : undefined,
-    lamp && !lamp.held ? nightFoot(lamp).x : undefined].filter(Number.isFinite);
-  const room=[0,60,-60,120,-120,180].find(by=>px+by>285 && px+by<720 && taken.every(at=>Math.abs(at-px-by)>52)) ?? 0;
+  const taken=[world.chest?.x,Number.isFinite(world.treasure) ? keepsakes.treasure[0] : undefined].filter(Number.isFinite);
+  // To the left of it he sits, and he has to get past between it and his light.
+  const light=lamp && !lamp.held && !['moon','plankton','disco'].includes(lamp.kind) ? nightFoot(lamp).x : NaN;
+  const free=(at,left,right)=>!(light>at-left && light<at+right);
+  const spots=[0,60,-60,120,-120,180,-180].filter(by=>px+by>285 && px+by<720 && taken.every(at=>Math.abs(at-px-by)>52));
+  const room=spots.find(by=>free(px+by,120,76)) ?? spots.find(by=>free(px+by,52,52)) ?? 0;
   return [px+room,Math.max(356,py)];
 }
-const inHand=id=>id==='friend' ? [['coconut',1.2],['straw-hat',.7,-.06,[0,-12]]] : [camp[id].carry];
-const besideIt=put=>[Math.max(120,put.x-34),Math.min(ground,put.y+20)];
+const inHand=id=>id==='friend' ? [['coconut',1],['straw-hat',.9,-.06,[0,-5]]] : [camp[id].carry];
+const besideIt=put=>[Math.max(120,put.x-34),Math.min(ground,put.y+13)];
+// When he sits his feet are further forward.
+const sitBeside=(s,{x,y})=>s.go(...besideIt({x:x-24,y}),1,.7);
+// The friend sits on the stool. He need not bend down for that.
+const handsOn=id=>id==='friend' ? 'reach' : 'crouch';
 function* setOut(s,id,onStool) {
   const [px,base]=outSpot(s.world,id==='friend' ? 'stool' : id), sx=onStool ?? px;
   const py=base-(id==='friend' ? campTops.stool : 0), spot={x:sx,y:base};
   yield* s.stash(...inHand(id));
   yield* s.go(...besideIt(spot),1,.85);
-  yield* s.act(['crouch',1.2,id==='stool' ? 'wood-thump' : 'shell']);
+  yield* s.act([handsOn(id),1.2,id==='stool' ? 'wood-thump' : 'shell']);
   s.hold();
-  const put=camp[id].parts.map(([p,dx,dy,size,a])=>s.add(p,sx+dx,py+dy,{s:size,a,layer:'back',shadow:py===base,draw:drawStanding}));
+  const put=camp[id].parts.map(([p,dx,dy,size,a])=>s.add(p,sx+dx,py+dy,{s:size,a,layer:'back',shadow:py===base || base,draw:drawStanding}));
   // The lamp and the star give some light of their own after dark.
   if(['lamp','star'].includes(id) && s.darkness>.35) {
     const tint=id==='lamp' ? '255,196,112' : '255,236,170', size=id==='lamp' ? 62 : 38;
@@ -333,10 +374,11 @@ function* setOut(s,id,onStool) {
 }
 function* takeIn(s,id,put) {
   yield* s.go(...besideIt(put),1,.85);
-  yield* s.act(['crouch',1.2]);
+  yield* s.act([handsOn(id),1.2]);
   for(const thing of put.things) s.remove(thing);
   s.hold(...inHand(id));
-  yield* s.act(['ready',.8,s.chance(.4) ? 'hum' : '']);
+  // It is in his hand before he straightens up.
+  yield* s.act([handsOn(id),.3],['ready',.8,s.chance(.4) ? 'hum' : '']);
   yield* s.stash();
 }
 
@@ -366,7 +408,8 @@ pastimes.set('A quiet while',{
 const arrivals={
   // It takes its time coming in, and he takes his time noticing.
   *tide(s,[p,size,tilt=0]) {
-    const px=s.x+52;
+    // A small thing comes to rest within reach of his hand, a big one clear of his feet.
+    const px=s.x+((paintingOf(p)?.displayWidth ?? 20)*size<20 ? 46 : 52);
     const thing=s.add(p,1010,462,{s:size,a:tilt+.5,ripple:true,bob:2.2});
     const drift=s.to(thing,{x:px+84,y:431,a:tilt-.3},34*Math.max(.5,s.pace),{smooth:false});
     yield drift*.55;
@@ -384,7 +427,7 @@ const arrivals={
   },
   // He finds it with his toe.
   *dig(s,[p,size,tilt=0]) {
-    const px=s.x+30;
+    const px=s.x+44;
     const thing=s.add(p,px,403,{s:size,a:tilt+.6,clip:392});
     s.play('ouch');
     yield* s.act(['offer',.9],['ready',1.4,'grumble'],['crouch',2.2,'huh']);
@@ -397,9 +440,9 @@ const arrivals={
       if(i===3) yield* s.act(['sit',3.5,'sigh']);
     }
     thing.clip=undefined;
+    thing.shadow=392;
     s.play('coin');
     yield s.to(thing,{y:386,a:tilt},.8);
-    thing.shadow=392;
     yield 1;
     return thing;
   },
@@ -413,6 +456,7 @@ function ownIt(s,id,put) {
 
 pastimes.set('Something for the collection',{
   length:{relaxed:6,lively:4.5,wild:3.5},
+  sand:[470,640],
   when:findIsDue,
   *play(s) {
     const slow=Math.max(.5,s.pace), id=s.choose(stillToFind(s.world).slice(0,3)), piece=camp[id];
@@ -423,10 +467,9 @@ pastimes.set('Something for the collection',{
     yield* s.go(s.between(500,600),ground,1,.6);
     const thing=yield* arrivals[piece.how](s,piece.carry);
     if(piece.heavy) {
-      yield* s.act(['listen',2],['ready',1],['reach',1,'wood-thump'],['wide',1.6,'laugh']);
-      thing.layer='back';
+      yield* s.act(['listen',2],['ready',1],[pushPose(thing),1,'wood-thump'],['wide',1.6,'laugh']);
       ownIt(s,id,[]);
-      yield* stow(s,thing,.5);
+      yield* stow(s,thing);
     } else {
       s.remove(thing);
       s.hold(piece.carry);
@@ -486,29 +529,31 @@ function* kiteInThePalm(s) {
 // He has had enough of talking to himself.
 function* makeAFriend(s) {
   const slow=Math.max(.5,s.pace), [[,,,size,a],[,hx,hy,hatSize,hatTilt]]=camp.friend.parts;
-  yield* s.stash(['coconut',1.2]);
+  yield* s.stash(['coconut',1]);
   yield* s.go(470,382,1,.8);
   yield* s.act(['offer',3],['listen',3.4],['offer',2.4,'huh'],['scan',1.4],['offer',2.6,'mutter']);
   // It wants somewhere to sit, so the stool comes out first.
   yield* s.stash();
   const stool=yield* setOut(s,'stool'), px=stool.x, py=stool.y-campTops.stool;
-  yield* s.stash(['coconut',1.2]);
+  yield* s.stash(['coconut',1]);
   yield* s.go(px-34,372,1,.8);
   yield* s.act(['reach',1.2]);
   s.hold();
-  const head=s.add('coconut',px,py,{s:size,a:a+.5,layer:'back',rest:a,draw:drawStanding});
+  const head=s.add('coconut',px,py,{s:size,a:a+.5,layer:'back',rest:a,shadow:stool.y,draw:drawStanding});
   s.play('coconut');
   yield s.to(head,{a},1);
   yield* s.act(['ready',2.4],['crouch',2],['ready',1.5,'huh'],['scan',2]);
-  yield* s.stash(['straw-hat',.8]);
+  yield* s.stash(['straw-hat',.9]);
   yield* s.go(px-34,372,1,.8);
   yield* s.act(['offer',1.4],['reach',1.2]);
   s.hold();
-  const hat=s.add('straw-hat',px+hx,py+hy,{s:hatSize,a:hatTilt,layer:'back',rest:hatTilt,draw:drawStanding});
+  const hat=s.add('straw-hat',px+hx,py+hy,{s:hatSize,a:hatTilt,layer:'back',rest:hatTilt,shadow:stool.y,draw:drawStanding});
   s.play('cloth');
   yield* s.act(['ready',3],['wave',2,'hey'],['ready',3*slow]);
   ownIt(s,'friend',[]);
-  yield* s.act(['offer',2,'mutter'],['ready',2],['listen',3],['ready',.8,'laugh'],['crouch',.8],['sit',5*slow]);
+  yield* s.act(['offer',2,'mutter'],['ready',2],['listen',3],['ready',.8,'laugh']);
+  yield* sitBeside(s,stool);
+  yield* s.act(['crouch',.8],['sit',5*slow]);
   for(let i=0;i<4;i++) yield* s.act(['sit',2,'mutter'],['sit',s.between(5,9)*slow],['sit',1.4,s.choose(['laugh','huh','sigh'])],['sit',s.between(3,6)*slow]);
   yield* passTime(s,20*slow,[siftSand,sing]);
   yield* s.act(['crouch',.8],['ready',1],['wave',1.6],['ready',1]);
@@ -534,6 +579,8 @@ function* flyOff(s,gull,px=1040,seconds=4) {
 
 // Once, when he has found the last piece. Everybody comes, and nothing goes wrong.
 pastimes.set('Housewarming',{
+  // The guests sit to the right of the fire, so it has to stand on the left half of the beach.
+  sand:[540,790],
   length:{relaxed:8,lively:6,wild:4.5},
   when:partyIsDue,
   *play(s) {
@@ -544,20 +591,28 @@ pastimes.set('Housewarming',{
     yield* s.go(430,384,1,.7);
     yield* s.act(['ready',3*slow],['scan',5*slow],['wide',2.4,'sigh'],['ready',2*slow]);
     let flames=null, light=null;
+    // With his legs stretched out his toes stay clear of the logs.
+    const seat=fx-60;
     if(burning) {
-      yield* s.go(fx-34);
+      yield* s.go(seat);
       yield* s.act(['crouch',1.2],['offer',2.4,'hum']);
     } else {
       yield* s.stash(['plank',.9]);
-      yield* s.go(fx-34);
+      yield* s.go(seat);
       yield* s.act(['crouch',1.4,'wood-thump']);
       s.hold();
-      flames=s.add('fire',fx,391,{s:.95,o:0,layer:'back'});
+      // The plank goes on the pile, and the pile is there by the time he lets go of it.
+      const last=s.add('plank',s.x+23,382,{s:.9});
+      flames=s.add('fire',fx,391,{s:.95,eaten:1,o:0});
+      s.to(flames,{o:1},.45);
+      yield s.to(last,{x:fx,y:386},.45);
+      s.remove(last);
       light=s.add('glow',fx,378,{layer:'glow',o:0,draw(ctx,{x:px,y:py},beat) {glow(px,py,64+Math.sin(beat*8)*5,'rgba(255,176,92,.4)');}});
       yield* s.act(['raise',.7],['strike',.5,'hammer'],['crouch',2,'blow']);
       s.play('fire');
       s.to(light,{o:1},2);
-      yield s.to(flames,{o:1},1.6);
+      s.standing=[{x:fx,foot:391,half:33,front:7,back:22}];
+      yield s.to(flames,{eaten:0},1.6);
     }
     yield* s.act(['ready',1.5],['crouch',.8],['sit',8*slow,'hum']);
     // The first guest has brought a shell.
@@ -567,15 +622,16 @@ pastimes.set('Housewarming',{
     yield* s.act(['ready',1],['wave',1.8,'hey'],['offer',1.4]);
     s.stop(ride);
     yield s.to(shell,{x:fx+64,y:389},.8,{arc:12});
+    shell.shadow=true;
     s.play('shell');
     yield* s.act(['offer',1.5,'laugh'],['ready',.8],['crouch',.6],['sit',6*slow]);
     const gulls=[s.add('bird',-40,110,{s:.85,flap:9}),s.add('bird',1010,90,{s:.8,flap:8})];
-    yield* perch(s,gulls[0],fx-96,392);
+    yield* perch(s,gulls[0],fx-110,392);
     yield 3*slow;
-    yield* perch(s,gulls[1],fx+140,394);
+    yield* perch(s,gulls[1],fx+126,394);
     yield* s.act(['sit',4*slow],['sit',1.6,'laugh'],['sit',4*slow]);
     // And the last one, who set out early and is still late.
-    const turtle=s.add('turtle',1000,440,{s:1,ripple:true,flip:-1}), cake=s.add('cake',1000,424,{s:.95});
+    const turtle=s.add('turtle',1000,440,{s:1,ripple:true,flip:-1}), cake=s.add('cake',1000,424,{s:propSize.cake});
     const carry=s.run(function*() {while(true) {cake.x=turtle.x;cake.y=turtle.y-17;yield;}}());
     yield s.to(turtle,{x:fx+214,y:404},24*slow,{smooth:false});
     turtle.ripple=false;turtle.shadow=true;
@@ -585,11 +641,11 @@ pastimes.set('Housewarming',{
     yield* s.act(['crouch',1.2]);
     s.stop(carry);
     s.remove(cake);
-    s.hold(['cake',1]);
+    s.hold(['cake',propSize.cake]);
     yield* s.act(['offer',2.2,'applause'],['high',1.8,'laugh']);
-    yield* s.go(fx-34);
+    yield* s.go(seat,ground,1);
     yield* s.act(['crouch',.8],['sit',1.5]);
-    for(let i=0;i<5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.hold(['cake',1-i*.14]);yield 2.4*slow;}
+    for(let i=0;i<5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.hold(['cake',propSize.cake]);s.held[0].eaten=i/5;yield 2.4*slow;}
     s.hold();
     // Then there is music.
     s.play('radio-melody');
@@ -616,12 +672,12 @@ pastimes.set('Housewarming',{
     yield* crabWalk(s,crab,1010,12*slow,438);
     s.remove(crab);
     yield* s.act(['ready',2*slow],['scan',4],['crouch',1]);
-    yield* s.go(fx+42,ground,1);
+    yield* s.go(fx+104,ground,-1);
     yield* s.act(['crouch',1]);
     s.remove(shell);
     s.hold(['shell',.6]);
     yield* s.act(['offer',2.4,'sigh'],['ready',1]);
-    yield* s.go(fx-34);
+    yield* s.go(seat,ground,1);
     yield* s.act(['crouch',.8]);
     yield* passTime(s,20*slow,[siftSand,sing]);
     yield* s.act(['sit',1.5,'yawn'],['ready',.8]);
@@ -629,9 +685,13 @@ pastimes.set('Housewarming',{
     if(!burning) {
       s.play('fizz');
       s.to(light,{o:0},2);
-      yield s.to(flames,{o:0},2);
-      s.remove(flames);
+      yield s.to(flames,{eaten:1},2);
       s.remove(light);
+      // He takes the logs along again.
+      yield* s.act(['ready',.8],['reach',.7],['crouch',.8]);
+      s.remove(flames);
+      s.standing=[];
+      s.hold(['plank',.9]);
     }
     yield* s.act(['ready',1.5]);
     yield* s.stash();

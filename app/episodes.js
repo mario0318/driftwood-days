@@ -236,7 +236,8 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
 
   function choose(darkness) {
     const night = darkness >= .55;
-    const suits = event => night || !nightScenes.has(event[0]);
+    // Not where his fire stands tonight either (lightInTheWay in nightfall.js).
+    const suits = event => (night || !nightScenes.has(event[0])) && possible(event[0],darkness);
     const lastEvent = newest(eventful);
     if (now() >= settled && due(lastEvent,since-12*minute*scale,9*minute,20*minute)) {
       // Something for the island: a find, a costume, the chest, the next part of the hut. A few a day at most.
@@ -257,7 +258,7 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
       }
       const turns = big.filter(event => age(event) > happenings[event[0]]*scale && possible(event[0],darkness));
       if (turns.length && due(newest(big),since-day,4*hour,8*hour) && random() < .5) return oldestOf(turns);
-      const visits = night ? sleeps.filter(event => age(event) > 2*day*scale) : [];
+      const visits = night ? sleeps.filter(event => age(event) > 2*day*scale && possible(event[0],darkness)) : [];
       if (visits.length && due(newest(sleeps),since-day,3*hour,6*hour) && random() < .5) return oldestOf(visits);
       const stories = everyday.filter(event => suits(event) && age(event) > 18*hour*scale);
       const lately = new Set(recent.slice(-3).map(title => episodeFamily(byTitle.get(title))));

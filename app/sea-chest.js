@@ -5,29 +5,23 @@
 // long: after a day or three it falls to pieces, or somebody comes for it. Sometimes he sees it happen.
 // Sometimes he sleeps through the whole thing.
 
-const chestSpots=[[690,360],[326,354],[455,352]];
+// Up the beach like the treasure, and never on the way to the palm.
+const chestSpots=[[690,360],[516,346],[470,348]];
 const chestEnds=['breaks','saucer','gulls','tentacles'];
 const chestSize=.95;
+// From the sand to the top of its lid, where the gulls take hold.
+const chestTop=31;
 const chestIsDue=world=>!world.chest && (world.round ?? 0)>=12 && Date.now()>=(world.nextChest ?? 0);
 const chestIsGoing=world=>Boolean(world.chest) && Date.now()>=world.chest.until;
 
 // Walks it along the sand in front of him, whichever way it has to go.
-function* shoveChest(s,chest,toX,toY,speed=.5) {
-  const side=toX>chest.x ? 1 : -1, stand=x=>Math.max(120,Math.min(780,x));
-  yield* s.go(stand(chest.x-side*38),Math.min(ground,chest.y+4),side,.8);
-  yield* s.act(['reach',1,'strain']);
+function* shoveChest(s,chest,toX,toY) {
+  const side=toX>chest.x ? 1 : -1, low=pushPose(chest)!=='reach', edge=roomBeside(chest,-side,0), gap=edge+haulReach(low);
+  yield* goRound(s,chest,chest.x-side*gap,Math.min(ground,chest.y+4),side,.8);
+  yield* s.act([haulPoses[low ? 'low' : 'tall'][0],1,'strain']);
   const from=[chest.x,chest.y], span=Math.max(1,Math.abs(toX-chest.x));
-  const push=s.run(function*() {
-    while(true) {
-      const at=s.x+side*37;
-      chest.x=side>0 ? Math.min(toX,Math.max(chest.x,at)) : Math.max(toX,Math.min(chest.x,at));
-      chest.y=mix(from[1],toY,ease(Math.abs(chest.x-from[0])/span));
-      yield;
-    }
-  }());
   s.play('wood-drag');
-  yield* s.go(stand(toX-side*36),Math.min(ground,toY+8),side,speed);
-  s.stop(push);
+  yield* s.haul(chest,toX-side*gap,Math.min(ground,toY+8),edge,low,()=>{chest.y=mix(from[1],toY,ease(Math.abs(chest.x-from[0])/span));});
   chest.x=toX;chest.y=toY;
 }
 
@@ -78,6 +72,7 @@ const chestInside={
 
 pastimes.set('A chest in the water',{
   length:{relaxed:4,lively:3.2,wild:2.6},
+  sand:[470,640],
   when:chestIsDue,
   *play(s) {
     const slow=unhurried(s), last=s.world.lastChest;
@@ -85,8 +80,7 @@ pastimes.set('A chest in the water',{
     yield* s.go(s.between(470,560),ground,1,.8);
     yield* s.act(['ready',2*slow],['scan',4*slow],['ready',2*slow,'hum']);
     const chest=yield* arrivals.tide(s,['trunk',chestSize]);
-    yield* s.act(['listen',1.6],['reach',1,'wood-thump'],['wide',1.6,'laugh']);
-    chest.layer='back';
+    yield* s.act(['listen',1.6],[pushPose(chest),1,'wood-thump'],['wide',1.6,'laugh']);
     yield* shoveChest(s,chest,(chest.x+tx)/2,(chest.y+ty)/2+6);
     yield* s.act(['ready',2.4*slow,'sigh']);
     yield* shoveChest(s,chest,tx,ty);
@@ -98,7 +92,7 @@ pastimes.set('A chest in the water',{
     chest.p='trunk-open';
     s.play('rope-creak');
     yield* s.act(['ready',1],['crouch',1.4,'shell-rattle']);
-    yield* chestInside[s.choose(Object.keys(chestInside))](s,chest);
+    yield* chestInside[s.world.inside ?? s.choose(Object.keys(chestInside))](s,chest);
     chest.p='trunk';
     yield* s.act(['crouch',1,'wood-thump'],['ready',1]);
     // It looks well there. He stands back, and then he sits down with it for a bit.
@@ -115,7 +109,7 @@ pastimes.set('A chest in the water',{
 // He goes over and has another look inside, in case somebody has put something in it.
 function* lookInTheChest(s) {
   const {x:cx,y:cy}=s.world.chest, side=cx>560 ? 1 : -1;
-  yield* s.go(cx-side*36,Math.min(ground,cy+14),side,.85);
+  yield* s.go(cx-side*roomBeside({p:'trunk-open',s:chestSize}),Math.min(ground,cy+14),side,.85);
   s.hiddenKeepsakes.add('chest');
   const chest=s.add('trunk',cx,cy,{s:chestSize,layer:'back',shadow:true});
   yield* s.act(['ready',1],['crouch',1.2,'strain']);
@@ -151,7 +145,7 @@ const chestGoes={
   *breaks(s,chest,seen) {
     const side=chest.x>560 ? 1 : -1;
     if(seen) {
-      yield* s.go(chest.x-side*36,Math.min(ground,chest.y+14),side);
+      yield* s.go(chest.x-side*roomBeside({p:'trunk-open',s:chestSize}),Math.min(ground,chest.y+14),side);
       yield* s.act(['ready',1.4,'hum'],['crouch',1.4,'strain']);
       chest.p='trunk-open';
       s.play('rope-creak');
@@ -174,11 +168,11 @@ const chestGoes={
     halves.forEach(half=>s.to(half,{a:half.way*1.5},.7));
     yield .8;
     s.play('wood-thump');
-    const boards=[s.add('board',chest.x-12,chest.y+5,{s:.8,a:.12,layer:'back',shadow:true}),s.add('board',chest.x+15,chest.y+9,{s:.75,a:-.2,layer:'back',shadow:true}),
+    const boards=[s.add('board',chest.x-12,chest.y+5,{s:.95,a:.12,layer:'back',shadow:true}),s.add('board',chest.x+15,chest.y+9,{s:.95,a:-.2,layer:'back',shadow:true}),
       s.add('cloth',chest.x+2,chest.y+3,{s:.8,layer:'back',shadow:true})];
     // Good wood, at least. He clears it away, now or when he wakes up and finds it.
     return function*() {
-      yield* s.go(chest.x-side*38,Math.min(ground,chest.y+16),side);
+      yield* s.go(chest.x-side*74,Math.min(ground,chest.y+16),side);
       yield* s.act(['ready',1.6,'huh'],['offer',1.6],['ready',1.4,'sigh'],['crouch',1.3,'wood-drag']);
       boards.forEach(board=>s.remove(board));
       s.remove(halves[0]);
@@ -212,11 +206,9 @@ const chestGoes={
     yield 1.4;
     chest.shadow=chest.y;
     s.play('magic');
-    s.to(chest,{a:.5},2.2);
-    yield s.to(chest,{y:chest.y-62},2.6);
-    chest.shadow=false;
-    s.to(chest,{a:-.4,s:chestSize*.28},2.6);
-    yield s.to(chest,{y:ufo.y+20},2.6);
+    yield s.to(chest,{y:chest.y-62,a:.3},2.6);
+    // Small enough at the top for the hatch and for the beam.
+    yield s.to(chest,{y:ufo.y+20,a:-.2,s:chestSize*.28},2.6);
     s.remove(chest);
     yield s.to(beam,{o:0},.6);
     s.remove(beam);
@@ -230,7 +222,7 @@ const chestGoes={
   },
   // Planned for weeks. Four to carry and one to give the orders.
   *gulls(s,chest,seen) {
-    const top=chest.y-38, posts=[[-17,0],[17,0],[-7,-5],[8,-5]];
+    const top=chest.y-chestTop, posts=[[-17,0],[17,0],[-7,-3],[8,-3]];
     const flock=posts.map(([dx,dy],i)=>s.add('bird',1016+(i>>1)*36,60+(i%2 ? 1 : -1)*(18+(i>>1)*18),{s:.72,flap:8+i*.4,flip:-1,dx,dy}));
     const boss=s.add('bird',980,60,{s:.95,flap:7,flip:-1});
     s.play('gull-alarm');
@@ -248,7 +240,7 @@ const chestGoes={
     s.play('gull-land');
     if(seen) s.run(s.act(['wide',1.4,'gasp'],['high',1.2,'hey'],['wave',1.2,'hey']));
     yield .8;
-    const carry=s.run(function*() {while(true) {for(const gull of flock) {gull.x=chest.x+gull.dx;gull.y=chest.y-38+gull.dy;}yield;}}());
+    const carry=s.run(function*() {while(true) {for(const gull of flock) {gull.x=chest.x+gull.dx;gull.y=chest.y-chestTop+gull.dy;}yield;}}());
     const lie=chest.y;
     chest.shadow=lie;
     s.play('gull-alarm');
@@ -264,7 +256,7 @@ const chestGoes={
       yield* s.act(['high',1.2,'hey'],['wave',1.4,'hey'],['high',1.1],['wave',1.6],['ready',1.4,'sigh']);
     }());
     yield s.to(chest,{y:lie-54,a:-.05},2);
-    chest.shadow=false;
+    for(const gull of flock) gull.flip=-1;
     s.to(boss,{x:-150,y:40},6.4);
     yield s.to(chest,{x:-90,y:92,a:.08},7);
     s.stop(carry);
@@ -300,7 +292,8 @@ const chestGoes={
     s.play('wood-drag');
     s.to(chest,{a:-.12},.8);
     yield s.to(near,{a:-.1},.8);
-    s.to(near,{a:.06},3.2);
+    // It goes down with what it holds.
+    s.to(near,{a:.06,y:line+46},3.2);
     s.to(chest,{x:chest.x+6,y:400},3.2);
     yield 2.2;
     chest.layer=undefined;
@@ -322,6 +315,7 @@ const chestGoes={
 
 pastimes.set('Somebody wants the chest',{
   length:{relaxed:3.5,lively:2.8,wild:2.4},
+  sand:[530,640],
   when:chestIsGoing,
   *play(s) {
     const slow=unhurried(s), {x:cx,y:cy,end}=s.world.chest ?? {x:690,y:360,end:'gulls'};
@@ -337,8 +331,12 @@ pastimes.set('Somebody wants the chest',{
     let after=null;
     if(asleep) {
       // Near his light at night, and never right in front of the chest.
-      let bed=bedside(s,cx>440 ? 400 : 560);
-      if(Math.abs(bed-cx)<84) bed=cx>480 ? cx-100 : cx+100;
+      let bed=bedside(s,cx>440 ? 430 : 560);
+      if(Math.abs(bed-cx)<84) {
+        // On the other side of it when his light has this one.
+        const lamp=s.world.nightLight, lit=lamp && !lamp.held ? nightFoot(lamp).x : -999, sides=cx>480 ? [cx-100,cx+100] : [cx+100,cx-100];
+        bed=sides.find(at=>at>370 && at<640 && Math.abs(at-lit)>=80) ?? sides[0];
+      }
       const cover=sleepCover(s), size=sleepCovers[cover];
       yield* s.stash([cover,size]);
       yield* s.go(bed,386,1,.85);
@@ -361,7 +359,7 @@ pastimes.set('Somebody wants the chest',{
       yield* s.stash();
       // Good morning. Something is different.
       const side=cx>560 ? 1 : -1;
-      yield* s.go(cx-side*44,Math.min(ground,cy+16),side,.9);
+      yield* s.go(cx-side*(after ? 74 : 44),Math.min(ground,cy+16),side,.9);
       yield* s.act(['ready',2],['listen',1.6,'huh'],['crouch',1.8],['ready',1],['scan',2.4],['offer',1.6],['ready',1.4,'sigh']);
     } else {
       const way=cx>480 ? -1 : 1;
