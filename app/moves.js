@@ -27,7 +27,7 @@ const standardMoves={
   'hammer':{frames:[['strike',.12]],loop:false,moment:'strike'},
   'hammer-rebound':{frames:[['hammer-down',.12],['hammer-rebound',.12]],heldFrames:[['reach',.12]],loop:false,moment:'strike'},
   'push':{frames:[['push-brace',.16],['push-lean',.2]],loop:true,moment:null},
-  'pull':{frames:[['push-lean',.16],['push-brace',.2]],heldFrames:[['reach',.16]],loop:true,moment:null},
+  'pull':{frames:[['pull-reach',.2],['pull-heave',.3]],heldFrames:[['reach',.16]],loop:true,moment:null},
   'fall-asleep':{frames:[['nod-off',.2],['head-down',.2]],loop:false,moment:null},
   'wake-up':{frames:[['wake-seat',.16],['yawn-seat',.16],['stretch-seat',.16]],loop:false,moment:null},
   'scratch':{frames:[['scratch-head',.2]],loop:false,moment:null},

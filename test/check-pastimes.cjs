@@ -52,7 +52,8 @@ for(const title of listed) {
     const owned=world.finds.length, built=world.hut;
     if(!(pastimes.get(title).when?.(world,0) ?? true)) continue;
     const had=world.treasure;
-    const scene=createPastime(title,{rig:walker(),world,pace,darkness:run%2,random,mark,palm:{x:196,y:333},
+    const scene=createPastime(title,{rig:walker(),world,pace,darkness:run%2,random,mark,
+      palm:run%2 ? {x:195,y:350,route:2} : {x:196,y:333},
       leftovers:run%3 ? [{p:'coconut',x:520,y:385,s:.9,a:0},{p:'castle',x:470,y:386,s:1,a:0},{p:'piano',x:560,y:391,s:1.1,a:0},{p:'plank',x:610,y:386,s:1,a:.1},{p:'shell',x:640,y:386,s:.7,a:0}] : [],
       wear:name=>assert(!name || outfits[name],`Unknown outfit ${name}`)});
     // Taking a whole piano apart first is a few minutes' work at any pace.

@@ -14,6 +14,44 @@ const worn=(p,from,to,scale,angle=0)=>({p,wear:[from,to,scale,angle]});
 const tied=(from,to,start,end,sag=0,color)=>({line:[from,to,start,end,sag,color]});
 // A thing together with what rides on it. "make" gets it and lists the riders.
 const carrying=(under,...make)=>[under,...make.map(one=>one(under))];
+// A handful of what flies off when something bursts, spills or breaks. It falls back on the sand and is gone.
+const shower=(p,t,x,y,size=.6,wide=26,high=30,last=.7,more)=>[-1,-.45,.1,.6,1].map((way,i)=>go(p,[[t,x,y,size*.6,0],[t+last,x+way*wide,-2,size,way*2,high*(1-Math.abs(way)*.4)+i*2]],{fade:[t+last*.7,t+last],...more}));
+// Seeing stars: they go round over his head, wherever that is.
+const dizzy=(from,to)=>[0,1,2].map(i=>go('star',Array.from({length:Math.round((to-from)/.2)+1},(_,n)=>{const turn=n*.75+i*2.09;return [from+n*.2,Math.cos(turn)*17,Math.sin(turn)*4-9,.6,0];}),{...lit,...steady,over:true}));
+// His breath, from his mouth to what he blows at.
+const blown=(t,x,y,toX,toY,size=.6)=>go('puff',[[t,x,y,size*.3,0],[t+.5,toX,toY,size,0]],{fade:[t+.25,t+.5]});
+// The same way with something else, for a thing that sways the more the higher it stands: from, to, x, y, size and how far.
+const swaying=(from,to,x,y,size,far,turn=0,steps=Math.max(1,Math.round((to-from)/.35)))=>Array.from({length:steps+1},(_,i)=>[from+(to-from)*i/steps,x+(i && i<steps ? Math.sin(i*1.9)*far : 0),y,size,turn]);
+// Round and round on the spot: [time,pose,side], one picture for each half turn.
+const twirl=(from,to,step,pose='wide')=>Array.from({length:Math.round((to-from)/step)},(_,i)=>[from+i*step,pose,i%2?1:-1]);
+// What he swings round and round himself: one way across in front of him with every turn, the other way across with the next.
+const whirl=(p,scale,spins,mark=0)=>{
+  const keys=spins.flatMap(([from,to,step])=>Array.from({length:Math.round((to-from)/step)*4},(_,i)=>[from+i*step/4,mark-Math.sin(i*Math.PI/4)*36,-38-Math.abs(Math.sin(i*Math.PI/4))*19,scale,i*Math.PI/4]));
+  return go(p,[[spins[0][0]-.12,'hand',0,scale,0],...keys.filter(([t])=>t<spins.at(-1)[1]-.12),[spins.at(-1)[1]-.1,'hand',0,scale,0]],{...steady,close:true});
+};
+// Something small that jumps for joy on the spot, up to the end.
+const hops=(from,to,x,y,size)=>Array.from({length:Math.round((to-from)/.6)},(_,i)=>[[from+i*.6,x,y,size,0],[from+i*.6+.2,x,y-8,size,i%2?.15:-.15],[from+i*.6+.4,x,y,size,0]]).flat();
+// The dance of the crabs: everybody the same, and at the end on one leg, as far as a crab can.
+const troupe=(x,turn)=>[[22.6,x,-3,.85,turn],...Array.from({length:12},(_,i)=>[[22.8+i*.45,x,-3,.85,turn],[23+i*.45,x+(Math.floor(i/4)%2?-6:6),-14,.85,turn+(i%2?.3:-.3)],[23.2+i*.45,x,-3,.85,turn]]).flat(),
+  [28.3,x,-3,.85,turn],[28.6,x,-6,.85,turn-.62],[30.6,x,-6,.85,turn-.62],[30.9,x,-3,.85,turn],[31.2,x,-3,.85,turn+.25],[31.6,x,-3,.85,turn],[32,x,-3,.85,turn],[36,x+190,32,.7,turn]];
+// What comes out of the bottle: [time, x, y, size, lean]. He pushes it back in three goes.
+const letterArm=[[11.6,52,-22,.12,0],[12.2,52,-22,.35,0],[12.6,52,-22,.35,.25],[13,52,-22,.35,-.25],[13.4,52,-22,.35,0],[14,52,-22,1.05,0],[14.4,52,-22,1.05,-.2],[15,52,-22,1.3,.1],[15.9,52,-22,1.3,-.05],[16.2,52,-22,1.35,.3],[17,52,-22,1.3,-.05],
+  [17.4,52,-22,1.35,.32],[18.2,52,-22,1.3,-.05],[18.6,52,-22,1.35,.3],[19.3,52,-22,1.3,.34],[19.7,52,-22,1.3,-.42],[20.2,52,-22,1.3,0],[21.85,52,-22,1.3,0],[22.25,52,-22,.9,0],[22.75,52,-22,.9,0],[23.15,52,-22,.5,0],[23.65,52,-22,.5,0],[24.05,52,-22,.12,0],[24.1,52,-22,.06,0]];
+// How he hops about with the flag round him, and the flag with him: [how high, how wide, from, to] for every turn of it.
+const wrapBody=[[0,0,0],[8.8,0,0],[9.05,5,-13],[9.3,10,0],[9.6,10,0],[9.85,15,-13],[10.1,20,0],[10.4,20,0],[10.65,12,-13],[10.9,6,0],[11.4,6,0],[11.7,0,0],[18.2,0,0]];
+const wrapped=[[-26,.86,5.5,15],[-36,1,6.1,15.6],[-46,1.06,6.7,16],[-56,.98,7.3,16.3]].map(([up,wide,from,to])=>go('flag-band',[[from,0,up,wide,0],...wrapBody.filter(([t])=>t>from && t<to).map(([t,x,y])=>[t,x,y+up,wide,0]),[to,0,up,wide,0]],{grow:.2,fade:[to-.2,to]}));
+// A light from above, on for as long as somebody is being looked at.
+const ray=(from,to,x,y,size)=>go('beam',[[from,x,y,.2,0],[from+.3,x,y,size,0],[to-.3,x,y,size,0],[to,x,y,.2,0]],lit);
+// A coconut out of the sky onto his head and off again: when it hits, how high his head is, where it ends up lying.
+const knocked=(p,from,at,[x,y],[toX,scale=.9],[fromX,fromY]=[0,-230],turn=5)=>rest(p,[[from,fromX,fromY,scale*.6,0],[at,x,y,scale,1.2],[at+.6,toX*.85,-6,scale,turn,22],[at+.9,toX,-6,scale,turn+.6]],{...sand,close:true});
+// What swims up there in stars goes under with a bow, and the lines go along.
+const starSwim=[[9.4,0,0],[10.1,-26,-14],[10.8,-60,6],[11.5,-96,-10],[12.1,-120,30],[12.7,-128,292]];
+// Three shells in a row that will not stay where they were counted. For each: [time, place, height], until it is at the far side
+// of him, where they pile up.
+const shellRing=(turn,from=9.6)=>Array.from({length:25+Math.round(turn/Math.PI*6)},(_,i)=>{const a=turn-i*Math.PI/6;return [from+i*.2,60+Math.cos(a)*64,8+Math.sin(a)*20];});
+
+// Half of every round they are behind him.
+const behindHim=turn=>shellRing(turn).flatMap(([t,,y])=>y<4 ? [[t-.1,t+.1]] : []);
 const constellation=[[70,-232],[98,-262],[140,-250],[178,-236],[206,-268],[150,-214]];
 const sand={g:'ground'}, sea={g:'water'}, beached={g:'ground',pre:true}, lit={lum:1}, steady={flow:1};
 // Logs lie there cold. The flames come up on them or go down, and the logs stay as they are.
@@ -30,6 +68,199 @@ const snore=(t,x,y,last=1.5)=>go('zzz',[[t,x,y,.55,0],[t+last,x+9,y-20,.95,0]],{
 const love=(t,x,y)=>go('heart',[[t,x,y,.4,0],[t+1.3,x,y-20,.95,0]],{fade:[t+.8,t+1.3]});
 
 // ------------------------------------------------------------------ visitors
+
+// The flag has had enough of its pole. It winds itself round him, and it takes a crab to get him out of it.
+beat('Flag wrap','flag_repair',
+ [[0,'ready'],[.6,'bend-deep'],[1.8,'ready'],[2.4,'scan'],[3.8,'half-reach'],[4.8,'high'],...twirl(5.2,7.6,.3,'ready'),[7.6,'ready'],...twirl(14,16.4,.3,'ready'),...twirl(16.4,17.6,.3),[17.6,'high'],[18.2,'lower-seat'],[18.6,'head-down'],[20.2,'gaze'],[21,'ready'],[22.6,'bend-deep'],[23.3,'pull-reach'],[23.8,'pull-heave'],[24.4,'pull-reach'],[24.9,'pull-heave'],[25.6,'high'],
+  [26.2,'ready',-1],[27.7,'bend-deep'],[29.2,'high'],[30.4,'bend-deep'],[31.4,'ready']],
+ [[1.1,'pole-plant'],[2.6,'wind-gust'],[3.2,'cloth-snap'],[3.9,'huh'],[4.6,'wind-gust'],[4.9,'cloth-catch'],[5.2,'gasp'],[5.8,'cloth-snap'],[6.6,'cloth-snap'],[7.4,'cloth-snap'],[8.2,'mutter'],[9.3,'bonk-far'],[10.1,'bonk-far'],[10.9,'bonk-far'],[11.6,'grumble'],[12.4,'crab-walk'],[13.6,'crab-pinch'],[14,'whoosh'],[15,'cloth-snap'],[16,'whoosh'],[17,'gasp'],[18.2,'bonk'],[18.7,'ouch'],
+  [19.6,'crab-castanet'],[21,'hey'],[23.9,'strain'],[25,'strain'],[25.7,'cloth-catch'],[25.9,'laugh'],[28.7,'pole-plant'],[29.2,'cloth-snap'],[29.4,'laugh'],[30.8,'pole-plant']],
+ [held('flag',0,.9,.95,.1),go('flagpole',[[.9,'hand',0,.8,0],[1.2,44,-8,.8,0],[30.82,44,-8,.8,0],[31,'hand',0,.8,.1]],{...sand,close:true}),
+  {...go('cloth',[[.9,'hand',0,.6,0],[1.2,48,-29,.6,1.45],[2.6,48,-29,.6,1.45],[3,53,-34,.6,.4],[3.4,52,-33,.6,.8],[3.8,53,-35,.6,.1],[4.2,52,-34,.6,.5],[4.6,53,-36,.6,-.2],[4.9,36,-34,.7,-2],[5.3,0,-39,.8,-3]]),hangs:true,close:true},
+  ...wrapped,
+  ...[[2.6,1.2],[4.4,1.8],[5.6,1.8]].map(([t,size])=>go('dust',[[t,330,-5,size*1.4,0],[t+1.5,-330,-12,size*2.1,0]],steady)),
+  // It finds a loose end and does what one does with a loose end.
+  {...rest('crab',[[10.6,280,30,.7,0],[13,62,-3,.8,0],[13.6,46,-3,.8,0],[14,46,-3,.8,0],[16.4,168,-3,.8,0],[19.4,168,-3,.8,0],[19.6,168,-10,.8,.2],[19.9,168,-3,.8,0],[23.1,168,-3,.8,0],[23.45,159,-52,.8,.3],[23.8,159,-52,.8,.3],[24.05,148,-60,.8,-.4],[24.4,159,-52,.8,.3],[24.9,159,-52,.8,.3],[25.15,148,-60,.8,-.4],[25.4,146,-60,.8,.2],[26.2,214,-3,.8,6.28,20],[29,330,30,.7,6.28]],{...sand,flip:1,close:true}),id:'thief'},
+  ...[-1.5,0,1.5].map(dy=>({line:[[[13.6,16,-26+dy],[14,16,-26+dy],[14.6,17,-26+dy],[15.2,18,-38+dy],[15.8,18,-50+dy],[16.4,18,-56+dy]],[[13.6,36,-6+dy],[14,36,-6+dy],[16.4,158,-6+dy]],13.6,16.15,3,'#c23327']})),
+  go('cloth',[[15.85,140,-6,.6,.3],[16.6,150,-6,.7,.3],[22.6,150,-6,.7,.3],[23.1,'hand',0,.7,.3]],{...sand,grow:.3,close:true}),held('cloth',23.1,28.3,.7,.1),
+  go('cloth',[[28.3,'hand',0,.6,.1],[28.7,48,-29,.6,1.45],[29.1,48,-29,.6,1.45],[29.5,53,-35,.6,0],[30,53,-34,.6,.3],[30.6,53,-35,.6,0],[31,'hand',0,.6,0]],{hangs:true,close:true}),held('flag',31,99,.95,.1),
+  oops(5.1),theirs(13.2,62,-26),pop('dust',18.25,8,-3,1.4),...dizzy(16.6,19.9),...[9.3,10.1,10.9].map((t,i)=>pop('dust',t,8+i*10,-3,.8))],
+ {moves:[[21.1,122,1.4],[26.25,0,1.4]],body:wrapBody,palm:{prop:'flag',scale:.95,angle:.1},safetyLimit:120});
+
+// The palm delivers, but never where he stands. With a bucket on his head it can come down as it likes.
+beat('Coconut delivery','coconut_delivery',
+ [[0,'scan'],[1.5,'high'],[2.9,'wide'],[4,'ready'],[5.2,'high'],[6.3,'wide',-1],[7.4,'ready',-1],[8.7,'scan'],[9.4,'high'],[10.6,'shrug-rise'],[11.6,'lower-seat'],[12,'rest'],[13,'lower-seat'],[13.8,'head-down'],[15.8,'wake-seat'],
+  [16.5,'ready',-1],[16.9,'wave',-1],[17.9,'bend-deep',-1],[18.8,'ready',-1],[20,'ready'],[20.5,'wide'],[21.3,'high'],[22.05,'wide'],[22.65,'high'],[23.25,'wide'],[24,'high'],[24.6,'wide'],[25.2,'ready'],[25.8,'offer'],[30,'ready']],
+ [[.8,'palm-rustle'],[1.6,'hey'],[2.05,'falling'],[2.7,'coconut'],[3,'huh'],[5.3,'hey'],[5.4,'palm-rustle'],[6.05,'coconut'],[6.4,'gasp'],[9.5,'hum'],[10.7,'grumble'],[12.3,'sigh'],[12.7,'palm-rustle'],[13.5,'bonk'],[13.8,'ouch'],[17,'hey'],[18.3,'bucket'],[19.3,'bucket'],[20.6,'laugh'],
+  [21.2,'palm-rustle'],[22,'bonk'],[22.6,'bonk'],[23.2,'bonk'],[24,'laugh'],[25.7,'bucket'],[27.2,'palm-rustle'],[28,'bonk-far'],[28.5,'laugh']],
+ [{...rest('coconut',[[0,-19,-192,.8,0],[2,-19,-192,.8,0],[2.7,58,-6,.8,2.2],[3,68,-6,.8,3.2,10],[3.5,92,-6,.8,5]],{...sand,pre:true,close:true})},
+  rest('coconut',[[5.3,-30,-192,.8,0],[6.05,-4,-6,.8,2],[6.35,-44,-6,.8,0,12],[7,-112,-6,.8,-4]],{...sand,close:true}),
+  rest('coconut',[[12.8,2,-192,.8,0],[13.5,8,-66,.8,2],[14.1,48,-6,.8,4,24],[14.6,62,-6,.8,5.5]],{...sand,close:true}),
+  go('bucket',[[0,-50,-9,-.95,0],[17.9,-50,-9,-.95,0],[18.3,'hand',0,-.95,0]],{...beached,close:true}),held('bucket',18.3,19.3,.95),worn('bucket',19.3,25.7,.95,-Math.PI),
+  rest('coconut',[[21.3,-8,-192,.8,0],[22,0,-95,.8,1.5],[22.7,112,-6,.8,4,30],[23.1,126,-6,.8,5.5]],{...sand,close:true}),
+  rest('coconut',[[21.9,6,-192,.8,0],[22.6,0,-95,.8,1.5],[23.3,-72,-6,.8,-2,30],[23.7,-84,-6,.8,-3]],{...sand,close:true}),
+  rest('coconut',[[22.5,-4,-192,.8,0],[23.2,0,-95,.8,1.5],[23.9,150,-6,.8,4,34],[24.3,164,-6,.8,5.5]],{...sand,close:true}),
+  // The last one lands where it was ordered.
+  go('coconut',[[27.3,20,-192,.8,0],[28,24,-72,.8,1.2],[28.3,24,-61,.8,1.2]]),held('coconut',28.3,29.7,.8,1.2,[0,-4]),held('bucket',25.7,99,.95),
+  oops(3.1),oops(6.4),oops(13.6),...dizzy(14,15.7),pop('dust',2.75,58,-3,.8),pop('dust',6.1,-4,-3,.8),pop('spark',22,0,-104,.8,.35),pop('spark',22.6,0,-104,.8,.35),pop('spark',23.2,0,-104,.8,.35),love(28.7,24,-92)],
+ {moves:[[4.1,52,.9],[7.5,0,.9]],pack:30.6,safetyLimit:120});
+
+// One, two, three. The fourth has claws. What goes up comes down on his head, all of it, and stays there for as long as he holds his breath.
+beat('One more coconut','coconut_toss',
+ [[0,'offer'],[2.05,'bend-deep'],[2.8,'offer'],[5.25,'bend-deep'],[6,'offer'],[8.35,'half-reach'],[8.9,'offer'],[10.95,'bend-deep'],[11.7,'offer'],[16.3,'high'],[17,'wide'],[20,'tree'],[23.8,'wide'],[24.3,'lower-seat'],[24.8,'rest'],[26.4,'gaze'],[28,'lower-seat'],[28.8,'offer'],[29.8,'ready']],
+ [[.8,'coconut-lift'],[1.9,'coconut-lift'],[2.5,'coconut'],[3.1,'coconut-lift'],[4.1,'coconut-lift'],[5.7,'coconut'],[6.3,'coconut-lift'],[6.8,'laugh'],[7.8,'coconut-lift'],[8,'crab-walk'],[8.8,'coconut-lift'],[9.8,'whoosh'],[10.3,'whoosh'],[10.8,'whoosh'],[11.5,'crab-castanet'],[12.8,'laugh'],[14.3,'crab-castanet'],
+  [16.1,'crab-pinch'],[16.3,'ouch'],[16.9,'whoosh'],[17.5,'bonk'],[18.1,'bonk'],[18.7,'bonk'],[19.3,'crab-castanet'],[20.4,'hum'],[21.6,'bird'],[23,'gull-land'],[23.5,'gasp'],[23.9,'gull-alarm'],[24.3,'bonk'],[24.8,'coconut'],[25,'coconut'],[25.2,'ouch'],[25.9,'crab-castanet'],[28.9,'laugh']],
+ [
+  held('coconut',0,.8,.8),
+  // Up and back into his hand: every pair of times is a throw and a catch.
+  ...[
+   {throws:[[.8,1.7,60],[1.85,3.4,120],[3.6,4.4,60],[4.6,6.6,130],[6.8,8.1,90],[8.3,9.6,90],[9.8,12.6,230],[12.8,14.6,130]],last:14.8,lands:17.5,at:0,out:[-62,24.8]},
+   {from:[40,2.5],throws:[[3.1,3.9,60],[4.1,4.9,60],[5.1,7.1,130],[7.3,8.6,90],[8.8,10.1,90],[10.3,13.1,230],[13.3,15.1,130]],last:15.3,lands:18.1,at:1,out:[66,25]},
+   {from:[56,5.7],throws:[[6.3,7.6,90],[7.8,9.1,90],[9.3,10.6,90],[10.8,13.6,230],[13.8,15.6,130]],last:15.8,lands:18.7,at:2,out:[42,24.9]}].flatMap(({from,throws,last,lands,at,out},_,all,turned=(throws.length+1)*6.28)=>[
+    ...(from ? [rest('coconut',[[0,from[0],-6,.8,0],[from[1],from[0],-6,.8,0],[from[1]+.3,'hand',0,.8,0]],{...beached,close:true,until:from[1]+.3}),held('coconut',from[1]+.3,throws[0][0],.8)] : []),
+    rest('coconut',[
+     ...throws.flatMap(([up,down,high],i)=>[[up,'hand',0,.8,i*6.28],[down,'hand',0,.8,(i+1)*6.28,high]]),
+     [last,'hand',0,.8,throws.length*6.28],[lands,0,-89-at*10.6,.8,turned,150],...swaying(lands+.1,19.95,0,-89-at*10.6,.8,1+at*.7,turned),...swaying(20.1,23.75,5,-89.5-at*10.6,.8,1+at*.7,turned),
+     [out[1],out[0],-6,.8,turned+3,26],[out[1]+.4,out[0]*1.15,-6,.8,turned+4]],{...sand,close:true})]),
+  go('crab',[[7.4,240,30,.7,0],[9,60,-3,.8,0],[9.6,60,-3,.8,0],[9.8,60,-10,.8,.2],[10.1,60,-3,.8,0],[11.2,44,-3,.8,0],[11.5,'hand',0,.8,0],[12.2,'hand',0,.8,0],[14.1,'hand',0,.8,6.28,130],[14.3,'hand',0,.8,6.28],[16.1,'hand',0,.8,12.56,175],[16.9,'hand',0,.8,12.56],
+   [19.3,0,-118.5,.8,12.56,120],...swaying(19.4,19.95,0,-118.5,.8,3,12.56),...swaying(20.1,23.75,5,-119,.8,3,12.56),[24.35,2,-63,.8,12.56,10]],{...sand,flip:1,close:true}),
+  // It has never had a better seat.
+  rest('crab',[[24.35,2,-63,.8,0],[24.8,-2,-57,.8,0],[25.8,-2,-57,.8,0],[26,-2,-63,.8,.15],[26.2,-2,-57,.8,0],[27.8,-2,-57,.8,0],[28.5,108,-3,.8,0,40],[32,250,30,.7,0]],{...sand,flip:1,close:true}),
+  go('bird',[[21.2,360,-200,.7,0],[23,5,-134,.7,0,16],[23.75,5,-134,.7,0],[25.4,-340,-220,.6,0]],{rests:.4}),
+  oops(16.3),oops(23.4),pop('dust',24.4,10,-3,1.6),pop('dust',24.85,-62,-3,.8),pop('dust',25.05,66,-3,.8)],
+ {body:[[0,0,0],[23.8,0,0],[24.3,0,0]],palm:{prop:'coconut',scale:.8,angle:0},safetyLimit:120});
+
+// There is a letter in it, and it is not addressed to him. The sender comes to the door himself.
+beat('Return to sender','return_sender',
+ [[0,'scan'],[1.5,'crouch'],[2.2,'bend-deep'],[2.9,'offer'],[4,'pull-reach'],[4.5,'pull-heave'],[5.1,'pull-reach'],[5.6,'pull-heave'],[6.4,'bend-deep'],[7,'lower-seat'],[7.4,'rest'],[8.3,'cupped'],[14.5,'gaze'],[15.2,'ready'],[15.9,'high'],[16.6,'arms-rise'],[17.1,'high'],[17.8,'arms-rise'],[18.3,'high'],[19.1,'wide'],
+  [19.8,'lower-seat'],[20.2,'head-down'],[21.4,'bend'],[21.8,'bend-deep'],[22.35,'bend'],[22.7,'bend-deep'],[23.25,'bend'],[23.6,'bend-deep'],[24.15,'bend'],[24.5,'bend-deep'],[26,'ready'],[26.5,'windup'],[27.2,'release'],[27.9,'high'],[29.4,'scan'],[31,'wave'],[32.6,'ready']],
+ [[.6,'bottle'],[2.6,'bottle'],[3.1,'huh'],[4.5,'strain'],[5.6,'strain'],[6.8,'bottle'],[7,'cork-pop'],[7.2,'gasp'],[8.4,'paper'],[9.4,'hum'],[11.2,'bottle'],[12,'jelly-low'],[13,'jelly-low'],[14.4,'whoosh'],[14.6,'gasp'],[15.9,'hey'],[17.1,'hey'],[18.3,'grumble'],[19.7,'bonk'],[20,'ouch'],[21.9,'wood-thump'],[22.8,'wood-thump'],[23.7,'wood-thump'],[24.6,'bottle-cap'],
+  [25.5,'bottle'],[27.2,'whoosh'],[28,'splash-big'],[28.2,'laugh'],[29.6,'jelly-low'],[31,'huh'],[31.2,'paper']],
+ [go('bottle',[[0,167,30,.6,.73],[.6,139,25,.65,.73],[1.9,44,-6,.85,.86],[2.2,44,-6,.85,.86],[2.6,'hand',0,.85,0]],{pre:true,g:'water',close:true}),held('bottle',2.6,6.5,.85),
+  go('bottle',[[6.5,'hand',0,.85,0],[6.85,52,-9,.85,0],[11,52,-9,.85,0],[11.1,52,-9,.85,.12],[11.3,52,-9,.85,-.12],[11.5,52,-9,.85,0],[21.9,52,-9,.85,0],[22,52,-9,.85,.1],[22.3,52,-9,.85,0],[22.8,52,-9,.85,0],[22.9,52,-9,.85,-.1],[23.2,52,-9,.85,0],[25.3,52,-9,.85,0],[25.65,'hand',0,.85,0]],{...sand,close:true}),held('bottle',25.65,27.2,.85),
+  go('bottle',[[27.2,'hand',0,.85,0],[28,220,22,.6,9,60],[28.4,220,40,.6,9.4]],{fade:[28.1,28.4]}),pop('splash',28,220,24,1.5),
+  go('paper',[[7,52,-24,.3,0],[7.4,40,-130,.85,3],[7.9,8,-96,.85,4.6],[8.35,'hand',0,.85,6.28]]),held('paper',8.35,14.4,.85),
+  // First only the tip, to see who is there.
+  go('bottle-arm',letterArm,{grow:.2,close:true}),
+  go('paper',[[14.4,'hand',0,.85,0],...letterArm.filter(([t])=>t>=15 && t<24).map(([t,x,y,size,turn])=>[t,x+(-21*Math.cos(turn)+55*Math.sin(turn))*size,y+(-21*Math.sin(turn)-55*Math.cos(turn))*size,.85,.3+turn])],{fade:[23.8,23.98]}),
+  // At home it keeps the letter dry.
+  go('tentacle',[[29.2,214,30,.8,0],[30.4,214,28,.9,0],[30.8,214,28,.9,.12],[31.2,214,28,.9,-.12],[31.6,214,28,.9,.12],[32,214,28,.9,-.12],[32.4,214,28,.9,0],[33.6,214,34,.8,0]],{g:'water',fade:[33,33.6]}),
+  go('paper',[[30,192,-34,.7,0],[30.4,192,-36,.7,0],[30.8,200,-38,.7,.3],[31.2,184,-34,.7,-.3],[31.6,200,-38,.7,.3],[32,184,-34,.7,-.3],[32.4,192,-36,.7,0],[33,192,-34,.7,0]],{grow:.3,fade:[32.6,33]}),
+  ...shower('drop',7.05,52,-28,.8,24,30,.7),...shower('drop',14.1,52,-30,.9,30,36,.7),oops(14.6),oops(19.8),...dizzy(20.2,21.6),pop('dust',19.85,-14,-3,1.4),pop('dust',7.1,-8,-3,1.2),pop('spark',19.7,0,-86,.9,.35)],
+ {body:[[0,0,0],[4.5,0,0],[4.8,-6,0],[5.1,0,0],[5.6,0,0],[5.9,-8,0],[6.3,0,0],[7,0,0],[7.3,-6,0],[7.8,0,0],[15.8,0,0],[16,2,-14],[16.25,4,0],[17,4,0],[17.2,6,-18],[17.5,6,0],[18.2,6,0],[18.4,8,-22],[18.7,6,0],[19.65,6,0],[19.95,0,0]],safetyLimit:120});
+
+// His castle, his flag, his people. It holds for about as long as such things hold, and then it is somebody else's turn.
+beat('A brief reign','sand_reign',
+ [[0,'ready'],[.8,'high'],[1.8,'reach'],[2.8,'scan'],[4.2,'bend'],[5,'wide'],[6.2,'ready'],[6.8,'bend-deep'],[7.2,'high'],[7.9,'reach'],[8.6,'high'],[9.6,'wide'],[10.4,'high'],[11.2,'tree'],[13,'wide'],[13.6,'lower-seat'],[14.2,'rest'],[16.4,'gaze'],[18.8,'ready'],[20,'scan'],[21.6,'bend'],[22.4,'ready'],[24,'wide'],[25.4,'high'],[26.4,'ready'],[27.6,'bend-deep'],[28.6,'high'],[29.6,'ready']],
+ [[.9,'laugh'],[2.3,'pole-plant'],[2.9,'hum'],[4.6,'crab-walk'],[5.2,'hey'],[6,'gull-land'],[7.4,'whoosh'],[7.7,'bonk-far'],[8.2,'pole-plant'],[8.6,'hey'],[9.2,'applause'],[10.4,'laugh'],[11.4,'hum'],[12.6,'sand-crumble'],[13,'gasp'],[13.3,'crash'],[13.7,'bonk'],[14.4,'ouch'],[15.4,'crab-pinch'],[16.4,'huh'],[17,'crab-walk'],[18.2,'pole-plant'],[18.6,'crab-castanet'],[20,'sigh'],[21.8,'crab-castanet'],
+  [23.6,'splash-big'],[24.2,'gasp'],[25.2,'sand-crumble'],[25.5,'laugh'],[28,'cloth-catch'],[28.7,'laugh']],
+ [
+  rest('castle',[[0,70,-4,1.4,0],[7.7,70,-4,1.4,0],[7.8,70,-4,1.4,.02],[7.95,70,-4,1.4,0],[12.5,70,-4,1.4,0],[12.7,70,-4,1.38,.05],[12.95,70,-4,1.36,-.05],[13.2,70,-4,1.3,.06],[13.55,70,-9,.8,.12],[13.8,70,-10,.6,.12]],{...beached,close:true,back:true}),
+  // The other power in the region.
+  rest('castle',[[0,190,-3,.6,0],[23.6,190,-3,.6,0],[24,192,-3,.5,.1],[24.6,196,-2,.3,.2]],{...beached,close:true}),
+  held('flag',0,2.1,.86,.1),go('flag',[[2.1,'hand',0,.86,.1],[2.35,69,-45,.86,.05],[7.95,69,-45,.86,.05],[8.2,'hand',0,.86,.1]],{on:'castle',close:true}),held('flag',8.2,13.2,.86,.1),
+  go('flag',[[13.2,'hand',0,.86,.1],[13.9,130,-5,.86,1.5,50],[15.3,130,-5,.86,1.5],[15.6,136,-17,.86,.1],[17.4,180,-22,.86,.1],[17.7,180,-22.5,.86,.1],[23.7,180,-22.5,.86,.1],[24.3,170,-8,.86,1.2],[25.4,144,-5,.86,1.55],[27.5,138,-5,.86,1.55],[28,'hand',0,.86,.1]],{...sand,on:'castle',close:true}),held('flag',28,99,.86,.1),
+  rest('crab',[[0,190,-20.5,.6,0],[4.4,190,-20.5,.6,0],[5,150,-3,.6,0,10],[8.6,150,-3,.6,0],...hops(8.8,12.4,150,-3,.6),[12.6,150,-3,.6,0],[14.2,150,-3,.6,0],[15.2,136,-3,.6,0],[15.6,136,-3,.6,0],[17,176,-3,.6,0],[17.4,196,-20.5,.6,0,8],[18.4,196,-20.5,.6,0],[18.6,196,-26,.6,.2],[18.8,196,-20.5,.6,0],[21.8,196,-20.5,.6,0],[22,196,-23,.6,.3],[22.3,196,-20.5,.6,0],[23.6,196,-20.5,.6,0],[24.2,214,-6,.6,3.14,16],[25,220,-5,.6,3.14],[25.5,220,-3,.6,6.28,8],[28,330,32,.6,6.28]],{...beached,close:true}),
+  rest('bird',[[4.2,380,-170,.7,0],[5.9,116,-13,.75,0,10],...hops(9,12.2,116,-13,.75),[12.6,116,-13,.75,0],[13.1,116,-30,.75,0],[15,-320,-200,.6,0]],{rests:.45}),
+  go('splash',[[23.2,300,24,.8,0],[23.7,214,2,2.2,0],[24.2,176,0,2.4,0],[24.8,200,8,1.6,0]],{fade:[24.2,24.8]}),
+  oops(13),pop('dust',13.4,50,-4,2),pop('dust',13.5,88,-4,2),...shower('dust',13.45,70,-16,.7,60,40,.8),theirs(23.8,190,-44)],
+ {moves:[[18.9,96,1]],body:[[0,0,0],[6.9,0,0],[7.7,66,-37,34],[12.6,66,-37],[12.8,68,-36.5],[13,64,-36.5],[13.2,67,-36],[13.6,62,0],[18.9,62,0],[19,0,0]],palm:{prop:'flag',scale:.86,angle:.1},safetyLimit:120});
+
+// It does what he does. Then it has brought its family, and there is nothing for it but to give them a finale.
+beat('Hold that pose','crab_mimic',
+ [[0,'ready'],[.6,'bend-deep'],[1.5,'offer'],[3,'scan'],[3.8,'wide'],[5.2,'high'],[6.6,'tree'],[8.6,'ready'],[9.4,'wide'],[9.9,'high'],[10.4,'wide'],[10.9,'high'],[12,'ready'],[12.6,'high'],...twirl(13.2,14.4,.3,'high'),[14.4,'high'],[14.9,'wake-seat'],[18,'gaze'],[19.4,'ready'],[21,'scan'],[22.2,'wide'],
+  ...Array.from({length:12},(_,i)=>[22.8+i*.45,i%2?'wide':'high',Math.floor(i/4)%2?-1:1]),[28.2,'tree'],[30.6,'bend'],[31.8,'wave'],[33.2,'ready']],
+ [[1,'shell'],[2.2,'crab-walk'],[3,'huh'],[3.8,'shell-rattle'],[4.3,'crab-castanet'],[5.2,'shell-rattle'],[5.7,'crab-castanet'],[6.6,'shell-rattle'],[7.1,'crab-castanet'],[8.7,'huh'],[9.4,'shell-rattle'],[9.65,'crab-castanet'],[9.9,'shell-rattle'],[10.15,'crab-castanet'],[10.4,'shell-rattle'],[10.65,'crab-castanet'],[10.9,'shell-rattle'],[11.15,'crab-castanet'],
+  [12.6,'whoosh'],[13.2,'whoosh'],[14.9,'bonk'],[15.2,'ouch'],[15.9,'bonk-far'],[17,'laugh'],[19.6,'crab-walk'],[20.4,'crab-walk'],[21,'gasp'],[22.2,'laugh'],...Array.from({length:6},(_,i)=>[22.8+i*.9,'crab-castanet']),...Array.from({length:6},(_,i)=>[23.25+i*.9,'shell-rattle']),[28.3,'hum'],[29,'applause'],[30.8,'crab-castanet'],[31.9,'laugh']].sort((a,b)=>a[0]-b[0]),
+ [go('shell',[[0,44,-6,.66,0],[.6,44,-6,.66,0],[1,'hand',0,.66,0]],{...beached,close:true}),held('shell',1,6.25,.66),go('shell',[[6.25,'hand',0,.66,0],[6.58,2,-87.5,.66,0],[8.4,2,-87.5,.66,0],[8.65,'hand',0,.66,0]],{close:true}),held('shell',8.65,12.95,.66),go('shell',[[12.95,'hand',0,.66,0],[14.5,'hand',0,.66,6.28,120]]),held('shell',14.5,27.85,.66),
+  go('shell',[[27.85,'hand',0,.66,0],[28.18,2,-87.5,.66,0],[30.35,2,-87.5,.66,0],[30.6,'hand',0,.66,0]],{close:true}),held('shell',30.6,99,.66),
+  rest('crab',[[1.3,220,30,.7,0],[3,86,-3,.85,0],[4.2,86,-3,.85,0],[4.35,86,-10,.85,0],[4.55,86,-3,.85,-.2],[5.6,86,-3,.85,-.2],[5.75,86,-14,.85,.2],[6,86,-3,.85,.2],[7,86,-3,.85,.2],[7.2,86,-10,.85,-.5],[7.5,86,-6,.85,-.62],[8.6,86,-6,.85,-.62],[8.9,86,-3,.85,0],
+   ...[9.55,10.05,10.55,11.05].flatMap((t,i)=>[[t,86,-3,.85,0],[t+.15,86,-13,.85,i%2?.25:-.25],[t+.38,86,-3,.85,0]]),[13,86,-3,.85,0],[13.6,86,-34,.85,3.14],[14.2,86,-3,.85,6.28],[15.3,86,-3,.85,6.28],[15.9,96,-9,.85,9.42,14],...Array.from({length:7},(_,i)=>[16.2+i*.25,96,-9,.85,9.42+(i%2?.14:-.14)]),[18.2,96,-9,.85,9.42],[18.7,86,-3,.85,12.56,14],
+   ...troupe(86,12.56)],{...sand,flip:1,close:true}),
+  // The rest of the family.
+  ...[[122,19.1],[158,19.4],[194,19.7]].map(([x,t],i)=>rest('crab',[[t,x+170,30,.7,0],[t+1.6,x,-3,.85,0],...troupe(x,0)],{...sand,flip:1,close:true,id:'family'+i})),
+  ...Array.from({length:12},(_,i)=>song(22.8+i*.45,20+i*53%190,-40-i*17%30,30+i*67%200,-120-i%3*18,i%2?.3:-.3)),
+  oops(3.1),oops(15),pop('dust',14.95,-20,-3,1.7),pop('dust',15.95,96,-3,.8),...dizzy(15.3,16.8),oops(21),love(29.2,86,-26),love(29.5,158,-26)],
+ {lies:[[14.9,17.9,'pillow']],body:[[0,0,0],[12.6,0,0],[12.8,0,-4],[13.1,0,-24],[13.5,0,-20],[13.8,0,0],[14.4,0,0],[14.6,-6,-16],[14.9,-26,0],[19.3,-26,0],[19.9,0,0],[22.7,0,0],...Array.from({length:6},(_,i)=>[[22.95+i*.9,0,-7],[23.25+i*.9,0,0]]).flat()],safetyLimit:120});
+
+// It leaves a pawn standing where he cannot miss it. He takes it and dances with his back to the board, and that was the plan.
+beat('Crab gambit','gambit',
+ [[0,'lower-seat'],[1.3,'rest'],[3.6,'ponder'],[4.9,'crouch'],[5.2,'lower-seat'],[6,'rest'],[8.6,'ponder'],[9.6,'gaze'],[10.3,'crouch'],[10.6,'lower-seat'],[11.4,'high'],
+  [12.2,'wide',-1],[12.7,'high',-1],[13.2,'wide',-1],[13.7,'high',-1],[14.2,'wide',-1],[14.7,'high',-1],[15.4,'ready',-1],[15.9,'wide'],[16.7,'ready'],[18.2,'bend-deep'],[18.9,'grip-close'],[19.5,'bend-deep'],
+  [20.1,'grip-close'],[20.7,'bend-deep'],[21.35,'lower-seat'],[21.7,'rest'],[23.2,'lower-seat'],[24.4,'wave'],[25.7,'bend-deep'],[26.6,'ready'],[27.4,'ready']],
+ [[.8,'chess-wood'],[2.2,'crab-walk'],[3.6,'hum'],[5.5,'chess-wood'],[7.1,'chess-shell'],[8.6,'mutter'],[9.6,'gasp'],[10.9,'chess-wood'],[11.5,'laugh'],[12.7,'hey'],[13.4,'crab-castanet'],[13.8,'laugh'],[14.4,'wood-drag'],
+  [15.9,'gasp'],[16.8,'run'],[18.3,'chess-wood'],[18.9,'strain'],[20.1,'strain'],[21,'crab-pinch'],[21.4,'bonk'],[21.9,'ouch'],[23.2,'crab-castanet'],[24.6,'grumble'],[26.2,'chess-wood']],
+ [held('chess',0,.5,.9),
+  rest('chess',[[.5,'hand',0,.9,0],[.9,49,-6,.95,0],[13.2,49,-6,.95,0],[13.6,58,-6,.95,.06],[14.2,72,-6,.95,-.04],[15.2,96,-6,.95,.05],[16.4,122,-6,.95,-.04],[18.4,128,-6,.95,0],[18.9,128,-6,.95,0],[19.3,116,-6,.95,-.12],[19.5,118,-6,.95,-.08],[20,134,-6,.95,.1],
+   [20.2,134,-6,.95,.1],[20.6,114,-6,.95,-.14],[21,116,-8,.95,0],[21.55,118,-112,.95,-3.4],[22.1,122,-6,.95,-6.28,6],[25.9,122,-6,.95,-6.28],[26.3,'hand',0,.95,-6.28]],{...sand,close:true,until:26.3}),held('chess',26.3,99,.9,-.18),
+  rest('crab',[[1.1,220,30,.7,0],[3.2,92,-3,.85,0],[6.4,92,-3,.85,0],[6.9,80,-3,.85,0],[7.4,92,-3,.85,0],[11,92,-3,.85,0],[11.3,92,-9,.85,.2],[11.7,92,-3,.85,0],[12.6,86,-3,.85,0],[13.2,82,-3,.85,0],[14.2,104,-3,.85,0],
+   [15.2,128,-3,.85,0],[16.4,154,-3,.85,0],[18.9,160,-3,.85,0],[19.3,148,-3,.85,0],[20,166,-3,.85,0],[20.6,146,-3,.85,0],[21,150,-3,.85,0],[21.6,176,-3,.85,0],[23,176,-3,.85,0],[23.2,176,-9,.85,.2],[23.5,176,-3,.85,0],[23.7,176,-9,.85,-.2],[24,176,-3,.85,0],[27,300,32,.7,0]],{...sand,flip:1,close:true}),
+  // His own man, which goes forward one and is gone in the end.
+  {on:['chess','crab'],...go('pawn-pale',[[1.2,40,-9,1.1,0],[5.35,40,-9,1.1,0],[5.7,47,-7,1.1,0,5],[13.2,47,-7,1.1,0],[13.6,56,-7,1.1,0],[14.2,70,-7,1.1,0],[15.2,94,-7,1.1,0],[16.4,120,-7,1.1,0],[18.9,126,-7,1.1,0],[19.3,114,-7,1.1,0],[20,132,-7,1.1,0],[20.6,112,-7,1.1,0],[21,114,-9,1.1,0],
+   [21.6,173,-12,1.1,0,40],[23,173,-12,1.1,0],[23.2,173,-19,1.1,.2],[23.5,173,-12,1.1,0],[23.7,173,-19,1.1,-.2],[24,173,-12,1.1,0],[27,297,23,.9,0]],{grow:.2})},
+  {on:['chess','crab'],...go('pawn-dark',[[1.2,60,-9,1.1,0],[6.85,60,-9,1.1,0],[7.2,53,-6,1.1,0,4],[10.75,53,-6,1.1,0],[11.1,'hand',0,1.1,0]],{grow:.2})},
+  held('pawn-dark',11.1,15,1.1),rest('pawn-dark',[[15,'hand',0,-1.1,0],[15.7,-104,-2,-1.1,4.7,40]],sand),
+  oops(9.6),oops(15.9),pop('dust',14.3,78,-3,.8),pop('dust',15.4,104,-3,.8),pop('dust',19.2,122,-3,.9),pop('dust',20.4,122,-3,1),pop('dust',21.45,62,-3,1.4)],
+ {moves:[[11.9,-46,1.1],[16.8,92,1.9],[24.9,80,1]],body:[[0,0,0],[12.4,0,0],[12.7,0,-6],[13.2,0,0],[13.7,0,-7],[14.2,0,0],[14.7,0,-8],[15.2,0,0],[18.8,0,0],[19.3,-10,0],[19.5,-8,0],[20,6,0],[20.2,6,0],[20.6,-12,0],[21,-10,0],[21.45,-34,0,16],[23.6,-34,0],[24.91,-34,0],[25,0,0]],
+  palm:{prop:'chess',scale:.88,angle:-.18},pack:27.6,safetyLimit:120});
+
+// It has caught on something. It has, and now that something has caught him.
+beat('Tangled line','tangled_line',
+ [[0,'windup'],[.9,'release'],[2,'ready'],[3.2,'pull-reach'],[3.9,'pull-heave'],[4.8,'pull-reach'],[5.5,'pull-heave'],[6.4,'pull-reach'],[7.1,'pull-heave'],[8.2,'scratch-head'],[9.4,'pull-reach'],[10.4,'pull-heave'],[11.35,'wide'],[12.2,'high'],[12.8,'wide',-1],
+  [14.4,'high',-1],[15.2,'wide'],[17.6,'high'],[18.5,'lower-seat'],[18.9,'rest'],[20.4,'stretch-seat'],[21.2,'cupped'],[22,'lower-seat'],[22.4,'crouch'],[22.8,'ready'],[24.8,'offer'],[26.2,'ready'],[27.2,'high'],[27.9,'wide'],[28.5,'high'],[29.8,'wide'],[31.2,'high'],[31.6,'wide'],[32.4,'ready'],[34,'bend-deep'],[35.4,'ready']],
+ [[.9,'cast-line'],[1.6,'pin-click'],[3,'crab-walk'],[3.9,'strain'],[4.1,'rope-creak'],[5.5,'strain'],[5.7,'line-twang'],[7.1,'strain'],[7.3,'rope-creak'],[8.4,'huh'],[10.4,'strain'],[10.6,'line-twang'],[10.8,'whoosh'],[11.4,'cloth-catch'],[11.7,'gasp'],[12,'crab-pinch'],[13.4,'mutter'],[15,'crab-walk'],[16.4,'ghost'],[16.9,'crab-pinch'],
+  [17.2,'crab-walk'],[18.5,'bonk'],[18.8,'ouch'],[20.5,'cloth-snap'],[21.4,'grumble'],[23.4,'gull-land'],[25,'hum'],[26.3,'cloth-snap'],[27.3,'ghost'],[28.6,'ghost'],[28.8,'gull-alarm'],[30,'laugh'],[31.3,'cloth-snap'],[32.6,'laugh'],[34.7,'reel-line']],
+ [{...held('rod',0,11.35,1.06,.55),id:'rod'},
+  {...rest('rod',[[11.35,'hand',0,1.06,.55],[11.8,52,-22,1.06,.62],[34.65,52,-22,1.06,.62],[34.9,'hand',0,1.06,.3]],{...sand,close:true}),until:34.9,back:[11.8,34.65]},held('rod',34.9,99,1.06,.48),
+  {...go('cloth',[[0,132,-5,.62,.3],[3.9,132,-5,.62,.3],[4.3,126,-8,.66,.5],[4.8,132,-5,.62,.3],[5.5,132,-5,.62,.3],[5.9,123,-10,.7,.6],[6.4,132,-5,.62,.3],[7.1,132,-5,.62,.3],[7.5,120,-12,.74,.7],[8.1,132,-5,.62,.3],[10.4,132,-5,.62,.3],[10.65,122,-14,.72,.7],[11.1,60,-150,.9,4],[11.7,'head',0,1,6.28]],{...beached}),id:'snag'},
+  go('bobber',[[.9,50,-90,.7,0],[1.6,112,-5,.7,0,26],[2.2,112,-5,.7,0]],{id:'hook',fade:[1.9,2.2]}),
+  tied('rod:top','hook',.9,1.7,2),tied('rod:top','snag',1.7,3.2,6),tied('rod:top','snag',3.2,8.1,1),tied('rod:top','snag',8.1,9.4,9),tied('rod:top','snag',9.4,11.3,1),
+  {...worn('cloth',11.7,20.4,1),as:'cloth-over'},held('cloth',20.4,26.4,.85,.1),{...worn('cloth',26.4,31.3,1),as:'cloth-over'},held('cloth',31.3,32,.85,.1),
+  rest('cloth',[[32,'hand',0,.85,.1],[32.5,78,-5,.8,.3]],{...sand,close:true}),
+  // It had the other end. Now it comes to see what became of him, and one look is enough.
+  go('crab',[[2.4,250,30,.7,0],[3.8,154,-3,.8,0],[4.3,148,-3,.8,0],[4.8,154,-3,.8,0],[5.5,154,-3,.8,0],[5.9,145,-3,.8,0],[6.4,154,-3,.8,0],[7.1,154,-3,.8,0],[7.5,142,-3,.8,0],[8.1,154,-3,.8,0],[10.4,154,-3,.8,0],[10.65,144,-10,.8,-.3],[11.1,84,-140,.8,-2],[11.45,130,-150,.8,-4],[12,186,-3,.8,-6.28],
+   [14.4,186,-3,.8,-6.28],[15.6,96,-3,.8,-6.28],[16.4,96,-3,.8,-6.28],[16.6,96,-20,.8,-5.98],[16.9,96,-3,.8,-6.28],[17.9,250,30,.7,-6.28]],{...sand,flip:1}),pop('dust',12,186,-3,1),theirs(16.45,96,-28),
+  go('bird',[[21.8,360,-170,.7,0],[23.4,92,-13,.75,0,10],[28.6,92,-13,.75,0],[28.8,92,-30,.75,-.4],[30.2,430,-230,.6,-.2]]),theirs(28.6,92,-38),
+  pop('dust',18.55,10,-3,1.4),oops(11.8),...dizzy(18.8,20.3)],
+ {moves:[[12.8,-14,.5],[15.1,30,.7],[23.1,0,.8],[32.5,22,.8]],body:[[0,0,0],[3.9,0,0],[4.3,-7,0],[4.8,0,0],[5.5,0,0],[5.9,-9,0],[6.4,0,0],[7.1,0,0],[7.5,-11,0],[8.1,0,0],[10.4,0,0],[10.8,-14,0],[11.5,-8,0],[12.4,0,0],[17.6,0,0],[18.1,6,-9],[18.5,10,0],[23.11,10,0],[23.2,0,0],[27.2,0,-6],[27.8,0,0],[28.5,8,-10],[29,8,0],[31,0,0]],
+  palm:{prop:'rod',scale:1.06,angle:.48},pack:36,safetyLimit:120});
+
+// Three bottles and a coconut. It stops one finger short, and what knocks them down is his temper.
+beat('Coconut roll','coconut_roll',
+ [[0,'scan'],[1.6,'bend-deep'],[2.8,'offer'],[4.6,'ready'],[5.4,'windup'],[6.4,'throw-through'],[6.8,'bend-deep'],[7.5,'ready'],[8.3,'wide'],[9,'arms-rise'],[9.6,'wide'],[10.6,'shrug-rise'],[12,'ready'],[13,'arms-rise'],[13.6,'bend'],[14.4,'arms-rise'],[15,'bend'],[16.4,'scratch-head'],[17.4,'ready'],
+  [17.8,'high'],[18.4,'high'],[19,'high'],[19.7,'ready'],[21.4,'high'],[22,'wide'],[22.5,'high'],[23,'wide'],[23.5,'high'],[24.6,'ready',-1],[25.4,'wide',-1],[27.2,'wake-seat',-1],[32,'gaze'],[33.4,'stretch-seat'],[34.8,'ready']],
+ [[.4,'coconut-roll'],[2,'coconut-lift'],[4.6,'hum'],[6.4,'whoosh'],[6.7,'coconut-roll'],[7.6,'coconut-roll'],[10.6,'huh'],[13.6,'blow'],[15,'blow'],[16.5,'grumble'],[18.1,'bonk'],[18.7,'bonk'],[19.3,'crash'],[20.3,'bottle'],[20.6,'bottle'],[20.9,'bottle'],[21.4,'laugh'],[22.5,'hey'],[23.8,'palm-rustle'],[24.3,'coconut'],
+  [24.7,'coconut-roll'],[25.4,'gasp'],[26.1,'coconut-roll'],[26.6,'wood-thump'],[26.9,'ouch'],[28.3,'coconut'],[31.8,'sigh'],[33.5,'laugh']],
+ [go('coconut',[[0,-88,-6,.85,0],[1.6,24,-6,.85,7.5],[1.9,24,-6,.85,7.5],[2.2,'hand',0,.85,6.28]],{...sand,pre:true,close:true}),
+  held('coconut',2.2,6.55,.85),
+  rest('coconut',[[6.55,'hand',0,.85,0],[6.95,56,-6,.85,1],[7.6,130,-6,.85,7],[8.6,176,-6,.85,11],[9.8,192,-6,.85,12.5],[18.1,192,-6,.85,12.5],[18.3,193,-7,.85,12.6],[18.7,193,-6,.85,12.6],[18.9,195,-8,.85,12.8],[19.3,195,-6,.85,12.8],[19.7,196,-9,.85,12.9],[20.3,203,-6,.85,13.6]],{...sand,close:true}),
+  ...[[212,20.3],[242,20.6],[272,20.9]].map(([x,t])=>rest('bottle',[[0,x,-9,.85,0],[18.1,x,-9,.85,0],[18.2,x,-9,.85,.1],[18.35,x,-9,.85,-.1],[18.5,x,-9,.85,0],[18.7,x,-9,.85,0],[18.8,x,-9,.85,-.14],[19,x,-9,.85,.14],[19.2,x,-9,.85,0],[19.35,x,-10,.85,.2],[19.6,x,-9,.85,-.2],[19.9,x,-9,.85,0],[t,x,-9,.85,0],[t+.35,x+4,-6,.85,1.5]],{...beached,close:true})),
+  blown(13.6,20,-60,70,-24,.9),blown(13.9,24,-58,84,-20,.9),blown(15,20,-60,80,-22,1.1),blown(15.3,24,-58,100,-18,1.2),
+  ...[[24.1,-128,0],[24.4,-150,.35],[24.7,-110,.8]].map(([t,x,late],i)=>rest('coconut',[[t,x,-190,.85,0],[t+.7,x+10,-6,.85,2],[t+1,x+16,-14,.85,3],[t+1.2,x+24,-6,.85,3.6],[26.6+late*.6,0,-6,.85,10],[28+late,[150,120,96][i],-6,.85,20]],{...sand,close:true})),
+  ...[18.1,18.7,19.3].map((t,i)=>pop('dust',t,0,-3,1.2+i*.5)),pop('dust',27.1,10,-3,2),oops(25.5),oops(20),...dizzy(28,30.9)],
+ {lies:[[27.15,31,'pillow']],body:[[0,0,0],[8.3,8,0],[9,-4,0],[9.6,10,0],[10.4,0,0],[17.7,0,0],[17.78,0,-2],[17.95,0,-12],[18,0,-10.6],[18.1,0,0],[18.25,0,0],[18.33,0,-2],[18.52,0,-16],[18.57,0,-14.6],[18.7,0,0],[18.75,0,0],[18.83,0,-2.4],[19.05,0,-24],[19.11,0,-22],[19.3,0,0],[21.4,0,0],[21.7,8,-10],[22,14,0],[22.3,6,-10],[22.6,0,0],[22.9,8,-12],[23.2,14,0],[23.6,6,-10],[24,0,0],[26.55,0,0],[26.8,4,-26],[27.15,8,0]],safetyLimit:120});
+
+// It is not the wind in there. The bucket goes for a walk, and in the end they bow to each other.
+beat('Bucket spill','bucket_spill',
+ [[0,'ready'],[.7,'crouch'],[1.8,'rest'],[4,'ponder'],[5.6,'lower-seat'],[6.6,'bend-deep'],[7.8,'lower-seat'],[8.3,'high'],[8.8,'wide'],[9.3,'high'],[9.8,'wide',-1],[10.3,'high',-1],[10.8,'wide',-1],[11.3,'windup'],[12,'release'],[12.8,'ready'],[14.2,'bend-deep'],[15.2,'ready'],[17.4,'bend-deep'],[18.3,'ready'],
+  [19,'high'],[19.6,'wide'],[21.6,'wide'],[22.6,'ready'],[24.2,'bend-deep'],[25,'wide'],[25.8,'bend-deep'],[26.6,'ready'],[28,'bend-deep'],[28.9,'lower-seat'],[29.3,'rest'],[31,'offer'],[32.2,'bend-deep'],[33.4,'ready']],
+ [[1.1,'bucket-sand'],[2.6,'shell-rattle'],[4,'huh'],[4.7,'shell-rattle'],[5.8,'bucket-tip'],[6.2,'shell'],[6.8,'huh'],[8.1,'crab-pinch'],[8.3,'ouch'],[9.3,'ouch'],[10.3,'ouch'],[12,'whoosh'],[13.1,'crab-walk'],[14.6,'bucket'],[15.6,'crab-walk'],[17.8,'bucket-tip'],[19,'laugh'],[20.8,'shell-rattle'],[21.6,'gasp'],
+  [22.6,'run'],[24.4,'bucket'],[25.1,'grumble'],[26,'whoosh'],[28.3,'bucket-tip'],[28.7,'bonk'],[29.2,'huh'],[29.6,'crab-castanet'],[33.4,'sigh']],
+ [held('bucket',0,.9,.95),
+  go('bucket',[[.9,'hand',0,.95,0],[1.2,44,-9,.95,0],[2.5,44,-9,.95,0],[2.6,44,-10,.95,.12],[2.75,44,-9,.95,-.12],[2.9,44,-9,.95,.1],[3.05,44,-9,.95,0],[4.6,44,-9,.95,0],[4.7,45,-13,.95,.16],[4.85,45,-9,.95,-.16],[5,46,-13,.95,.14],[5.15,46,-9,.95,0],[5.7,46,-9,.95,0],[6.1,50,-8,.95,1.57],
+   [14.4,50,-8,.95,1.57],[14.75,'hand',0,.95,0]],{...sand,close:true}),
+  held('bucket',14.75,17.6,.95),
+  // The bucket is over it, and it goes on.
+  {on:'crab',...go('bucket',[[17.6,'hand',0,.95,0],[17.9,58,-12,.95,Math.PI],[20.6,58,-12,.95,Math.PI],[20.75,58,-14,.95,3.3],[20.9,58,-12,.95,3],[21.2,64,-13,.95,3.2],...Array.from({length:14},(_,i)=>[21.5+i*.25,70+i*6.5,i%2?-15:-12,.95,i%2?3.24:3.04]),[25,164,-12,.95,Math.PI],[25.2,176,-15,.95,3.24],[25.5,186,-12,.95,3.04],[26,190,-12,.95,Math.PI],[28.1,190,-12,.95,Math.PI],[28.6,'hand',0,.95,0]],{...sand,close:true})},
+  held('bucket',28.6,99,.95),
+  rest('shell',[[5.95,60,-6,.6,1],[6.4,80,-14,.6,2.4,6]],{...sand,close:true}),
+  go('crab',[[7.7,56,-6,.6,0],[8,'hand',0,.8,0]],{close:true}),held('crab',8,12,.8),
+  go('crab',[[12,'hand',0,.8,0],[12.9,176,-3,.8,6.28,46],[13.2,176,-3,.8,6.28],[13.6,176,-10,.8,6.4],[13.9,176,-3,.8,6.28],[15.6,150,-3,.8,6.28],[17.2,58,-3,.8,6.28],[17.95,58,-3,.8,6.28]],{...sand,flip:1,close:true}),
+  // There it sits, and makes a bow.
+  go('crab',[[28.35,190,-3,.8,0],[29.4,190,-3,.8,0],[29.6,190,-10,.8,.2],[29.9,190,-3,.8,0],[30.5,190,-3,.8,0],[31,176,-3,.8,0],[31.2,176,-3,.8,0],[31.4,176,-9,.8,.2],[31.6,176,-3,.8,0],[33.3,330,32,.7,0]],{...sand,flip:1,close:true}),
+  oops(5),oops(8.2),oops(21.7),pop('dust',13,176,-3,1),pop('dust',28.75,128,-3,1.4),pop('dust',24.5,146,-3,.9),pop('dust',26,170,-3,.9),theirs(28.9,190,-24)],
+ {moves:[[15.3,14,.8],[22.6,112,1.3],[26.7,140,1]],body:[[0,0,0],[8.3,0,0],[8.6,8,-13],[8.9,14,0],[9.2,6,-14],[9.5,0,0],[9.8,6,-13],[10.1,12,0],[10.4,4,-14],[10.7,-4,0],[11,0,-10],[11.3,0,0],[18.8,0,0],[19.1,0,-9],[19.4,0,0],[28.85,0,0],[29.2,-18,0,12],[30.8,-18,0],[31.4,-8,0]],
+  palm:{prop:'bucket',scale:.95,angle:0},pack:34.2,safetyLimit:120});
 
 beat('There goes the neighborhood','neighborhood',
  [[0,'scan'],[1.3,'high'],[2,'wave'],[2.6,'high'],[3.2,'wave'],[5.9,'high'],[6.5,'wave'],[7.1,'high'],[7.8,'wide'],
@@ -55,51 +286,61 @@ beat('Wrong island','wrong_island',
   go('ship',[[.4,420,-140,.42,0],[4.6,150,-140,.56,0],[7.7,140,-140,.56,0],[13.6,470,-140,.38,0]],{flip:1})],
  {palm:{prop:'scope',scale:.9,angle:0},pack:14.5});
 
+// They take his coconut and give him a boot for it. He is not having that, and neither are they.
 beat('First contact','first_contact',
- [[0,'scan'],[1.5,'wide'],[2.4,'offer'],[4.1,'scan'],[5.4,'high'],[6.2,'crouch'],[7,'offer'],[7.9,'listen'],[8.7,'windup'],
-  [9.4,'release'],[9.8,'scan'],[11.2,'reach'],[12.1,'high'],[13.3,'wave'],[14.2,'high'],[15,'ready']],
- [[.5,'ufo'],[1.5,'gasp'],[3,'ufo-beam'],[4.9,'ufo-beam'],[5.9,'boot'],[7.9,'huh'],[9.4,'grumble'],[9.8,'ufo-beam'],
-  [11.6,'fish-wriggle'],[12.2,'laugh'],[13.6,'ufo']],
- [held('coconut',0,3,.9),
-  go('ufo',[[.2,330,-215,.5,0],[1.8,64,-150,1.1,-.1],[4,64,-152,1.1,.05],[8,66,-148,1.1,-.05],[13.4,64,-152,1.1,0],[15.6,-420,-250,.4,-.3]]),
-  ...[[2.6,4.4],[4.8,6.3],[9.6,11.7]].map(([from,to])=>go('beam',
-    [[from,64,-140,.2,0],[from+.3,64,-140,1,0],[to-.3,64,-140,1,0],[to,64,-140,.2,0]],lit)),
-  go('coconut',[[3,'hand',0,.9,0],[3.5,58,-64,.9,1],[4.2,64,-144,.4,5]]),
-  go('boot',[[5,64,-140,.4,0],[5.9,60,-6,1,.4],[6.3,58,-6,1,.3],[7,'hand',0,1,0]],sand),
-  held('boot',7,9.4,1),
-  go('boot',[[9.4,'hand',0,1,0],[10.4,64,-144,.4,7,10]]),
-  go('fish',[[10.3,64,-140,.4,0],[11.3,'hand',0,1.05,.35]]),
-  held('fish',11.3,19,1.05,.35),oops(1.5)],
- {palm:{prop:'coconut',scale:.9,angle:0}});
+ [[0,'offer'],[1.4,'scan'],[2.4,'wide'],[3.1,'offer'],[5,'high'],[5.8,'scan'],[6.6,'wide'],[7.1,'bend-deep'],[7.9,'offer'],[8.7,'windup'],[9.4,'release'],[10,'high'],[11,'scan'],[11.9,'wide'],[12.3,'lower-seat'],[13.1,'bend-deep'],[13.8,'windup'],[14.4,'release'],[14.9,'high'],[15.9,'scan'],
+  [16.7,'wide'],...twirl(18,20.4,.3,'high'),[20.4,'wide'],[21.1,'wake-seat'],[24.2,'gaze'],[25,'ready'],[25.6,'offer'],[27.4,'high'],[28.4,'offer'],[30.1,'lower-seat'],[30.6,'rest'],[31.8,'ready']],
+ [[.5,'ufo'],[1.5,'gasp'],[3.6,'ufo-beam'],[5.2,'laugh'],[6.4,'boot'],[6.7,'huh'],[8,'grumble'],[9.4,'whoosh'],[9.8,'bonk-far'],[10.2,'laugh'],[11,'ufo'],[11.9,'bonk'],[12.6,'bonk'],[12.8,'ouch'],[14.4,'whoosh'],[14.8,'bonk-far'],[15.2,'hey'],[16.6,'ufo-beam'],[17,'gasp'],[18.2,'jelly-chord'],[20.4,'falling'],[21.1,'wood-thump'],[21.3,'ouch'],
+  [24.4,'ufo-beam'],[25.8,'fish-wriggle'],[27.4,'laugh'],[28,'ufo'],[30.05,'coconut'],[30.7,'huh']],
+ [held('coconut',0,3.7,.9),
+  go('ufo',[[.2,330,-215,.5,0],[1.8,64,-150,1.1,-.1],[4,64,-152,1.1,.05],[9.75,64,-150,1.1,0],[9.95,70,-160,1.1,.4],[10.4,60,-150,1.1,-.25],[10.9,64,-152,1.1,0],[14.75,64,-150,1.1,0],[14.95,70,-162,1.1,.45],[15.4,58,-150,1.1,-.3],[15.8,62,-156,1.1,0],[16.4,0,-214,1.1,0],[20.6,0,-214,1.1,0],[21.6,60,-160,1.1,.05],[26.8,60,-158,1.1,0],[30,-420,-260,.4,-.3]]),
+  ray(3.3,5,64,-142,1),ray(5.4,6.7,64,-142,1),ray(16.4,20.5,0,-204,1.4),ray(24.1,26,60,-150,1),
+  go('coconut',[[3.7,'hand',0,.9,0],[4.2,60,-66,.9,1],[4.9,64,-144,.4,5]]),
+  go('boot',[[5.6,64,-140,.4,0],[6.4,56,-6,1,.4],[7.1,56,-6,1,.3],[7.5,'hand',0,1,0]],{...sand,close:true}),held('boot',7.5,9.4,1),
+  rest('boot',[[9.4,'hand',0,1,0],[9.8,66,-142,.9,7],[10.6,124,-6,1,12.2,14],[10.9,130,-6,1,12.6]],{...sand,close:true}),
+  // Two of them at once, for the dent.
+  knocked('boot',11.3,11.9,[0,-90],[-86,1],[60,-142]),
+  rest('boot',[[12,60,-142,.5,0],[12.6,6,-72,1,1.2],[13,32,-6,1,.3,16],[13.3,32,-6,1,.3],[13.6,'hand',0,1,0]],{...sand,close:true,until:13.6}),held('boot',13.6,14.4,1),
+  rest('boot',[[14.4,'hand',0,1,0],[14.8,66,-142,.9,7],[15.7,158,-6,1,12.2,14],[16,164,-6,1,12.6]],{...sand,close:true}),
+  ...[9.85,14.85].map(t=>go('spark',[[t,64,-142,.4,0],[t+.2,64,-142,1.1,.4],[t+.5,64,-142,.2,.8]],lit)),
+  go('fish',[[24.6,60,-150,.4,0],[25.8,'hand',0,1.05,.35]]),held('fish',25.8,99,1.05,.35),
+  // And there is the coconut again.
+  knocked('coconut',29.1,30.05,[-5,-92],[72,.9],[-170,-260]),
+  oops(1.5),oops(16.8),pop('dust',21.05,-4,-3,1.8),...dizzy(21.5,23.8)],
+ {lies:[[21.1,24.2,'pillow']],body:[[0,0,0],[16.8,0,0],[18,0,-74],[18.6,0,-68],[19.2,0,-76],[19.8,0,-68],[20.4,0,-74],[21.05,0,0],[24.2,0,0]],palm:{prop:'coconut',scale:.9,angle:0},takes:{prop:'fish',scale:1.05,angle:.35},pack:33,safetyLimit:120});
 
+// They want his coconut. When it comes back it finds his head, and he heads it home. They have not played anybody this good.
 beat('Coconut lift-off','coconut_liftoff',
- [[0,'offer'],[1.4,'scan'],[2.6,'reach'],[4,'high'],[6.9,'wide'],[7.6,'crouch'],[8.5,'scan'],[9.6,'high'],[10.4,'wave'],
-  [11.1,'wide'],[12.5,'crouch'],[13.1,'offer'],[14.6,'wave'],[15.6,'ready']],
- [[.8,'ufo'],[2.5,'ufo-beam'],[4,'strain'],[5.4,'gasp'],[6.85,'bonk'],[8.4,'ufo'],[9.6,'hey'],[10.6,'ufo-beam'],[11,'coconut'],
-  [11.35,'coconut'],[11.7,'coconut'],[13.4,'laugh'],[14.6,'ufo']],
- [held('coconut',0,6.1,.95),
-  go('ufo',[[.4,-420,-230,.4,.2],[2.2,34,-190,1.1,0],[7,34,-192,1.1,.1],[8.4,60,-176,1.1,-.1],[12.4,62,-178,1.1,0],[15.4,480,-260,.4,.2]]),
-  go('beam',[[2.3,34,-180,.3,0],[2.7,34,-180,1.2,0],[6,34,-180,1.2,0],[6.3,34,-180,.2,0]],lit),
-  go('beam',[[10.5,62,-168,.3,0],[10.8,62,-168,1.15,0],[12.2,62,-168,1.15,0],[12.5,62,-168,.2,0]],lit),
-  go('coconut',[[6.1,'hand',0,.95,0],[7.4,34,-184,.4,6]]),
-  go('coconut',[[10.6,60,-166,.4,0],[11,44,-6,.95,3],[12.6,44,-6,.95,3],[13.4,'hand',0,.95,0]],sand),
-  rest('coconut',[[10.9,62,-166,.4,0],[11.35,66,-6,.95,4]],sand),
-  rest('coconut',[[11.2,64,-166,.4,0],[11.7,88,-5,.95,5]],sand),
-  held('coconut',13.4,17,.95),pop('dust',6.95,6,-2,1.2),oops(2.6)],
- {body:[[0,0,0],[4,0,0],[5.2,10,-34],[6.1,12,-38],[6.9,2,0]],palm:{prop:'coconut',scale:.95,angle:0},pack:16.5});
+ [[0,'offer'],[1.4,'scan'],[2.5,'offer'],[3.3,'high'],[6.6,'wide'],[7,'wake-seat'],[9.2,'gaze'],[9.9,'ready'],[10.4,'high'],[11.4,'scan'],[12.1,'wide'],[13,'high'],[14.2,'ready'],[14.9,'wide'],[16,'high'],[16.5,'ready'],[17,'wide'],[17.8,'offer'],[18.9,'bend'],[19.6,'ready'],...twirl(20.2,21.2,.2),[21.2,'windup'],[21.4,'release'],[22,'high'],[23,'scan'],[23.8,'arms-rise'],
+  [25.6,'high'],[26.4,'wide'],[27,'high'],[28.2,'bend-deep'],[29,'offer'],[30.2,'high'],[31.4,'wave'],[33,'ready']],
+ [[.8,'ufo'],[2.4,'ufo-beam'],[3.6,'strain'],[4.6,'strain'],[5.6,'gasp'],[6.9,'wood-thump'],[7.2,'ouch'],[10.4,'hey'],[11.9,'bonk'],[12.3,'ouch'],[13.1,'laugh'],[14.8,'bonk'],[16,'laugh'],[16.9,'bonk'],[18.3,'coconut-lift'],[19,'grumble'],[20.3,'whoosh'],[21.4,'whoosh'],[21.75,'crash'],[22.1,'laugh'],[23,'ufo'],
+  [24,'coconut'],[24.3,'coconut'],[24.6,'coconut'],[24.9,'coconut'],[25.2,'coconut'],[25.6,'laugh'],[28.6,'coconut-lift'],[30.2,'laugh']],
+ [held('coconut',0,6.4,.95),
+  go('ufo',[[.4,-420,-230,.4,.2],[2.2,22,-206,1.1,0],[6.4,22,-206,1.1,.08],[8.4,44,-196,1.1,-.1],[11.2,44,-196,1.1,0],[12.7,44,-196,1.1,0],[12.85,44,-201,1.1,.12],[13.1,44,-196,1.1,0],[15.5,44,-196,1.1,0],[15.65,44,-201,1.1,-.12],[15.9,44,-196,1.1,0],[17.4,44,-196,1.1,0],[17.55,44,-201,1.1,.12],[17.8,44,-196,1.1,0],
+    [21.7,44,-196,1.1,0],[21.9,56,-214,1.1,.6],[22.4,34,-198,1.1,-.5],[22.9,52,-206,1.1,.4],[23.4,40,-198,1.1,-.35],[25.4,60,-204,1.1,.3],[26.2,110,-190,1,-.3],[27.2,200,-214,.8,.35],[29.5,480,-260,.4,-.2]]),
+  ray(2.3,6.6,22,-196,1.35),
+  go('coconut',[[6.4,'hand',0,.95,0],[7.4,22,-198,.4,6]]),
+  // Down on his head and up again, each time quicker.
+  go('coconut',[[11.2,44,-190,.4,0],[11.9,0,-91,.95,3],[12.75,44,-188,.45,8]]),
+  go('coconut',[[14.1,44,-190,.4,0],[14.8,-2,-91,.95,3],[15.55,44,-188,.45,8]]),
+  go('coconut',[[16.3,44,-190,.4,0],[16.9,-2,-91,.95,3],[17.45,44,-188,.45,8]]),
+  go('coconut',[[17.7,44,-190,.4,0],[18.3,'hand',0,.95,0]]),held('coconut',18.3,20.08,.95),
+  whirl('coconut',.95,[[20.2,21.2,.2]]),held('coconut',21.1,21.4,.95),go('coconut',[[21.4,'hand',0,.95,0],[21.75,46,-190,.6,9]]),
+  go('burst',[[21.75,46,-186,.3,0],[22.1,46,-186,1.2,.2],[22.5,46,-184,1.4,.3]],{...lit,fade:[22.1,22.5]}),
+  ...[[23.4,24,58],[23.7,24.3,-48],[24,24.6,84],[24.3,24.9,-72],[24.6,25.2,108],[24.9,25.5,34]].map(([from,down,x],i)=>rest('coconut',[[from,46+i*2,-190,.4,0],[down,x,-6,.95,4+i],[down+.3,x*1.1,-6,.95,4.4+i,8]],{...sand,close:true,...(x===34 ? {until:28.6} : {})})),
+  ...[24.2,25.2,26.2,27.2].map((t,i)=>go('puff',[[t,[46,64,112,200][i],-210,.5,0],[t+1.2,[30,46,86,170][i],-246,1.3,.3]],{...steady,fade:[t+.4,t+1.2]})),
+  held('coconut',28.6,99,.95),oops(2.4),pop('dust',7,0,-3,1.6),...dizzy(7.4,9),...[24.05,24.35,24.65].map((t,i)=>pop('dust',t,[58,-48,84][i],-3,.8))],
+ {lies:[[7,9.2,'pillow']],body:[[0,0,0],[3.5,0,0],[4.4,2,-26],[4.8,0,-20],[5.6,4,-56],[6,0,-50],[6.4,2,-60],[6.95,0,0]],palm:{prop:'coconut',scale:.95,angle:0},pack:34,safetyLimit:120});
 
 beat('Shark chess','shark_chess',
- [[0,'crouch'],[1.2,'sit'],[3,'listen'],[3.9,'sit'],[4.4,'point'],[5.1,'sit'],[6.6,'wide'],[7.6,'sit'],[8.6,'listen'],
-  [9.6,'point'],[10.3,'high'],[11.4,'scan'],[12.4,'reach'],[13.4,'wide'],[14.4,'high'],[15.2,'ready']],
- [[.8,'chess-wood'],[1.5,'fin'],[3,'hum'],[4.7,'chess-wood'],[5.9,'splash-big'],[6.2,'chess-shell'],[6.6,'grumble'],[8.6,'hum'],
-  [9.9,'chess-wood'],[10.3,'laugh'],[11.7,'splash-big'],[12.4,'gasp'],[13.4,'chess-shell'],[14.4,'hey']],
- [held('chess',0,.6,.9),
-  go('chess',[[.6,'hand',0,.9,0],[1,38,-6,.95,0],[11.8,38,-6,.95,0],[12.5,88,14,.9,.2],[15.8,290,44,.6,.5]],sand),
-  rest('fin',[[.4,210,34,.8,0],[2.6,98,24,1,0],[5.5,98,24,1,0],[5.9,72,16,1.05,-.25],[6.5,100,24,1,0],[11,100,24,1,0],
-   [11.8,64,12,1.1,-.3],[12.5,104,20,1,.1],[15.8,306,40,.7,0]],{...sea,flip:1}),
-  go('coconut',[[4.4,30,-12,.3,0],[4.7,40,-15,.3,0],[11.8,40,-15,.3,0],[12.5,92,6,.3,.2]]),
-  go('shell',[[5.9,56,-11,.32,0],[6.2,46,-14,.32,0],[9.6,46,-14,.32,0],[9.9,60,-14,.32,2],[10.6,74,-4,.32,5]]),
-  pop('splash',5.85,74,12,1.3),pop('splash',11.7,66,8,1.7,.7),oops(12.4)],
+ [[0,'lower-seat'],[1.2,'rest'],[3,'ponder'],[4.6,'crouch'],[4.9,'lower-seat'],[5.7,'rest'],[8,'head-down'],[9.2,'ponder'],[10.6,'crouch'],[10.9,'lower-seat'],[11.6,'high'],[13.6,'reach'],[14.5,'wide'],[15.5,'wave'],[17.2,'ready']],
+ [[.8,'chess-wood'],[1.7,'fin'],[3.2,'hum'],[5.1,'chess-wood'],[7,'splash-big'],[7.4,'chess-shell'],[8,'grumble'],[9.4,'hum'],[11.1,'chess-wood'],[11.7,'laugh'],[13.4,'splash-big'],[13.6,'gasp'],[14.4,'chess-shell'],[15.6,'hey']],
+ [held('chess',0,.5,.9),
+  go('chess',[[.5,'hand',0,.9,0],[.9,49,-6,.95,0],[13.4,49,-6,.95,0],[14.1,92,14,.9,.2],[17.6,290,44,.6,.5]],{...sand,close:true}),
+  rest('fin',[[1,210,34,.8,0],[2.8,98,24,1,0],[6.6,98,24,1,0],[7,88,18,1.05,-.25],[7.7,100,24,1,0],[11.4,100,24,1,0],[12.4,124,28,1,0],[13.4,78,14,1.1,-.3],[14.1,108,20,1,.1],[17.6,306,40,.7,0]],{...sea,flip:1}),
+  go('coconut',[[1.2,37,-15,.42,0],[5,37,-15,.42,0],[5.4,46,-14,.42,1],[11,46,-14,.42,1],[11.3,53,-14,.42,2],[13.4,53,-14,.42,2],[14.1,96,6,.42,2.2]],{grow:.2}),
+  go('shell',[[1.2,63,-14,.34,0],[7.1,63,-14,.34,0],[7.4,56,-14,.34,0],[11.2,56,-14,.34,0],[11.8,78,-4,.34,5,8]],{grow:.2}),
+  pop('splash',7,88,12,1.3),pop('splash',13.4,80,8,1.7,.7),oops(13.7)],
  {palm:{prop:'chess',scale:.88,angle:-.18}});
 
 beat('A large hello','large_hello',
@@ -127,18 +368,21 @@ beat('Reef taxi','reef_taxi',
  {body:[[0,0,0],[5.2,0,0],[5.6,72,-24,18],[10.4,84,-24],[11.2,6,0,14]],palm:{prop:'shell',scale:.6,angle:0}});
 
 beat('Slow courier','courier_turtle',
- [[0,'scan'],[2.6,'crouch'],[3.8,'offer'],[5.4,'high'],[6.3,'sit'],[6.9,'strike'],[7.4,'sit'],[7.9,'strike'],[8.5,'crouch'],[8.95,'offer'],
-  [9.7,'wave'],[11.2,'listen'],[12.2,'raise'],[13,'strike'],[13.8,'point'],[15.2,'ready']],
- [[.6,'turtle'],[3.3,'cork-pop'],[3.8,'paper'],[5.4,'laugh'],[6.9,'sand-scratch'],[7.9,'sand-scratch'],[8.7,'bottle-cap'],[9.5,'hey'],
-  [11,'snore'],[12.2,'huh'],[13,'turtle'],[13.8,'sigh']],
- [...carrying(go('turtle',[[0,210,38,.8,0],[2.4,68,-4,1.05,0],[9.2,68,-4,1.05,0],[10.6,84,-4,1.05,0],[13,84,-4,1.05,0],[14.6,112,0,1.05,0],[17.5,190,30,.9,.1]],sand),
-    turtle=>riding('bottle',.75,turtle,0,2.7,{dx:6,sink:5,turn:.3,after:[[3.3,'hand',0,.8,0],[3.8,46,-6,.75,0],[8.5,46,-6,.75,0],[8.9,'hand',0,.8,0]],until:8.9}),
-    turtle=>riding('bottle',.75,turtle,9.5,17.5,{dx:0,sink:5,turn:.3,before:[[8.9,'hand',0,.8,0],[9.25,'hand',0,.8,0]],until:17.5})),
-  go('paper',[[3.4,22,-12,.4,0],[3.8,'hand',0,.95,0]]),held('paper',3.8,6.3,.95),
-  go('paper',[[6.3,'hand',0,.95,0],[6.8,16,7,.8,0],[8.4,16,7,.8,0],[8.8,20,-10,.2,1]]),
-  snore(10.9,96,-26,1.9)]);
-
-// ------------------------------------------------------------------ after dark
+ [[0,'scan'],[2.8,'bend'],[3.9,'listen'],[5,'crouch'],[6.2,'offer'],[8,'high'],[9.2,'bend-deep'],[9.9,'ready'],[10.4,'crouch',-1],[11.3,'lower-seat'],[11.7,'rising'],[12.1,'lower-seat'],[12.5,'rising'],
+  [12.9,'lower-seat'],[13.5,'crouch',-1],[14.4,'ready'],[14.9,'bend-deep'],[15.6,'crouch'],[16.7,'ready'],[17.8,'bend'],[18.7,'wave'],[20.3,'listen'],[21.5,'bend'],[22,'lower-seat'],[22.35,'bend'],[22.7,'lower-seat'],
+  [23.2,'ready'],[24,'wave'],[26,'ready']],
+ [[.6,'turtle'],[3.3,'bottle'],[4.1,'shell-rattle'],[5.4,'cork-pop'],[6,'paper'],[8,'laugh'],[9.6,'paper'],[11.4,'sand-scratch'],[12.2,'sand-scratch'],[13,'sand-scratch'],[15.3,'paper'],[16,'bottle-cap'],
+  [18.8,'hey'],[19.9,'snore'],[20.5,'huh'],[22.05,'shell'],[22.75,'shell'],[23.1,'turtle'],[24.2,'laugh']],
+ [...carrying(go('turtle',[[0,210,38,.8,0],[2.5,50,-4,1.05,0],[4.4,50,-4,1.05,0],[7.6,96,-4,1.05,0],[22.9,96,-4,1.05,0],[23.1,96,-7,1.05,-.06],[23.3,96,-4,1.05,0],[26.4,138,4,1.05,0],[29.5,226,38,.9,.1]],{...sand,close:true}),
+    turtle=>riding('bottle',.85,turtle,0,3.1,{dx:-4,sink:5,turn:.3,after:[[3.5,'hand',0,.85,0]],until:3.5}),
+    turtle=>riding('bottle',.85,turtle,18.3,29.5,{dx:-4,sink:5,turn:.3,before:[[17.9,'hand',0,.85,0]],until:29.5})),
+  held('bottle',3.5,5.1,.85),rest('bottle',[[5.1,'hand',0,.85,0],[5.5,29,-8,.85,0],[16.1,29,-8,.85,0],[16.4,'hand',0,.85,0]],{...sand,close:true,until:16.4}),held('bottle',16.4,17.9,.85),
+  go('paper',[[5.7,29,-20,.3,0],[6.1,'hand',0,.95,0]]),held('paper',6.1,9.3,.95),
+  go('paper',[[9.3,'hand',0,.95,0],[9.7,50,-4,.95,0],[15,50,-4,.95,0],[15.35,'hand',0,.95,0],[15.5,'hand',0,.95,0],[15.95,29,-22,.2,1]],{...sand,close:true}),
+  rest('stick',[[0,-36,-2,-1,-1.57],[10.6,-36,-2,-1,-1.57],[10.95,'hand',0,-1,-.9]],{...beached,close:true,until:10.95}),held('stick',10.95,13.75,1,-.7),
+  rest('stick',[[13.75,'hand',0,-1,-.9],[14.1,-36,-2,-1,-1.57]],{...sand,close:true}),
+  ...[[11.35,-9],[12.15,-5],[12.95,-1]].map(([t,y])=>({line:[[43,y],[[t,43,y],[t+.35,56,y]],t,14.95,1,'#4a3524']})),
+  snore(19.8,114,-24,1.9)],{moves:[[16.8,46,1]]});
 
 beat('The island orchestra','orchestra',
  [[0,'ready'],[.7,'wide'],[1.2,'high'],[1.7,'wide'],[2.4,'high'],[3,'wide'],[3.8,'high'],[4.4,'wide'],[5.2,'listen'],[6.3,'point'],
@@ -158,65 +402,88 @@ beat('The island orchestra','orchestra',
   song(1.7,92,-86,104,-128),song(7,92,-86,78,-132,-.2),song(9,130,-98,146,-140),song(10.6,70,-26,50,-130,-.2),theirs(4.7,70,-24)],
  {palm:{prop:'baton',scale:.94,angle:.3},pack:14.5});
 
+// He joins up a whale, star by star. It has been waiting for that.
 beat('The belt of Orion','belt_orion',
- [[0,'scan'],[1.6,'ready'],[2.1,'high'],[3,'wave'],[3.9,'high'],[4.8,'wave'],[5.7,'high'],[6.6,'wave'],[7.6,'wide'],[9,'listen'],
-  [10.2,'scan'],[11.6,'high'],[12.7,'sit'],[14.4,'ready']],
- [[.8,'hum'],[2.2,'star'],[3.1,'star'],[4,'star'],[4.9,'star'],[5.8,'star'],[6.7,'star'],[7.6,'jelly-chord'],[9,'huh'],
-  [10.5,'star'],[11.5,'splash-big'],[11.7,'gasp'],[12.7,'laugh']],
- [held('scope',0,15,.9),
-  // He joins up a whale, star by star, and then the whale takes it personally.
-  ...constellation.map(([dx,dy],i)=>({p:'star',id:'star'+i,lum:1,until:11,
-    k:[[2.1+i*.9,dx,dy,.1,0],[2.5+i*.9,dx,dy,.6,0],[2.8+i*.9,dx,dy,.42,0],[9.4,dx,dy,.42,0],[10.1,dx+8,dy+12,.42,.3],[11,dx+20,dy+290,.3,1]]})),
-  ...[[0,1],[1,2],[2,3],[3,4],[4,5],[5,2]].map(([a,b],i)=>({...tied('star'+a,'star'+b,i===5?7.6:3+i*.9,11,0,'#dfe9ffb0'),lum:1})),
-  pop('splash',11,150,50,2.4,.7),
-  go('whale',[[11.1,150,54,.8,-.5],[12.2,180,-34,1,-.1,22],[13.4,232,52,.9,.6]],{fade:[13.1,13.4]}),
-  pop('splash',13.2,232,50,2.6,.9),oops(11.7)],
- {palm:{prop:'scope',scale:.9,angle:0},pack:14.9});
+ [[0,'scan'],[1.6,'ready'],[2.1,'high'],[3,'wave'],[3.9,'high'],[4.8,'wave'],[5.7,'high'],[6.6,'wave'],[7.6,'wide'],[8.6,'offer'],[9.6,'scan'],[11,'wide'],[12.8,'crouch'],[14.2,'wide',-1],[15,'crouch'],[15.9,'head-down'],[18,'gaze'],[19.2,'ready'],[20.2,'scan'],[21.8,'high'],[23,'wide'],[24.4,'wave'],[26.2,'high'],[27.2,'listen'],[28.4,'wave'],[30.4,'ready']],
+ [[.8,'hum'],[2.2,'star'],[3.1,'star'],[4,'star'],[4.9,'star'],[5.8,'star'],[6.7,'star'],[7.6,'jelly-chord'],[8.6,'laugh'],[9.5,'whale-song'],[10,'huh'],[11,'gasp'],[12.8,'splash-big'],[14,'whale-low'],[14.3,'gasp'],[15.8,'splash-big'],[16.2,'drip'],[16.9,'drip'],[19.4,'whale-song'],[20.6,'whale-spout'],[21.8,'gasp'],[22.7,'coin'],[23,'laugh'],[25.8,'whale-song'],[26.4,'laugh'],[28.2,'splash-big']],
+ [held('scope',0,99,.9),
+  ...constellation.map(([dx,dy],i)=>({p:'star',id:'star'+i,lum:1,until:12.7,
+    k:[[2.1+i*.9,dx,dy,.1,0],[2.5+i*.9,dx,dy,.6,0],[2.8+i*.9,dx,dy,.42,0],[8.6,dx,dy,.42,0],[8.9,dx,dy,.62,0],...starSwim.map(([t,x,y],n)=>[t+i*.04,dx+x+140,dy+y+(n%2?1:-1)*(i%2?5:-5)*(n<5?1:0),.45,n*.1]).map((k,n)=>n ? k : [9.4,dx,dy,.42,0])]})),
+  ...[[0,1],[1,2],[2,3],[3,4],[4,5],[5,2]].map(([a,b],i)=>({...tied('star'+a,'star'+b,i===5?7.6:3+i*.9,12.5,0,'#dfe9ffb0'),lum:1})),
+  pop('splash',12.75,176,50,2.4,.8),
+  // Over him from one side of the island to the other.
+  go('whale',[[13.2,236,66,1,0],[13.5,206,30,1.05,0],[15.7,-236,46,1.05,0,250],[15.9,-262,70,1,0]],{fade:[15.7,15.9]}),
+  pop('splash',13.3,226,50,2.2,.8),pop('splash',15.75,-236,50,3,.9),
+  ...[[13.9,60],[14.2,24],[14.5,-10],[14.7,40],[14.9,-34]].map(([t,x])=>go('drop',[[t,x,-190,.9,0],[t+.7,x-10,-3,1.3,0]])),
+  go('splash',[[15.8,-130,12,1,0],[16.1,-56,4,2.4,0],[16.6,-6,2,1.7,0],[16.9,8,4,.4,0]],{fade:[16.6,16.9]}),
+  ...[17,17.5,18].map((t,i)=>go('drop',[[t,[-12,12,2][i],-46,.8,0],[t+.4,[-12,12,2][i],-3,1.1,0]])),
+  // It comes back with one star of its own, for him.
+  go('whale',[[18.8,250,72,.9,0],[19.8,196,34,1,0],[26,196,32,1,0],[27.4,196,24,1,-.1],[28.4,250,76,.9,.3]],{fade:[28.1,28.4]}),
+  go('spray',[[20.4,190,-6,.3,0],[20.7,190,-8,1.5,0],[21.4,190,-8,1.5,0],[21.7,190,-4,.2,0]]),
+  go('star',[[20.6,190,-40,.5,0],[21.4,190,-150,.8,4],[22.7,-4,-94,.8,12.56,40]],lit),go('star',[[22.7,0,-11,.8,0],[28.6,0,-11,.8,0]],{...lit,over:true}),go('star',[[28.6,-2,-93,.8,0],[29.4,40,-150,.8,3],[30.8,160,-280,.4,9]],{...lit,...steady}),
+  pop('splash',28.25,236,50,2.2,.9),love(25,196,-20),oops(9.9),oops(14.2)],
+ {palm:{prop:'scope',scale:.9,angle:0},pack:32.4,safetyLimit:120});
 
+// He cuts the face into it, one piece after the other, and it walks off with the light in it.
 beat('The pumpkin watch','pumpkin_watch',
- [[0,'crouch'],[1,'sit'],[1.5,'raise'],[2,'strike'],[2.4,'raise'],[2.9,'strike'],[3.5,'sit'],[4.6,'point'],[5.6,'scan'],[7.2,'high'],
-  [8,'wide'],[10.5,'scan'],[11.3,'reach'],[12.2,'wide'],[13,'crouch'],[14,'sit'],[15.4,'ready']],
- [[.7,'boot'],[2,'sand-scratch'],[2.9,'sand-scratch'],[4.1,'fire'],[6.4,'crab-walk'],[7.2,'gasp'],[8.6,'run'],[9.6,'crab-walk'],
-  [11.6,'bonk'],[12.2,'laugh'],[13.2,'crab-pinch'],[14,'hum']],
- [held('pumpkin',0,.5,1.1),
-  rest('crab',[[5,180,30,.6,0],[6.2,44,-2,.7,0],[7,42,-2,.7,0],[7.7,54,-2,.7,0],[8.4,84,-1,.7,0],[9.1,113,-1,.7,0],[9.8,138,-1,.7,0],[11.6,141,-4,.8,0],[12.4,154,-4,.8,0],[13.2,154,-9,.8,.2],[13.6,154,-4,.8,0]],sand),
-  rest('pumpkin',[[.5,'hand',0,1.1,0],[.8,40,-3,1.15,0],[6.2,40,-3,1.15,0],[6.5,40,-12,1.15,.1],[7,40,-9,1.15,-.1],[7.7,52,-11,1.15,.1],
-   [8.4,82,-9,1.15,-.1],[9.1,112,-11,1.15,.1],[9.8,136,-9,1.15,-.1],[11.5,140,-9,1.15,0],[11.8,140,-30,1.15,.4],[12.3,122,-4,1.15,0]],sand),
-  rest('flame',[[4,40,-14,.5,0],[6.2,40,-14,1,0],[7,40,-20,1,0],[9.8,136,-20,1,0],[11.5,140,-20,1,0],[11.8,140,-40,1,0],[12.3,122,-14,1,0]],{...lit,inside:'pumpkin'}),
-  oops(7.2),theirs(11.7,154,-24)],
- {moves:[[8.6,84,1.6]],palm:{prop:'pumpkin',scale:1.05,angle:0}});
+ [[0,'ready'],[.9,'offer'],[2.1,'crouch'],[3.1,'ready',-1],[3.5,'crouch',-1],[4.5,'crouch'],[5,'lower-seat'],[5.45,'crouch'],[5.9,'lower-seat'],[6.35,'crouch'],[6.8,'sit'],
+  [8,'lower-seat'],[8.45,'crouch'],[8.9,'lower-seat'],[9.35,'crouch'],[9.8,'lower-seat'],[10.25,'crouch'],[10.7,'lower-seat'],[11.15,'crouch'],[11.6,'sit'],
+  [12.8,'crouch'],[13.5,'lower-seat'],[14.6,'rest'],[16,'meditate'],[18.4,'point'],[19.4,'wide'],[20.8,'scratch-head'],[22,'ready'],[23.9,'bend-deep'],[24.7,'offer'],
+  [26.6,'crouch'],[27.6,'rest'],[31,'ready']],
+ [[1,'hum'],[2.6,'boot'],[4,'shell'],[5.1,'sand-scratch'],[5.95,'sand-scratch'],[8.05,'sand-scratch'],[8.95,'sand-scratch'],[9.85,'sand-scratch'],[10.75,'sand-scratch'],
+  [12,'laugh'],[13.1,'shell'],[13.9,'fire'],[15,'hum'],[16.4,'crab-walk'],[18.2,'crab-pinch'],[19.4,'gasp'],[20.2,'crab-walk'],[20.8,'huh'],[22,'run'],[24.6,'bonk'],
+  [25.4,'laugh'],[28.6,'crab-pinch'],[29.4,'hum']],
+ [{...held('pumpkin',0,2.5,1.1),carved:[[0,0]]},
+  rest('shell',[[0,-36,-4,-.55,0],[3.7,-36,-4,-.55,0],[4,'hand',0,-.55,.5]],{...beached,close:true,until:4}),
+  held('shell',4,13,.55,.5),
+  rest('crab',[[14.8,182,32,.7,0],[17.6,64,-2,.7,0],[18.2,40,-2,.7,0],[20,40,-2,.7,0],[23.6,132,-1,.7,0],[25.2,132,-4,.7,0],[26.4,166,-4,.7,0],[28.4,166,-4,.7,0],[28.6,166,-9,.7,.2],[28.9,166,-4,.7,0]],{...sand,close:true}),
+  rest('pumpkin',[[2.5,'hand',0,1.1,0],[2.8,39,-3,1.1,0],[18,39,-3,1.1,0],[18.3,39,-12,1.1,.1],[18.6,39,-9,1.1,-.1],[18.9,39,-11,1.1,.08],[20,39,-9,1.1,0],
+   [20.5,54,-11,1.1,.1],[21,68,-9,1.1,-.1],[21.5,82,-11,1.1,.1],[22,94,-9,1.1,-.1],[22.5,106,-11,1.1,.1],[23,119,-9,1.1,-.1],[23.6,132,-9,1.1,0],[24.3,132,-9,1.1,0],
+   [24.8,'hand',0,1.1,0],[26.8,'hand',0,1.1,0],[27.2,138,-4,1.1,0]],{...sand,close:true,carved:[[2.5,0],[5.4,1],[6.3,2],[8.9,3],[11.1,4]]}),
+  rest('shell',[[13,'hand',0,.55,.5],[13.3,22,-4,.55,0]],sand),
+  ...[5.2,6.1,8.2,9.1,10,10.9].map(t=>pop('dust',t,31,-3,.5,.45)),
+  rest('flame',[[13.9,0,0,.4,0],[14.4,0,0,1,0]],{...lit,inside:'pumpkin',within:[-1,-9]}),
+  oops(19.4),theirs(24.9,132,-24)],
+ {moves:[[22,100,1.5]],body:[[0,0,0],[6.7,0,0],[7.05,-10,0],[7.8,-10,0],[8.1,0,0],[11.5,0,0],[11.85,-10,0],[12.7,-10,0],[13,0,0],[14.5,0,0],[14.9,-11,0],[19.3,-11,0],[19.7,0,0],[27.4,0,0],[27.8,-13,0],[30.9,-13,0],[31.4,-6,0]],palm:{prop:'pumpkin',scale:1.1,angle:0,uncut:4},safetyLimit:120});
 
+// A star for the top of the palm. The palm does not want it, the wiring is not up to it, and it takes a specialist.
 beat('The holiday lantern','holiday_lantern',
- [[0,'scan',-1],[2.8,'windup',-1],[3.5,'release',-1],[4.1,'scan',-1],[5.2,'wide',-1],[6,'crouch',-1],[7.2,'high',-1],[7.9,'windup',-1],
-  [8.6,'release',-1],[9.1,'high',-1],[10.4,'wide',-1],[11.6,'listen'],[12.4,'crouch'],[13.6,'offer'],[14.8,'high'],[16,'ready']],
- [[3.5,'whoosh'],[4.2,'palm-rustle'],[5,'bonk'],[5.2,'grumble'],[8.6,'whoosh'],[9.2,'bell'],[9.5,'jelly-chord'],[10.4,'laugh'],
-  [11.6,'crab-walk'],[13,'coin'],[13.8,'bell'],[14.8,'laugh']],
- [held('star',0,3.5,1.1),
-  go('star',[[3.5,'hand',0,1.1,0],[4.2,-166,-150,1,4,30],[5,-112,-5,1.1,9],[6.2,-112,-5,1.1,9],[6.9,'hand',0,1.1,6.28]]),
-  held('star',6.9,8.6,1.1),
-  go('star',[[8.6,'hand',0,1.1,0],[9.3,-168,-156,1.15,6.28,34]]),
-  rest('star',[[9.3,-168,-156,1.15,0],[9.9,-168,-156,1.5,0],[10.5,-168,-156,1.3,0]],lit),
-  ...[[-168,-156,4.2],[-200,-132,1.5],[-136,-134,1.5],[-180,-112,1.4],[-118,-160,1.4]].map(([x,y,size],i)=>
-    rest('spark',[[9.4+i*.22,x,y,size*.3,0],[9.9+i*.22,x,y,size,0]],lit)),
-  ...carrying(rest('crab',[[10,150,26,.7,0],[12.2,-24,-4,.8,0],[13.2,-24,-4,.8,0],[14.6,-24,-4,.8,0],[14.8,-24,-10,.8,.2],[15.2,-24,-4,.8,0]],sand),
-    crab=>riding('shell',.7,crab,10,12.6,{sink:3,after:[[13.1,'hand',0,.7,0]],until:13.1})),
-  held('shell',13.1,19,.75),love(14.2,-24,-24),oops(5.2)],
- {moves:[[.01,-74,1.2,1]],palm:{prop:'star',scale:1.1,angle:0}});
+ [[0,'scan',-1],[2.6,'windup',-1],[3.4,'release',-1],[3.9,'high',-1],[4.4,'lower-seat',-1],[5.2,'bend-deep',-1],[6,'windup',-1],[6.7,'release',-1],[7.2,'high',-1],[8.3,'scan',-1],[9,'wide',-1],[9.4,'head-down',-1],[11,'bend-deep',-1],[11.8,'ready',-1],...twirl(12.3,13.7,.35),...twirl(13.7,14.45,.25).slice(0,3),[14.35,'half-reach',-1],[14.7,'release',-1],[15.4,'high',-1],[16.4,'wide',-1],[17.6,'scan',-1],[18.4,'shrug-rise',-1],[19.3,'high',-1],[20.2,'lower-seat',-1],[20.8,'head-down',-1],
+  [23.4,'gaze',-1],[24,'high',-1],[24.8,'wide',-1],[25.4,'high',-1],[26.4,'wide',-1],[27.4,'crouch',-1],[28.6,'offer',-1],[29.8,'high',-1],[31.4,'ready',-1]],
+ [[3.4,'whoosh'],[3.85,'palm-rustle'],[4.4,'bonk'],[4.6,'ouch'],[6.7,'whoosh'],[7.2,'laugh'],[8.4,'palm-rustle'],[9.3,'bonk'],[9.5,'ouch'],[11.4,'grumble'],[12.4,'strain'],[13.7,'strain'],[14.7,'whoosh'],[15.2,'bell'],[15.5,'jelly-chord'],[16.4,'laugh'],[17.3,'radio-static'],[17.6,'huh'],[19.3,'hey'],[20.9,'sigh'],[21,'crab-walk'],[22.6,'wood-thump'],[23.2,'bell'],[23.5,'jelly-chord'],[24,'gasp'],[24.8,'laugh'],[27.6,'coin'],[28.8,'bell'],[29.9,'laugh']],
+ [held('star',0,3.4,1.1),
+  go('star',[[3.4,'hand',0,1.1,0],[3.85,-128,-172,1,-3,10],[4.4,-76,-86,1.1,-6,14],[4.8,-108,-5,1.1,-9,16],[5.2,-108,-5,1.1,-9],[5.65,'hand',0,1.1,-6.28]],{...sand,close:true}),held('star',5.65,6.7,1.1),
+  // It stays, it leans, it comes down.
+  go('star',[[6.7,'hand',0,1.1,0],[7.15,-100,-212,1.15,-6.28,20],[7.5,-99,-213,1.15,-6.1],[7.85,-100,-212,1.15,-6.4],[8.2,-100,-212,1.15,-6.28],[8.5,-94,-214,1.15,-5.7],[8.7,-98,-212,1.15,-6.4],[9.3,-76,-88,1.1,-3,30],[9.8,-110,-5,1.1,0,18],[11,-110,-5,1.1,0],[11.45,'hand',0,1.1,0]],{...sand,close:true}),held('star',11.45,12.18,1.1),
+  whirl('star',1.1,[[12.3,13.7,.35],[13.7,14.45,.25]],-74),held('star',14.35,14.7,1.1),go('star',[[14.7,'hand',0,1.1,0],[15.15,-100,-214,1.15,-6.28,24]]),
+  rest('star',[[15.15,-100,-214,1.15,0],[15.7,-100,-214,1.5,0],[17.2,-100,-214,1.4,0],[17.4,-100,-214,1.05,.12],[22.6,-100,-214,1.05,.12],[22.8,-100,-218,1.1,-.1],[23.2,-100,-214,1.7,0],[24,-100,-214,1.5,0]],lit),
+  ...[[-100,-214,4],[-150,-196,1.5],[-56,-190,1.5],[-128,-236,1.4]].map(([x,y,size],i)=>go('spark',[[15.3+i*.25,x,y,size*.3,0],[15.8+i*.25,x,y,size,0],[17,x,y,size,0],[17.15,x,y,size*.3,0],[17.25,x,y,size,0],[17.4,x,y,.1,0]],lit)),
+  ...[[-100,-214,4.6],[-150,-196,1.8],[-56,-190,1.8],[-128,-236,1.6],[-76,-238,1.6],[-172,-168,1.5],[-34,-166,1.6],[-120,-182,1.6]].map(([x,y,size],i)=>rest('spark',[[22.9+i*.12,x,y,size*.3,0],[23.3+i*.12,x,y,size,0]],lit)),
+  ...[[23.4,-110,-206,-150,-246],[24.2,-80,-200,-40,-236],[25,-120,-200,-164,-230]].map(([t,x,y,toX,toY])=>song(t,x,y,toX,toY)),
+  // Up the trunk, and one tap in the right place.
+  ...carrying(rest('crab',[[19.8,-20,40,.7,0],[20.7,-168,4,.8,0],[20.95,-184,-20,.8,-1.2],[21.4,-206,-92,.8,-1.2],[21.8,-190,-140,.8,-1],[22.2,-160,-190,.8,-.7],[22.5,-122,-214,.8,-.2],[22.65,-116,-220,.8,.3],[22.8,-122,-214,.8,-.2],[24.6,-122,-214,.8,0],[25.3,-122,-2,.8,0],[25.8,-122,-2,.8,0],[27.2,-122,-2,.8,0],[29,-122,-2,.8,0],[29.2,-122,-8,.8,.2],[29.6,-122,-2,.8,0],[33,-30,44,.7,0]],{...sand,close:true}),
+    crab=>riding('shell',-.75,crab,19.8,27.5,{sink:3,after:[[28,'hand',0,-.75,0]],until:28})),
+  held('shell',28,99,.75),love(29,-122,-24),oops(3.95),oops(17.7),oops(23.4),...dizzy(9.6,10.8)],
+ {moves:[[.01,-74,1.2,1]],palm:{prop:'star',scale:1.1,angle:0},takes:{prop:'shell',scale:.75},pack:32.6,safetyLimit:120});
 
+// Two go up as they should. The third one has taken a liking to him.
 beat('Midnight on the sandbar','midnight_sandbar',
- [[0,'crouch'],[1.4,'scan'],[1.9,'listen'],[2.8,'scan'],[4,'crouch'],[5,'listen'],[6,'high'],[7.2,'crouch'],[8.2,'listen'],[9.6,'scan'],
-  [10.6,'crouch'],[11.5,'wide'],[12.5,'sit'],[13.6,'high'],[14.6,'wave'],[15.8,'ready']],
- [[.8,'bottle-cap'],[1.4,'fizz'],[2.5,'whoosh'],[3.3,'boom'],[4.4,'fizz'],[5.2,'whoosh'],[6,'boom'],[6.3,'laugh'],[7.6,'fizz'],[9.6,'huh'],
-  [11.1,'whoosh'],[11.45,'boom'],[11.7,'gasp'],[12.1,'bonk'],[13.6,'boom'],[13.9,'laugh'],[14.3,'boom']],
- [held('bottle',0,.6,.85),rest('bottle',[[.6,'hand',0,.85,0],[.9,34,-6,.9,0],[11,34,-6,.9,0],[11.3,40,-5,.9,1.4]],sand),
+ [[0,'crouch'],[1.4,'scan'],[1.9,'listen'],[2.8,'scan'],[3.4,'high'],[4,'crouch'],[5,'listen'],[6,'high'],[7.2,'crouch'],[8.4,'listen'],[9.4,'scan'],[10.2,'bend'],[11.3,'wide'],[11.8,'ready'],[13.1,'arms-rise'],[14,'ready'],[15.1,'wide'],[16.2,'ready'],[18.1,'crouch',-1],[19.4,'crouch'],[20.2,'ready'],[20.7,'scan'],[21.6,'arms-rise'],[24.2,'wake-seat'],[26.6,'gaze'],[27.4,'high'],[28.6,'wide'],[29.8,'high'],[31.4,'wave'],[33,'ready']],
+ [[.8,'bottle-cap'],[1.4,'fizz'],[2.5,'whoosh'],[3.3,'boom'],[4.4,'fizz'],[5.2,'whoosh'],[6,'boom'],[6.3,'laugh'],[7.6,'fizz'],[9.5,'huh'],[11,'cork-pop'],[11.3,'gasp'],[12.4,'fizz'],[13.4,'huh'],[14.2,'fizz'],[15.7,'gasp'],[16.6,'run'],[19.4,'fizz'],[20.7,'fizz'],[21.6,'gasp'],[22.6,'fizz'],[24.15,'boom'],[24.4,'cough'],[27,'boom'],[27.4,'laugh'],[27.8,'boom'],[28.5,'boom'],[29.3,'boom'],[30,'applause']],
+ [held('bottle',0,.6,.85),rest('bottle',[[.6,'hand',0,.85,0],[.9,34,-6,.9,0]],{...sand,close:true}),
   go('spark',[[1.2,34,-24,.5,0],[2.4,34,-24,1.1,0],[3.2,66,-214,.9,0]],lit),
   go('spark',[[4.2,34,-24,.5,0],[5.1,34,-24,1.1,0],[5.9,20,-240,.9,0]],lit),
   go('spark',[[7.4,34,-24,.5,0],[8.4,34,-24,.9,0],[9.4,34,-24,.15,0]],lit),
-  go('spark',[[10.9,34,-24,.3,0],[11.1,34,-24,1.8,0],[11.45,20,-84,1.2,0]],lit),
-  ...[[3.2,66,-214,2.5],[5.9,20,-240,3.1],[11.4,18,-92,2],[13.6,-60,-230,2.6],[14.2,90,-250,3]].map(([t,x,y,size],i)=>
+  // Out of the bottle it goes where he goes, a little behind him.
+  go('spark',[[11,34,-24,.3,0],[11.3,50,-56,1,0],[12.3,46,-60,.9,0],[13.7,-14,-58,1,0,8],[14.2,-14,-62,.9,0],[15.9,-86,-58,1,0,8],[16.4,-88,-60,.9,0],[17,-124,-60,1,0],[18.8,-62,-56,1,0,8],[20,-60,-58,1,0],[20.6,-54,-70,1,0],[21.4,-14,-96,1.1,0,18]],lit),
+  go('spark',[[21.4,0,-8,1.1,0],[22,0,-10,.7,0],[22.6,0,-10,1.2,0],[23,0,-10,.7,0],[23.5,0,-10,1.4,0],[24.15,0,-12,2.2,0]],{...lit,over:true}),
+  go('burst',[[24.15,-14,-92,.3,0],[24.6,-14,-92,2,-.3],[25.2,-14,-86,2.3,-.4]],{...lit,fade:[24.7,25.2]}),
+  ...[[3.2,66,-214,2.5],[5.9,20,-240,3.1],[26.9,30,-230,2.6],[27.7,190,-246,3],[28.4,80,-262,2.7],[29.2,150,-222,3.3],[30,20,-250,2.8]].map(([t,x,y,size],i)=>
     go('burst',[[t,x,y,.3,0],[t+.8,x,y,size,i%2?-.3:.3],[t+1.5,x,y+9,size*1.15,i%2?-.4:.4]],{...lit,fade:[t+.6,t+1.5]})),
-  go('puff',[[11.6,8,-92,.8,0],[13.4,24,-128,1.5,.3]],{fade:[12.4,13.4]})],
- {body:[[0,0,0],[11.4,0,0],[11.9,-20,0,20]],palm:{prop:'bottle',scale:.85,angle:0}});
+  ...[24.3,25.1,25.9].map((t,i)=>go('puff',[[t,-18-i*4,-60+i*8,.6,0],[t+1.4,-2-i*8,-104,1.4,.3]],{...steady,fade:[t+.6,t+1.4]})),
+  go('crab',[[20.8,250,34,.7,0],[22.4,84,-2,.8,0],[23,84,-2,.8,0],[23.2,84,-10,.8,.2],[23.4,84,-2,.8,0],[24.6,260,36,.7,0]],{...sand,flip:1}),theirs(23.1,84,-30),
+  oops(11.3),oops(15.8),oops(21.7),pop('dust',24.3,-20,-3,1.6),...dizzy(24.7,26.4)],
+ {moves:[[12.3,-60,1.4],[14.1,-132,1.4],[16.4,-14,1.5]],lies:[[24.2,26.6,'pillow']],palm:{prop:'bottle',scale:.85,angle:0},safetyLimit:120});
 
 beat('Shark shadow','shark_shadow',
  [[0,'ready'],[.9,'reach'],[2.2,'wide'],[4.8,'scan'],[5.8,'crouch'],[6.9,'windup'],[7.7,'release'],[8.2,'scan'],[9.2,'listen'],
@@ -260,35 +527,41 @@ beat('Star chart','star_chart',
  {palm:{prop:'book',scale:.9,angle:0}});
 
 beat('Midnight tea','midnight_tea',
- [[0,'crouch',-1],[1.1,'strike'],[1.8,'crouch'],[2.8,'sit'],[4.4,'wave'],[5.2,'crouch'],[6.2,'offer'],[7.6,'sit'],[8.6,'offer'],[9.3,'sit'],
-  [10.8,'listen'],[11.8,'high'],[13,'wave'],[14.4,'ready']],
- [[1.3,'sand-scratch'],[1.6,'fire'],[2.8,'fire'],[4,'jelly'],[4.4,'hey'],[6.2,'pour'],[7.4,'slurp'],[8.9,'bell'],[9.6,'slurp'],
-  [10.4,'jelly-high'],[10.8,'jelly-chord'],[11.8,'laugh'],[13,'jelly']],
- [held('lamp',0,.6,.9),rest('lamp',[[.6,'hand',0,-.9,0],[.9,-46,-8,-.9,0]],sand),rest('flame',[[.9,-46,-12,.6,0]],lit),
-  rest('fire',[[0,44,-2,.9,0]],{...beached,eaten:lighting(1.6,.7)}),rest('flame',[[1.7,44,-12,.3,0],[2.4,44,-14,1.1,0]],lit),
-  go('cup',[[1.8,'hand',0,.9,0],[2.4,44,-7,1,0],[5.2,44,-7,1,0],[6.1,'hand',0,1,0]]),
-  go('cup',[[6.1,20,-8,1,0],[6.4,26,-54,1,0],[7,26,-54,1,0],[7.4,66,-50,.9,-.4],[8.9,66,-56,.9,-.3],[10.4,66,-56,.9,-1.2],[11.4,70,-4,.9,1.5,6]],{drifts:1}),
-  held('cup',7.6,18.4,1,-.2),
-  go('jelly',[[2.6,230,-150,.6,0],[4.6,82,-62,.95,0,20],[7.4,80,-64,.95,0],[8.9,76,-66,.95,0],[10.4,80,-66,.95,0],[11,80,-84,1.25,0],
-   [12.6,84,-88,1.2,0],[15,250,-200,.6,0]],lit),
-  go('spark',[[10.4,80,-66,1,0],[11.2,80,-84,5,0],[12.6,84,-88,5,0],[15,250,-200,1.5,0]],lit),
-  go('puff',[[2.8,44,-36,.3,0],[4.6,50,-66,.6,0]],{fade:[3.6,4.6]})],
+ [[0,'ready'],[.7,'bend-deep'],[2.4,'crouch'],[2.8,'lower-seat',-1],[4.6,'crouch'],[5.8,'rest'],[8.2,'wave'],[9.6,'crouch'],[10.6,'offer'],[13,'sit'],[15.6,'high'],[16.8,'wave'],[18.6,'ready']],
+ [[1.4,'fire'],[2,'fire'],[3.2,'wood-thump'],[4,'bell'],[5.2,'bell'],[6.2,'hum'],[7.4,'jelly'],[8.2,'hey'],[11.4,'pour'],[13.2,'bell'],[13.6,'slurp'],[14.4,'slurp'],[14.6,'jelly-high'],[15,'jelly-chord'],[15.8,'laugh'],[16.9,'jelly']],
+ [held('lamp',0,2.9,.9),rest('lamp',[[2.9,'hand',0,-.9,0],[3.3,-54,-8,-.9,0]],sand),rest('flame',[[3.3,-54,-12,.6,0]],lit),
+  rest('fire',[[0,52,-2,.9,0]],{...beached,eaten:lighting(1.4,.9)}),rest('flame',[[1.5,52,-12,.3,0],[2.3,52,-14,1.1,0]],lit),
+  rest('cup',[[0,-34,-5,-1,0],[3.7,-34,-5,-1,0],[4.1,'hand',0,-1,0]],{...beached,close:true,until:4.1}),held('cup',4.1,4.9,1),
+  rest('cup',[[4.9,'hand',0,1,0],[5.2,31,-5,1,0],[10,31,-5,1,0],[10.4,'hand',0,1,0]],{...sand,close:true,until:10.4}),
+  held('cup',10.4,11.2,1),go('cup',[[11.2,'hand',0,1,0],[11.5,'hand',0,1,.9],[12.3,'hand',0,1,.9],[12.6,'hand',0,1,0],[12.9,'hand',0,1,0]],{close:true}),held('cup',12.9,99,1),
+  go('jelly',[[6.4,270,-200,.95,0],[8.4,74,-62,.95,0,20],[11,64,-52,.95,0],[12.6,64,-52,.95,0],[13.4,82,-62,.95,0],[14.4,82,-64,.95,0],[15,82,-84,1.25,0],[16.8,86,-88,1.2,0],[19.4,250,-200,.6,0]],lit),
+  go('cup',[[6.4,254,-188,.9,0],[8.4,58,-50,.9,0,20],[11,48,-40,.9,0],[12.6,48,-40,.9,0],[13.4,66,-50,.9,0],[13.6,66,-52,.9,-.5],[14.4,66,-52,.9,-1],[15,68,-70,.9,-1],[15.8,72,-5,.9,1.5,6]],{...sand,drifts:1}),
+  go('drop',[[11.6,40,-50,.6,0],[11.9,46,-42,.6,0]]),go('drop',[[11.9,40,-50,.6,0],[12.2,46,-42,.6,0]]),
+  go('spark',[[14.4,82,-66,1,0],[15.2,82,-84,5,0],[16.8,86,-88,5,0],[19.4,250,-200,1.5,0]],lit),
+  go('puff',[[6,31,-20,.2,0],[7.6,36,-52,.5,0]],{fade:[6.8,7.6]}),go('puff',[[8,31,-20,.2,0],[9.4,26,-50,.5,0]],{fade:[8.6,9.4]})],
  {palm:{prop:'lamp',scale:.9,angle:0}});
 
+// Whatever he wishes for, it is delivered to his head. In the end a star asks him nicely.
 beat('Falling star, falling coconut','wish_coconut',
- [[0,'scan'],[1.5,'listen'],[2.6,'high'],[3.4,'crouch'],[4.6,'wide'],[5.4,'scan'],[6.6,'listen'],[7.2,'crouch'],[8.2,'high'],[8.8,'ready'],
-  [9.4,'high'],[10.2,'wide'],[11.2,'crouch'],[12.2,'offer'],[13.4,'high'],[14.6,'ready']],
- [[.9,'star'],[1.5,'hum'],[2.5,'bonk'],[2.6,'ouch'],[4.6,'grumble'],[6,'star'],[6.6,'hum'],[8.4,'bucket'],[9.35,'bucket'],[9.5,'laugh'],
-  [10.1,'bucket'],[12.2,'coconut-lift'],[13.4,'laugh']],
- [go('star',[[.6,230,-290,.6,0],[2,-60,-220,.4,5]],{...lit,...steady}),go('star',[[5.6,-60,-300,.6,0],[7,240,-230,.4,5]],{...lit,...steady}),
-  rest('coconut',[[1.9,0,-210,.9,0],[2.5,0,-88,.9,1],[3,78,-5,.9,4,34]],sand),
-  go('bucket',[[0,44,-8,.95,0],[7.7,44,-8,.95,0],[8.2,'hand',0,.95,1]],beached),held('bucket',8.2,8.45,.95,1),
-  go('bucket',[[8.45,'hand',0,.95,1],[8.7,'head',4,1.05,3.14]],sand),
-  worn('bucket',8.7,11.28,1.05,3.14),
-  rest('bucket',[[11.28,'head',4,1.05,3.14],[11.4,-12,-106,1.03,3.5],[11.8,-44,-8,.95,6.28,6]],sand),
-  rest('coconut',[[8.8,0,-210,.9,0],[9.35,0,-94,.9,1],[10.1,104,-5,.9,5,26]],sand),
-  go('coconut',[[9.5,4,-210,.9,0],[10.1,0,-94,.9,1],[10.8,44,-5,.9,5,20],[11.4,42,-5,.9,5],[12.1,20,-8,.9,6.28],[12.4,26,-54,.95,6.28]],sand),
-  held('coconut',12.4,19,.95),oops(2.6)]);
+ [[0,'scan'],[1.8,'cupped'],[3,'lower-seat'],[3.4,'head-down'],[5.2,'gaze'],[6,'ready'],[6.6,'scan'],[7.8,'listen'],[8.8,'shrug-rise'],[9.6,'ready'],[11.2,'high'],[12,'lower-seat'],[12.5,'head-down'],[14.2,'gaze'],[14.8,'ready'],[15.4,'ready',-1],[16,'scratch-head',-1],[18.4,'scan'],[19.2,'wide'],[20,'arms-rise'],[21,'high'],[21.8,'wide'],[23.2,'lower-seat'],[23.7,'rest'],[25,'gaze'],[26,'ready'],[26.8,'listen'],[28.2,'scan'],[29.4,'offer'],[31.4,'high'],[33,'offer'],[34,'ready']],
+ [[.9,'star'],[1.8,'hum'],[2.9,'bonk'],[3.1,'ouch'],[4.6,'coconut-roll'],[6.4,'star'],[7.8,'hum'],[9.2,'huh'],[10,'laugh'],[11.9,'bonk'],[12.1,'ouch'],[15,'star'],[15.6,'grumble'],[17,'star'],[18.2,'bell'],[19,'gasp'],[19.6,'star'],[20.2,'star'],[20.8,'bonk'],[21.3,'boot'],[21.7,'coconut'],[22.1,'fish-wriggle'],[22.6,'bucket'],[22.8,'ouch'],[25.2,'sigh'],[26.6,'star'],[27,'hum'],[28.4,'bell'],[30.6,'coconut-lift'],[31.4,'laugh']],
+ [go('star',[[.6,230,-290,.6,0],[2,-60,-220,.4,5]],{...lit,...steady}),go('star',[[6.1,-60,-300,.6,0],[7.5,240,-230,.4,5]],{...lit,...steady}),
+  knocked('coconut',2.2,2.9,[11,-66],[-74,.9]),
+  // He has stepped aside. It has been told.
+  knocked('coconut',11.1,11.9,[64,-90],[-10,.9],[60,-240]),
+  // This one he does not want to see. It comes down to him and hovers.
+  go('star',[[14.8,240,-290,.5,0],[16.8,118,-48,.9,8],...[17.2,17.7,18.2,18.7].flatMap((t,i)=>[[t,114,-40-i*2,.9,7.8],[t+.25,121,-54-i*2,1,8.3]]),[19.4,118,-46,.9,8],[20,250,-290,.5,14]],{...lit,...steady}),
+  ...[[19.2,-140],[19.5,40],[19.8,180],[20.1,-60],[20.4,120],[20.7,-10]].map(([t,x])=>go('star',[[t,x+150,-300,.6,0],[t+1,x-60,-226,.35,5]],{...lit,...steady})),
+  knocked('coconut',20.1,20.8,[62,-91],[108,.9],[70,-240]),
+  ...[['boot',20.6,21.3,140,1],['coconut',21,21.7,-42,.9],['fish',21.4,22.1,176,1]].map(([p,from,down,x,size])=>rest(p,[[from,x+10,-250,size*.6,0],[down,x,-6,size,6.28],[down+.3,x+4,-6,size,6.28,6]],{...sand,close:true})),
+  go('bucket',[[21.9,64,-250,.7,3.14],[22.6,'head',4,1.05,3.14]],sand),worn('bucket',22.6,25.6,1.05,3.14),
+  rest('bucket',[[25.6,'head',4,1.05,3.14],[25.75,52,-102,1.03,3.5],[26.2,24,-8,.95,6.28,6]],{...sand,close:true}),
+  // The last wish, and it comes with care.
+  go('star',[[26.2,-120,-290,.5,0],[27.6,88,-110,.9,6,0],[28.2,88,-104,1,6.3],[28.8,88,-110,.9,6.28],[29.6,220,-290,.4,12]],lit),
+  ...[go('parachute',[[28.4,150,-300,.5,0],[29.4,64,-190,.5,.12],[30,98,-140,.5,-.12],[30.6,82,-86,.5,0],[31.4,30,-120,.5,-.5],[32.6,-120,-230,.4,-.8]],{fade:[31.8,32.6]}),
+   go('coconut',[[28.4,150,-280,.9,0],[29.4,64,-170,.9,.12],[30,98,-120,.9,-.12],[30.6,'hand',0,.9,0]])],
+  held('coconut',30.6,99,.9),oops(3),oops(19.1),...dizzy(3.5,4.9),...dizzy(12.4,13.8),pop('dust',21.35,140,-3,.8),pop('dust',21.75,-42,-3,.8)],
+ {moves:[[10,64,1.2]],takes:{prop:'coconut',scale:.9},pack:35.4,safetyLimit:120});
 
 // ------------------------------------------------------------------ wind and paper
 
@@ -306,47 +579,56 @@ beat('The page that got away','runaway_page',
  {moves:[[3.9,124,1.8]],palm:{prop:'book',scale:.9,angle:0}});
 
 beat('A kite with opinions','stubborn_kite',
- [[0,'ready'],[.6,'windup'],[1.2,'release'],[1.8,'wave'],[3.2,'reach'],[5.6,'windup'],[6.6,'reach'],[7.4,'windup'],[8.2,'wide'],[9.1,'crouch'],
-  [10,'scan'],[11.2,'wide'],[12.2,'crouch'],[13.2,'offer'],[14.4,'ready']],
- [[1.2,'whoosh'],[1.8,'kite'],[3.2,'rope-creak'],[3.5,'gasp'],[4.1,'run'],[5.6,'strain'],[6.6,'rope-creak'],[7.4,'strain'],[8.2,'kite'],[9,'bonk'],
-  [9.4,'huh'],[10.6,'whoosh'],[11.15,'bonk'],[11.4,'ouch'],[12.2,'grumble'],[13.2,'cloth-catch'],[14.4,'sigh']],
- [held('spool',0,12.2,.9),
-  {p:'kite',id:'kite',k:[[0,60,-6,.9,-.6],[.7,60,-6,.9,-.6],[1.2,66,-52,.9,.1],[2.4,112,-170,1,-.2,14],[3.4,150,-176,1,.5],[5.4,206,-170,1,.5],[6.6,176,-146,1,.1],
-   [7.2,212,-178,1,.5],[8.1,130,-180,1,-.6,20],[9,78,-84,1,2.6],[9.6,120,-170,1,3.2],[10.6,60,-210,1,2.8],[11.15,78,-92,1,3.1],
-   [11.8,128,-12,1,2.4,10],[12.6,126,-10,1,2.4],[13.1,96,-8,1,1],[13.4,102,-54,1,.2]],until:13.4},
-  tied('hand','kite',0,12.2,12),
-  rest('spool',[[12.2,'hand',0,.9,0],[12.6,82,-5,.9,1]],sand),
-  held('kite',13.4,19,.95,.2),oops(3.5),pop('dust',11.8,126,-3,1.1)],
- {moves:[[3.9,76,1.7]],body:[[0,0,0],[6.6,0,0],[7.2,14,0],[8,0,0],[8.3,6,0]],palm:{prop:'kite',scale:.9,angle:.3}});
+ [[0,'ready'],[.7,'crouch'],[2.5,'ready'],[3.1,'pull-reach'],[3.7,'pull-heave'],[4.9,'high'],[6.4,'pull-reach'],[9.5,'pull-heave'],[10.5,'pull-reach'],[11.2,'pull-heave'],
+  [12.1,'pull-reach'],[12.7,'pull-heave'],[13.7,'ready'],[15.1,'lower-seat'],[15.35,'rest'],[17.1,'point'],[18.4,'lower-seat'],[19.2,'bend-deep'],[20.1,'offer'],[21.8,'ready']],
+ [[1.3,'kite'],[2.2,'reel-line'],[3.7,'cloth-snap'],[4.2,'kite'],[5,'laugh'],[6.3,'wind-gust'],[6.6,'gasp'],[7.2,'rope-creak'],[8.4,'sand-scratch'],[9.5,'strain'],[10.5,'rope-creak'],
+  [11.2,'strain'],[12.1,'rope-creak'],[12.7,'strain'],[13.8,'huh'],[14.6,'whoosh'],[15.1,'bonk'],[15.3,'ouch'],[17.2,'grumble'],[19.8,'cloth-catch'],[21.8,'sigh']],
+ [held('kite',0,1,.9,.3),
+  {p:'kite',id:'kite',close:true,k:[[1,'hand',0,.9,.3],[1.5,54,-6,.9,-.6],[3.7,54,-6,.9,-.6],[4.2,70,-64,.9,.1],[5.4,112,-160,1,-.2,10],[6.2,122,-164,1,.05],[6.9,164,-172,1,.5],
+   [9.4,226,-172,1,.5],[9.6,226,-172,1,.5],[10.2,204,-160,1,.2],[10.6,204,-160,1,.2],[11,220,-172,1,.5],[11.3,220,-172,1,.5],[11.9,196,-156,1,.2],[12.2,196,-156,1,.2],[12.6,212,-170,1,.5],
+   [12.8,212,-170,1,.5],[13.5,160,-176,1,-.3],[14.3,74,-190,1,-1.4,10],[15.1,54,-84,1,-2.9],[15.7,93,-5,1,-3.3,14],[19.5,93,-5,1,-3.3],[19.95,'hand',0,1,-6.1]],until:19.95},
+  rest('spool',[[0,30,-4,.9,0],[1.9,30,-4,.9,0],[2.3,'hand',0,.9,0]],{...beached,close:true,until:2.3}),
+  held('spool',2.3,18.7,.9),
+  ...[[2.3,3.7,5],[3.7,6.4,12],[6.4,13.5,1],[13.5,15.1,16],[15.1,18.7,6]].map(([from,to,sag])=>({line:['hand','kite',from,to,sag,'#7a684c']})),
+  rest('spool',[[18.7,'hand',0,.9,0],[19,69,-4,.9,0]],{...sand,close:true}),{line:[[69,-5],'kite',19,19.95,3,'#7a684c']},
+  held('kite',19.95,25,.95,.2),oops(6.5),pop('dust',7.6,8,-2,1),pop('dust',8.5,32,-2,1),pop('dust',9.2,48,-2,.9),pop('dust',15.4,44,-3,1.3)],
+ {body:[[0,0,0],[6.9,0,0],[9.4,58,0],[9.6,58,0],[10.1,50,0],[10.6,50,0],[11,62,0],[11.3,62,0],[11.8,52,0],[12.2,52,0],[12.6,62,0],[12.8,62,0],[13.4,48,0],[15.1,48,0],[15.4,40,0]],
+  palm:{prop:'kite',scale:.9,angle:.3},pack:22.8});
 
+// There is no wind, so he makes some, until he sees stars. Then it comes, and takes him along.
 beat('Where the wind went','no_wind',
- [[0,'ready'],[.5,'reach'],[1.3,'scan'],[2.8,'listen'],[3.8,'reach'],[5.4,'wide'],[6.2,'reach'],[7.2,'sit'],[9,'scan'],[9.8,'windup'],
-  [10.4,'wide'],[12.2,'reach'],[13,'high'],[13.8,'wide'],[15,'ready']],
- [[.8,'pole-plant'],[2.8,'huh'],[3.9,'blow'],[4.7,'blow'],[6.3,'blow'],[7.2,'sigh'],[8.8,'wind-gust'],[9.9,'wind-gust'],[10.4,'gasp'],
-  [11.2,'cloth-snap'],[12.2,'wind-gust'],[12.6,'whoosh'],[13.8,'grumble']],
- [held('flag',0,.6,.95,.1),
-  rest('flagpole',[[.6,'hand',0,.62,0],[.9,50,-1,.62,0],[12,50,-1,.62,0],[12.4,50,-1,.62,.3]],sand),
-  go('cloth',[[.6,'hand',0,.6,0],[.9,54,-15,.6,1.45],[3.9,54,-15,.6,1.45],[4.2,57,-17,.6,1.1],[4.6,54,-15,.6,1.45],[5,58,-17,.6,1],[5.4,54,-15,.6,1.45],
-   [6.5,58,-18,.6,.9],[7,54,-15,.6,1.45],[8.7,54,-15,.6,1.45],[9.2,59,-19,.62,0],[10,59,-20,.62,-.2],[10.8,59,-19,.62,.2],
-   [11.6,59,-20,.62,-.2],[12.2,63,-19,.62,.1],[13.2,180,-120,.7,3,12],[14.8,480,-190,.5,8]],{hangs:true}),
-  ...[[9,1],[10,1.4],[11.6,1.8]].map(([t,size])=>go('dust',[[t,-220,-5,size*1.5,0],[t+1.4,240,-12,size*2.2,0]],steady)),
-  go('paper',[[9.9,-260,-70,.8,0],[11.4,330,-100,.8,9]],steady),go('bird',[[11.2,-300,-110,.7,.3],[13,400,-120,.7,-.2]],{...steady,flip:1})],
- {body:[[0,0,0],[9.6,0,0],[10.4,-10,0],[11.2,-4,0],[12,-16,0],[13,0,0]],palm:{prop:'flag',scale:.95,angle:.1}});
+ [[0,'ready'],[.6,'bend-deep'],[1.8,'ready'],[2.8,'wave-out'],[4,'shrug-rise'],[5.2,'arms-rise'],[5.9,'bend'],[7,'arms-rise'],[7.7,'bend'],[8.9,'wide'],[9.8,'bend'],[12,'lower-seat'],[12.3,'head-down'],[15,'gaze'],[16.2,'ready'],[17,'high'],
+  [18.2,'half-reach'],[18.9,'high'],[23.2,'lower-seat'],[23.5,'rest'],[25.4,'gaze'],[26.6,'ready'],[27.3,'wave'],[28.6,'shrug-rise'],[30,'ready']],
+ [[1.1,'pole-plant'],[3,'huh'],[4.2,'sigh'],[6,'blow'],[7.8,'blow'],[9.9,'blow'],[10.7,'blow'],[11.4,'blow'],[12,'bonk'],[12.8,'sigh'],[14.6,'wind-gust'],[15.2,'huh'],[16.4,'cloth-snap'],[17.1,'laugh'],[18,'wind-gust'],[18.9,'cloth-catch'],
+  [19.4,'gasp'],[20,'whoosh'],[21,'wind-gust'],[22.6,'gasp'],[23.2,'bonk'],[23.6,'ouch'],[24,'cloth-snap'],[27.4,'grumble'],[28.7,'sigh']],
+ [held('flag',0,.9,.95,.1),rest('flagpole',[[.9,'hand',0,.62,0],[1.2,58,-1,.62,0]],{...sand,close:true}),
+  {...go('cloth',[[.9,'hand',0,.6,0],[1.2,62,-15,.6,1.45],[6.2,62,-15,.6,1.45],[6.5,66,-18,.6,1],[7,62,-15,.6,1.45],[8,62,-15,.6,1.45],[8.3,67,-20,.6,.6],[8.9,62,-15,.6,1.45],[10.1,62,-15,.6,1.45],[10.4,67,-21,.6,.2],[10.8,66,-19,.6,.6],
+   [11.1,67,-22,.6,.1],[11.4,66,-19,.6,.5],[11.8,67,-22,.6,0],[12.5,62,-15,.6,1.45],[15.4,62,-15,.6,1.45],[16.2,67,-20,.6,.1],[16.8,67,-21,.6,-.2],[17.4,67,-20,.6,.2],[18,67,-21,.6,-.25],[18.5,'hand',0,.6,-.2]]),hangs:true,close:true},
+  held('cloth',18.5,22.6,.6,-.5),
+  go('cloth',[[22.6,'hand',0,.6,-.5],[23.6,150,-190,.65,2,10],[25.6,420,-150,.6,5],[27.4,700,-210,.45,8]],{hangs:true}),
+  blown(6,20,-60,54,-30),blown(7.8,20,-60,56,-30,.8),...[9.9,10.3,10.7,11.1,11.5].map((t,i)=>blown(t,20,-60,56,-28+i%2*-5,1)),...dizzy(12.2,14.9),
+  ...[[14.6,1.2],[15.8,1.6],[17.6,2],[19,2.2],[20.4,2.2]].map(([t,size])=>go('dust',[[t,-300,-5,size*1.4,0],[t+1.5,330,-12,size*2.1,0]],steady)),
+  go('paper',[[14.9,-330,-70,.8,0],[16.4,400,-110,.8,9]],steady),go('bird',[[19.6,-330,-150,.7,.3],[21.6,480,-190,.7,-.2]],{...steady,flip:1}),oops(15.2),oops(19.3),pop('dust',23.25,8,-3,1.7)],
+ {body:[[0,0,0],[12,0,0],[18.9,0,0],[19.4,14,-22],[20,70,-70],[20.7,128,-104],[21.3,122,-142],[21.9,56,-150],[22.6,6,-128],[23.2,-6,0],[26.6,-6,0],[27.2,0,0]],palm:{prop:'flag',scale:.95,angle:.1},safetyLimit:120});
 
+// The wind tears the sail from his hands and leaves him its rope. A crab moves in under it, and then both of them pull.
+const tent=[[5.1,-112,-22,.95,-6.28],[9.2,-112,-22,.95,-6.28],[9.7,-92,-22,.95,-6.23],[10.1,-92,-22,.95,-6.23],[10.6,-110,-22,.95,-6.3],[11,-110,-22,.95,-6.3],
+  [11.5,-88,-22,.95,-6.22],[11.9,-88,-22,.95,-6.22],[12.4,-114,-22,.95,-6.32],[12.8,-114,-22,.95,-6.32],[13.3,-95,-23,.95,-6.2],[13.6,-97,-22,.95,-6.25],[13.9,-94,-23,.95,-6.19],[14.2,-97,-22,.95,-6.25],[14.5,-93,-23,.95,-6.18]];
 beat('The missing sail','sail_tug',
- [[0,'ready'],[.7,'reach'],[1.6,'wide'],[2.5,'wide',-1],[5.4,'windup',-1],[6.1,'reach',-1],[6.8,'windup',-1],[7.5,'reach',-1],[8.2,'windup',-1],[9.1,'sit',-1],
-  [10.2,'crouch',-1],[11.2,'offer',-1],[12.2,'high',-1],[13.4,'ready',-1]],
- [[.9,'cloth-snap'],[1.5,'wind-gust'],[1.7,'gasp'],[2.6,'run'],[4.4,'crab-walk'],[5.4,'strain'],[6.1,'crab-pinch'],[6.8,'strain'],
-  [7.5,'crab-pinch'],[8.2,'strain'],[9,'cloth-snap'],[9.15,'bonk'],[10.2,'cloth-catch'],[11.4,'laugh'],[12.2,'crab-castanet']],
- [held('sail',0,1.5,.95,.1),
-  go('sail',[[1.5,'hand',0,.95,.1],[1.72,38,-116,.95,0],[2,-8,-138,.95,-.5],[2.4,-60,-90,.95,-1],[3.4,-102,-4,.95,-3.94],[5.35,-102,-4,.95,-3.94],[5.6,-77,-24,.95,-4.03],[6.1,-100,-25,1.05,-4.03],[6.8,-71,-24,.95,-4.03],
-   [7.5,-100,-25,1.05,-4.03],[8.2,-69,-24,.95,-4.03],[8.9,-69,-24,.95,-4.03],[9.3,-86,-4,.95,-3.94],[10.4,-86,-4,.95,-3.94],[10.95,'hand',0,.95,-6.18]]),
-  held('sail',10.95,15,-.95,.1),
-  go('crab',[[2.8,-230,26,.7,0],[4.3,-130,-4,.9,0],[5,-130,-4,.9,0],[5.4,-105,-6,.9,-.2],[6.1,-129,-6,.9,.1],[6.8,-99,-6,.9,-.2],[7.5,-129,-6,.9,.1],[8.2,-97,-6,.9,-.2],
-   [8.9,-97,-6,.9,-.2],[9.5,-150,-4,.9,3,30],[10,-150,-4,.9,6.28],[12.2,-150,-4,.9,6.28],[12.6,-150,-10,.9,6.4],[13,-150,-4,.9,6.28],[15.5,-250,30,.7,6.28]],sand),
-  oops(1.7),pop('dust',9.15,-32,-3,1.3)],
- {moves:[[2.3,-50,1.5,1]],body:[[0,0,0],[5.4,0,0],[6.1,-6,0],[6.8,6,0],[7.5,-6,0],[8.2,8,0],[9.1,18,0],[10.2,0,0]],
-  palm:{prop:'sail',scale:.95,angle:.1},pack:14.3});
+ [[0,'ready'],[.9,'offer'],[2.2,'high'],[3.5,'reach'],[4.2,'wide',-1],[5.6,'scan',-1],[7.8,'scratch-head',-1],[8.6,'pull-reach',-1],[9.2,'pull-heave',-1],[10.1,'pull-reach',-1],[11,'pull-heave',-1],
+  [11.9,'pull-reach',-1],[12.8,'pull-heave',-1],[14.7,'lower-seat',-1],[14.95,'rest',-1],[16.6,'crouch',-1],[17.6,'offer',-1],[18.8,'high',-1],[20.4,'ready',-1]],
+ [[1,'cloth-snap'],[2.6,'cloth-snap'],[3.3,'wind-gust'],[3.6,'gasp'],[5.1,'cloth-catch'],[6,'crab-walk'],[7.6,'crab-pinch'],[7.9,'huh'],[9.2,'strain'],[9.3,'rope-creak'],[10.2,'crab-pinch'],
+  [11,'strain'],[11.1,'rope-creak'],[12,'crab-pinch'],[12.8,'strain'],[13.4,'rope-creak'],[14.1,'crab-pinch'],[14.6,'cloth-snap'],[14.95,'bonk'],[16.9,'cloth-catch'],[17.8,'laugh'],[18.9,'crab-castanet']],
+ [held('sail',0,3.4,.95,.1),
+  go('crab',[[5.4,-236,28,.7,0],[7.2,-166,-4,.9,0],[7.6,-143,-4,.9,0],[7.8,-143,-9,.9,.1],[8,-143,-4,.9,0],[9.2,-143,-4,.9,0],[9.7,-123,-4,.9,.12],[10.1,-123,-4,.9,.12],[10.6,-141,-4,.9,-.12],[11,-141,-4,.9,-.12],
+   [11.5,-119,-4,.9,.12],[11.9,-119,-4,.9,.12],[12.4,-145,-4,.9,-.12],[12.8,-145,-4,.9,-.12],[13.3,-126,-4,.9,.12],[14.5,-124,-4,.9,.15],[15.1,-152,-4,.9,-3.1,22],[16.2,-152,-4,.9,-3.1],[16.7,-152,-4,.9,-6.28,8],
+   [18.8,-152,-4,.9,-6.28],[19.1,-152,-10,.9,-6.2],[19.4,-152,-4,.9,-6.28]],sand),
+  go('sail',[[3.4,'hand',0,.95,.1],[3.7,34,-112,.95,-.3],[4.1,-14,-138,.95,-1.8],[4.6,-72,-84,.95,-4.3],...tent,[15,-60,-22,.95,-6.4],[16.7,-60,-22,.95,-6.4],[17.2,-38,-22,.95,-6.3],[17.5,'hand',0,.95,-6.18]],{id:'sail',g:'ground'}),
+  held('sail',17.5,21,-.95,.1),
+  {line:['sail:sheet','hand',3.5,5.2,12],rope:1},{line:['sail:sheet','hand',5.2,9,16],rope:1},{line:['sail:sheet','hand',9,14.6,1],rope:1},{line:['sail:sheet',[-14,-1],14.6,17.2,6],rope:1},
+  oops(3.7),pop('dust',14.95,8,-3,1.3)],
+ {body:[[0,0,0],[9.2,0,0],[9.6,6,0],[10.1,6,0],[10.6,-6,0],[11,-6,0],[11.5,6,0],[11.9,6,0],[12.4,-9,0],[12.8,-9,0],[13.3,2,0],[14.6,4,0],[14.95,14,0],[16.6,10,0],[17.6,0,0]],
+  palm:{prop:'sail',scale:.95,angle:.1},pack:21});
 
 beat('Paper tide','paper_fleet',
  [[0,'crouch'],[1,'sit'],[2.6,'offer'],[3.4,'crouch'],[4.6,'scan'],[5.4,'sit'],[6.4,'crouch'],[7.6,'high'],[8.8,'wave'],[9.8,'wide'],
@@ -362,19 +644,25 @@ beat('Paper tide','paper_fleet',
   go('jelly',[[12.4,250,10,.5,0],[13.4,246,-24,.9,0],[16.4,296,-30,.7,0]],{...lit,fade:[15.6,16.4]})],
  {palm:{prop:'paper',scale:.9,angle:0}});
 
+// The sea does not want his letter, the other way round the world it finds him again, and a whale has it stuck in its nose.
 beat('Dear mainland','dear_mainland',
- [[0,'ready'],[.6,'windup'],[1.3,'release'],[1.8,'scan'],[3.4,'wide'],[4.2,'crouch'],[5.1,'windup'],[5.8,'release'],[6.2,'high'],[7.3,'listen'],
-  [7.9,'wide'],[8.8,'crouch'],[9.6,'scan'],[10.6,'crouch'],[11.8,'wave'],[12.8,'high'],[14,'ready']],
- [[1.3,'whoosh'],[2.1,'bottle'],[3.3,'boot-water'],[3.4,'huh'],[5.8,'strain'],[6,'whoosh'],[7.4,'bonk'],[7.9,'grumble'],[9.4,'turtle'],[11.1,'coin'],
-  [11.8,'hey'],[12.8,'laugh']],
+ [[0,'ready'],[.6,'windup'],[1.3,'release'],[1.9,'scan'],[3.5,'wide'],[4.4,'bend-deep'],[5.2,'ready'],[5.8,'windup'],[6.5,'throw-through'],[7.1,'scan'],[8.6,'bend'],[9.1,'lower-seat'],[9.5,'head-down'],[11.2,'bend-deep'],[12,'ready'],...twirl(12.6,14,.35),...twirl(14,15.4,.23),
+  [15.4,'release'],[16,'wide'],[16.8,'high'],[17.6,'wide'],[18.6,'scan'],[20.2,'huh'],[21.5,'wake-seat'],[25.4,'gaze'],[26.1,'ready'],[27.1,'bend-deep'],[27.9,'ready'],[28.5,'bend'],[29.5,'wave'],[31.2,'high'],[32.4,'ready']].map(([t,p,...f])=>[t,p==='huh' ? 'scan' : p,...f]),
+ [[1.3,'whoosh'],[2.1,'bottle'],[3.3,'boot-water'],[3.6,'huh'],[4.8,'bottle'],[6.5,'whoosh'],[7.4,'hum'],[8,'whoosh'],[8.6,'bonk'],[8.9,'ouch'],[11.3,'grumble'],[12.7,'strain'],[14,'strain'],[15.4,'whoosh'],[16.8,'laugh'],[17.4,'bonk-far'],[18.4,'whale'],[19.6,'whale-song'],[20.6,'whale-spout'],[21.5,'bonk'],[21.7,'splash-big'],
+  [23,'drip'],[23.6,'drip'],[25.6,'sigh'],[26.6,'turtle'],[27.6,'bottle'],[29.8,'hey'],[31.3,'laugh']],
  [held('bottle',0,1.3,.85),
-  go('bottle',[[1.3,'hand',0,.85,0],[2.1,120,30,.75,6,40],[2.6,110,30,.75,7],[3.3,44,2,.85,7.8],[4.3,34,-4,.85,7.8],[4.5,34,-4,.85,7.8],[4.9,'hand',0,.85,6.28]],sea),
-  held('bottle',4.9,5.8,.85),
-  go('bottle',[[5.8,'hand',0,.85,0],[6.6,230,-110,.5,7,30],[7.4,-2,-84,.85,15,20],[7.9,30,-5,.85,18,10],[9,30,-5,.85,18.85],[9.4,'hand',0,.85,18.85]],sand),
-  held('bottle',9.4,10.9,.85),
-  go('turtle',[[7.6,230,40,.8,0],[9.8,74,-4,1.1,0],[12,74,-4,1.1,0],[17,260,38,.8,.1]],sand),
-  go('bottle',[[10.9,'hand',0,.85,0],[11.3,70,-18,.8,.3,8],[12,70,-18,.8,.3],[17,256,24,.6,.4]]),oops(7.45)],
- {palm:{prop:'bottle',scale:.85,angle:0}});
+  go('bottle',[[1.3,'hand',0,.85,0],[2.1,120,30,.75,6,40],[2.6,110,30,.75,7],[3.3,46,2,.85,7.8],[4.4,40,-4,.85,7.8],[4.8,'hand',0,.85,6.28]],sea),held('bottle',4.8,6.5,.85),
+  go('bottle',[[6.5,'hand',0,.85,0],[7.5,420,-190,.5,8]]),
+  go('bottle',[[7.6,-760,-170,.6,0],[8.6,-6,-86,.85,14],[9.2,46,-5,.85,17.2,16],[11.2,46,-5,.85,17.2],[11.6,'hand',0,.85,18.85]],{...sand,close:true}),held('bottle',11.6,12.48,.85),whirl('bottle',.85,[[12.6,14,.35],[14,15.4,.23]]),held('bottle',15.3,15.4,.85),
+  go('bottle',[[15.4,'hand',0,.85,0],[16.9,240,-250,.4,9],[17.4,176,-30,.5,12]]),
+  go('whale',[[17.6,200,34,.85,0],[18.8,176,20,1,0],[19.6,176,14,1,-.12],[20.4,176,22,1,.05],[20.7,176,10,1.02,-.2],[21.6,176,20,1,0],[23.4,186,22,1,0],[25.4,330,44,.75,.3]],{fade:[24.5,25.4]}),
+  go('spray',[[20.55,172,-6,.3,0],[20.8,172,-8,1.7,0],[21.5,172,-8,1.7,0],[21.8,172,-4,.2,0]]),
+  go('bottle',[[20.6,172,-30,.6,0],[21,130,-210,.7,4],[21.5,0,-88,.85,9],[22.2,52,-5,.85,14.1,24],[27.4,52,-5,.85,14.1],[27.8,'hand',0,.85,12.56]],{...sand,close:true}),
+  go('splash',[[21.1,90,-190,.8,0],[21.6,2,-70,2,0],[22,-10,-6,2.4,0]],{fade:[21.7,22]}),
+  held('bottle',27.8,28.9,.85),
+  ...carrying(rest('turtle',[[25.4,250,40,.8,0],[27.7,96,0,1.25,0],[28.4,76,-4,1.25,0],[29.7,76,-4,1.25,0],[35.2,280,38,.85,0]],{...sand,close:true}),turtle=>riding('bottle',.85,turtle,29.3,35.2,{sink:5,turn:.3,before:[[28.9,'hand',0,.85,0]],until:35.2})),
+  ...[22.8,23.2,23.6,24].map((t,i)=>go('drop',[[t,-44+i*9,-16,.9,0],[t+.4,-44+i*9,-3,1.1,0]])),oops(8.7),...dizzy(9.5,11),pop('dust',9.15,8,-3,1),theirs(18.9,182,-32),pop('dust',21.95,-20,-3,1.6)],
+ {lies:[[21.9,25.2,'pillow']],moves:[[26.2,16,.8]],body:[[0,0,0],[15.4,0,0],[15.8,8,0],[16.2,-6,0],[16.6,0,0],[21.5,0,0],[21.9,-26,0,14],[26.21,-26,0],[26.3,0,0]],palm:{prop:'bottle',scale:.85,angle:0},safetyLimit:120});
 
 beat('Tide lamp','tide_fireflies',
  [[0,'scan'],[2.2,'crouch'],[3.4,'offer'],[4.6,'listen'],[5.4,'high'],[6.6,'wide'],[8.2,'scan'],[9.4,'wave'],[10.4,'offer'],[11.8,'high'],
@@ -390,38 +678,42 @@ beat('Tide lamp','tide_fireflies',
 
 // ------------------------------------------------------------------ workshop
 
+// Every blow on his end goes to the other end, and there is a coconut on it.
 beat('Raft repairs','raft_repairs',
- [[0,'crouch'],[.9,'raise'],[1.4,'strike'],[1.8,'raise'],[2.3,'strike'],[3.1,'crouch'],[3.8,'raise'],[4.3,'strike'],[5.2,'high'],[5.7,'wide'],
-  [6.2,'high'],[6.9,'sit'],[8,'crouch'],[8.9,'raise'],[9.4,'strike'],[10,'high'],[11,'crouch'],[12,'point'],[13,'high'],[14,'ready']],
- [[.6,'wood-thump'],[1.45,'hammer'],[2.35,'hammer'],[2.9,'coconut'],[4.35,'bonk'],[4.5,'ouch'],[5.7,'ouch'],[7.2,'blow'],[8.2,'coconut-lift'],
-  [9.45,'hammer'],[9.9,'coconut'],[11.2,'wood-thump'],[12,'hum'],[13,'laugh']],
- [rest('plank',[[0,38,-5,1.1,0],[1.4,38,-5,1.1,0],[1.5,38,-5,1.1,.22],[1.75,38,-5,1.1,0],[2.3,38,-5,1.1,0],[2.4,38,-6,1.1,.3],[2.7,38,-5,1.1,-.14],
-   [9.4,38,-5,1.1,-.14],[9.6,38,-4,1.1,.04],[10,38,-4,1.1,0]],beached),
-  // The hammer comes down on the plank, not under it.
-  ...[[0,.9,-.3],[.9,1.4,-.5],[1.4,1.8,.1],[1.8,2.3,-.5],[2.3,3.1,.1],[3.1,3.8,-.3],[3.8,4.3,-.5],[4.3,5,.1]].map(([from,to,angle])=>
-    held('hammer',from,to,.9,angle)),
-  rest('hammer',[[5,'hand',0,.9,.1],[5.5,-30,-4,.9,3.9,26]],sand),
-  go('coconut',[[0,88,-5,.8,0],[2.4,88,-5,.8,0],[2.9,82,-5,.8,3,44],[8,82,-5,.8,3],[8.8,'hand',0,.85,2*Math.PI]],beached),
-  held('coconut',8.8,9.45,.9),rest('coconut',[[9.45,'hand',0,.9,0],[10.2,88,-5,.85,3,16]],sand),
-  pop('dust',1.45,34,-4,.6),pop('dust',2.35,34,-4,.6),pop('dust',9.45,34,-4,.8),oops(4.4)],
- {body:[[0,0,0],[4.9,0,0],[5.2,-4,-12],[5.5,-8,0],[5.8,-12,-12],[6.1,-16,0],[6.4,-18,-8],[6.7,-18,0],[7.8,0,0]],
-  palm:{prop:'hammer',scale:.9,angle:-.3}});
+ [[0,'crouch'],[1.2,'raise'],[1.8,'strike'],[2.8,'raise'],[3.4,'strike'],[4.4,'ready'],[5.6,'crouch'],[6.2,'raise'],[7,'strike'],[7.6,'crouch'],[8.2,'ready'],[8.8,'scan'],[10.8,'shrug-rise'],[12,'crouch'],[13.6,'lower-seat'],[13.9,'head-down'],[16.2,'raise'],[16.6,'strike'],[17,'raise'],
+  [17.4,'strike'],[17.8,'high'],[18.4,'wide'],[18.9,'high'],[19.4,'wide'],[19.9,'high'],[20.6,'ready'],[21.6,'bend-deep'],[22.4,'ready'],[23,'windup'],[23.8,'bend-deep'],[24.6,'ready'],[25.4,'high'],[26.4,'ready'],[27.3,'bend-deep'],[28.4,'wake-seat'],[32.6,'lower-seat'],[33.6,'cupped'],[36,'ready']],
+ [[.7,'wood-thump'],[1.85,'hammer'],[2.1,'coconut'],[3.45,'hammer'],[4,'coconut'],[4.6,'huh'],[7.05,'hammer'],[7.2,'whoosh'],[8.4,'huh'],[11,'grumble'],[12.4,'falling'],[13.55,'bonk'],[13.8,'coconut'],[14,'ouch'],[16.1,'grumble'],[16.65,'hammer'],[17.45,'bonk'],[17.8,'ouch'],
+  [18.9,'ouch'],[19.2,'splash-big'],[22,'coconut-lift'],[23.9,'coconut'],[24.1,'pour'],[25.5,'laugh'],[27.7,'whoosh'],[27.95,'bonk'],[28.2,'ouch'],[33,'sigh'],[34,'slurp'],[34.9,'slurp'],[35.6,'laugh']],
+ [held('hammer',0,17.8,.95,-.3),
+  rest('plank',[[0,52,-5,1.1,.34],[1.8,52,-5,1.1,.34],[1.87,52,-7,1.1,.12],[2.15,52,-5,1.1,.34],[3.4,52,-5,1.1,.34],[3.47,52,-8,1.1,.02],[3.8,52,-5,1.1,.34],[7,52,-5,1.1,.34],[7.07,52,-10,1.1,-.2],[7.5,52,-5,1.1,.34],[16.6,52,-5,1.1,.34],[16.67,52,-8,1.1,.05],[16.95,52,-5,1.1,.34],
+   [17.4,52,-5,1.1,.34],[23.8,52,-5,1.1,.34],[23.9,52,-4,1.1,.44],[27.6,52,-4,1.1,.44],[27.95,34,-34,1.1,-1.35],[28.5,34,-34,1.1,-1.35],[29.1,56,-4,1.1,.44]],{...beached,close:true}),
+  go('coconut',[[0,66,-15,.85,0],[1.82,66,-15,.85,0],[2.1,67,-34,.85,.6],[2.4,66,-15,.85,1],[3.42,66,-15,.85,1],[3.75,68,-86,.85,2],[4.2,66,-15,.85,3],[7.02,66,-15,.85,3],[7.7,70,-440,.85,9]],{...beached,on:'plank',close:true}),
+  rest('coconut',[[12.9,8,-440,.85,0],[13.55,8,-66,.85,3],[13.95,-40,-6,.85,5,22],[21.8,-40,-6,.85,5]],{...sand,close:true,until:21.8}),
+  go('coconut',[[21.8,-40,-6,.85,5],[22.1,'hand',0,.85,6.28]],{close:true}),held('coconut',22.1,23.85,.85),
+  go('coconut',[[23.85,'hand',0,.85,0],[24.1,40,-13,.85,.4],[24.5,28,-6,.85,1.2],[33,28,-6,.85,1.2],[33.4,'hand',0,.85,0]],{...sand,close:true}),held('coconut',33.4,99,.85),
+  go('hammer',[[17.8,'hand',0,.95,.1],[19.1,190,30,.95,14,120],[19.5,196,60,.9,14]],{fade:[19.2,19.5]}),pop('splash',19.15,190,30,1.6),
+  ...shower('drop',23.95,40,-16,1,34,34,.7),...shower('drop',34,20,-40,.6,10,4,.5),pop('dust',1.86,40,-3,.6),pop('dust',3.46,40,-3,.7),pop('dust',7.06,40,-3,1.1),pop('dust',16.66,40,-3,.7),oops(4.4),oops(13.6),oops(17.5),...dizzy(14.1,16),pop('dust',28.4,-20,-3,1.8),...dizzy(29,31.5)],
+ {lies:[[28.35,31.6,'pillow']],moves:[[26.6,10,.5]],body:[[0,0,0],[17.8,0,0],[18.1,6,-13],[18.4,10,0],[18.65,2,-14],[18.9,-6,0],[19.15,0,-14],[19.4,6,0],[19.7,0,-12],[20,0,0],[25.4,0,0],[25.7,0,-8],[26,0,0],[27.3,0,0],[27.65,14,-4,14],[27.9,14,-4],[28.35,-30,0,16],[31.6,-30,0],[36,-30,0]],
+  palm:{prop:'hammer',scale:.95,angle:-.3},safetyLimit:120});
 
+// It only has to be level. Two shells and a pebble cannot do it. A turtle can, but it had plans of its own.
 beat('The raft shim','spirit_level',
- [[0,'crouch'],[1.4,'listen'],[2.2,'crouch'],[2.72,'offer'],[3.2,'scan'],[4.2,'wide'],[5,'crouch'],[5.72,'offer'],[6.15,'scan'],[7.2,'high'],[7.8,'wide'],[8.6,'crouch'],[9.42,'offer'],
-  [9.8,'scan'],[11.2,'high'],[12.2,'wide'],[13.2,'sit'],[14.6,'ready']],
- [[.8,'wood-thump'],[1.4,'hum'],[2.6,'coconut'],[3.2,'coconut-roll'],[4.2,'grumble'],[5.4,'shell'],[6,'coconut-roll'],[7.5,'coconut'],
-  [7.8,'grumble'],[9,'shell'],[9.8,'hum'],[11.2,'laugh'],[11.9,'crab-walk'],[12.3,'coconut-roll'],[13.2,'sigh']],
- [held('plank',0,.6,1.1,-.2),
-  rest('pebble',[[0,58,-3,.9,0]],beached),
-  rest('shell',[[5.1,'hand',0,.5,0],[5.5,42,-4,.55,0]],sand),rest('shell',[[8.7,'hand',0,.5,0],[9.1,74,-4,.55,0,16]],sand),
-  go('crab',[[10.2,180,26,.7,0],[11.8,104,-4,.8,0],[12.2,92,-4,.8,0],[13,92,-4,.8,0],[15.6,200,28,.7,0]],{...sand,flip:1}),
-  rest('plank',[[.6,'hand',0,1.1,-.2],[.9,58,-15,1.25,.2],[5.4,58,-15,1.25,.2],[5.7,58,-15,1.25,.47],[9,58,-15,1.25,.47],[9.3,58,-15,1.25,.34],
-   [12.1,58,-15,1.25,.34],[12.3,58,-16,1.25,.18]]),
-  rest('coconut',[[0,22,9,.7,0],[2.4,22,9,.7,0],[2.7,'hand',0,.7,0],[2.95,'hand',0,.7,0],[3.12,58,-27,.7,0],[3.2,58,-27,.7,0],[3.7,34,-24,.7,-3],[4,20,9,.7,-6],[5.45,20,9,.7,-6],
-   [5.7,'hand',0,.7,-6],[5.92,'hand',0,.7,-6],[6.09,58,-27,.7,-6],[6.17,58,-27,.7,-6],[6.9,82,-24,.7,-2],[7.3,86,-8,.7,1],[8.8,24,9,.7,-7],[9,24,9,.7,-7],[9.4,'hand',0,.7,0],[9.63,'hand',0,.7,0],[9.8,58,-27,.7,0],[12.2,58,-27,.7,0],
-   [12.8,36,-24,.7,-4],[13.1,22,9,.7,-6]],beached)],
- {palm:{prop:'plank',scale:1,angle:-.2}});
+ [[0,'crouch'],[1.2,'ready'],[1.8,'bend-deep',-1],[2.5,'ready'],[2.8,'half-reach'],[3.6,'wide'],[4.3,'high'],[4.8,'wide'],[5.4,'lower-seat'],[6.1,'crouch'],[7,'bend-deep'],[7.6,'ready'],[7.9,'half-reach'],[8.7,'scan'],[9.6,'wide'],[10.6,'lower-seat'],[11,'rest'],[14,'gaze'],[15,'lower-seat'],[15.6,'bend-deep'],[16.2,'half-reach'],[17,'ready'],[17.4,'high'],[18.3,'arms-rise'],
+  [18.9,'wide'],[20.2,'high'],[21.4,'wide'],[22.4,'tree'],[24.2,'wide'],[25,'bend-deep'],[25.7,'high'],[26.6,'wide'],[27.3,'lower-seat'],[27.9,'head-down'],[29,'wake-seat'],[29.8,'ready'],[30.6,'wave'],[32.2,'ready']],
+ [[.7,'wood-thump'],[2.1,'coconut-lift'],[3.2,'wood-thump'],[3.5,'coconut-roll'],[4.1,'bonk'],[4.3,'ouch'],[5.8,'wood-thump'],[7.3,'coconut-lift'],[8.3,'coconut'],[8.8,'coconut-roll'],[9.3,'coconut'],[9.7,'grumble'],[11.4,'sigh'],[12.6,'turtle'],[13.4,'wood-thump'],[14.1,'huh'],[16.85,'coconut'],[17.4,'laugh'],[18.8,'wood-thump'],[19.2,'gasp'],[20.2,'laugh'],[21.6,'boot-water'],
+  [22.6,'hum'],[24.2,'splash-big'],[25.4,'coconut-lift'],[25.8,'laugh'],[26.9,'whoosh'],[27.3,'bonk'],[27.8,'coconut'],[28,'ouch'],[29.4,'turtle'],[30.7,'hey'],[31.4,'laugh']],
+ [held('plank',0,.6,1.1,-.2),rest('pebble',[[0,60,-3,.9,0],[12.7,60,-3,.9,0],[13.3,128,-7,.9,6.28,12]],{...beached,close:true}),
+  go('shell',[[5.5,'hand',0,.5,0],[5.85,44,-4,.55,0],[12.6,44,-4,.55,0],[13.2,150,-8,.55,7,24],[35,150,-8,.55,7]],{...sand,close:true}),held('shell',4.95,5.5,.5),
+  rest('turtle',[[11.4,240,32,1,0],[13.2,64,-4,1.6,0],[18.8,64,-4,1.6,0],[19.1,64,-1,1.6,0],[19.4,64,-4,1.6,0],[22.4,236,34,1.6,0],[23.2,250,38,1.6,0],[24.9,160,12,1.6,0],[25.4,160,12,1.6,0],[26.6,64,0,1.6,0],[26.75,62,-4,1.6,0],[29,62,-4,1.6,0],[33.5,280,36,1.1,0]],{...sand,close:true}),
+  rest('plank',[[.6,'hand',0,1.1,-.2],[.95,60,-15,1.25,.2],[5.6,60,-15,1.25,.2],[5.9,60,-15,1.25,.47],[12.9,60,-15,1.25,.47],[13.3,64,-33,1.25,.34],[18.8,64,-33,1.25,.34],[19.1,64,-30,1.25,.34],[19.4,64,-33,1.25,.34],[22.4,236,5,1.25,.34],[23.2,250,9,1.25,.34],[24.9,160,-21,1.25,.34],[25.4,160,-21,1.25,.34],[26.6,64,-29,1.25,.34],[26.75,62,-33,1.25,.34],[29,62,-33,1.25,.34],[33.5,280,12,.9,.34]],{on:'turtle',close:true,...sand}),
+  rest('coconut',[[0,-34,-6,-.7,0],[1.9,-34,-6,-.7,0],[2.2,'hand',0,-.7,0]],{...beached,close:true,until:2.2}),held('coconut',2.2,3.15,.7),
+  go('coconut',[[3.15,'hand',0,.7,0],[3.3,56,-27,.7,0],[3.75,44,-26,.7,-1.4],[4.05,33,-6,.7,-3],[7.1,33,-6,.7,-3],[7.4,'hand',0,.7,-6.28]],{...sand,close:true}),held('coconut',7.4,8.25,.7),
+  go('coconut',[[8.25,'hand',0,.7,0],[8.45,58,-27,.7,0],[8.8,74,-25,.7,1.2],[9.2,88,-6,.7,2.6],[9.8,96,-6,.7,3.4],[12.3,96,-6,.7,3.4],[13.1,40,-6,.7,0],[15.75,'hand',0,.7,0]],{...sand,close:true}),held('coconut',15.75,16.6,.7),
+  // On board, in front of him.
+  rest('coconut',[[16.6,'hand',0,.7,0],[16.85,78,-46,.7,0],[18.8,78,-46,.7,0],[19.1,78,-43,.7,0],[19.4,78,-46,.7,0],[22.4,250,-8,.7,0],[23.2,264,-4,.7,0],[24.9,174,-30,.7,0],[25.1,174,-30,.7,0]],{...sand,on:'plank',close:true,until:25.1}),held('coconut',25.1,26.7,.7),
+  go('coconut',[[26.7,'hand',0,.7,0],[27.2,20,-150,.7,-4],[27.8,8,-66,.7,-6],[28.4,-40,-6,.7,-9,20],[28.9,-52,-6,.7,-10]],{...sand,close:true}),
+  ...[21.2,22,22.8,23.6,24.4].map((t,i)=>pop('splash',t,[150,206,240,212,160][i],[18,32,40,36,26][i],1.1)),oops(4.2),theirs(14.1,92,-44),oops(19.2),pop('dust',27.35,-6,-3,1.5),...dizzy(28.1,29),pop('dust',13.2,64,-3,1.4)],
+ {body:[[0,0,0],[18.3,0,0],[18.8,60,-38,26],[19.1,60,-35],[19.4,60,-38],[22.4,232,0],[23.2,246,4],[24.9,156,-22],[25.4,156,-22],[26.6,60,-34],[27.3,0,0,36]],safetyLimit:120});
 
 beat('Leak test','leak_plug',
  [[0,'crouch'],[1,'high'],[2.2,'scan'],[3,'wide'],[4,'crouch'],[5.1,'high'],[6.2,'listen'],[7,'crouch'],[8.6,'offer'],[9.6,'high'],
@@ -439,20 +731,22 @@ beat('Leak test','leak_plug',
  {palm:{prop:'bucket',scale:1,angle:0},pack:14.3});
 
 beat('The heavy tug','tiny_catch',
- [[0,'windup'],[.8,'release'],[1.5,'reach'],[2.6,'windup'],[3.4,'reach'],[5.2,'windup'],[6,'reach'],[6.8,'windup'],[7.6,'wide'],[8.4,'sit'],
-  [9.4,'crouch'],[10.4,'offer'],[11.6,'high'],[12.6,'scan'],[13.4,'wide'],[14.4,'ready']],
- [[.8,'cast-line'],[1.4,'bobber'],[2.4,'rope-creak'],[2.6,'strain'],[3.4,'gasp'],[5.2,'strain'],[6,'reel-line'],[6.8,'strain'],[7.4,'line-twang'],
-  [7.9,'bonk'],[9.4,'fish-wriggle'],[10.4,'huh'],[11.6,'laugh'],[12.9,'fin'],[13.4,'gasp'],[13.6,'splash-big']],
- [{...held('rod',0,8.4,1.06,.3),id:'rod'},rest('rod',[[8.4,'hand',0,1.06,.3],[8.8,38,-13,1.06,-.36]],sand),
-  {p:'bobber',id:'float',g:'water',until:7.3,k:[[.8,70,-60,1,0],[1.4,116,30,1,0,30],[2.4,116,30,1,0],[2.6,122,36,1,0],[3.4,132,34,1,0],
-   [4.8,140,34,1,0],[5.2,126,30,1,0],[6,134,34,1,0],[6.8,112,28,1,0],[7.3,110,26,1,0]]},
-  tied('rod:top','float',.8,7.3,4),
-  go('fish',[[7.3,110,26,.45,0],[8.3,50,-5,.45,7,90],[8.9,50,-5,.45,6.6],[9.6,52,-5,.45,5.9],[10.2,20,-8,.45,6.28],[10.5,26,-54,.45,6.4]],sand),
-  held('fish',10.5,12.8,.45,.2),
-  go('fin',[[11,250,44,.8,0],[12.4,140,32,1.6,0],[13.2,120,34,1.9,0],[15.6,280,50,1,0]],{...sea,flip:1}),
-  go('fish',[[12.8,'hand',0,.45,0],[13.6,118,22,.45,5,30]]),pop('splash',13.5,118,28,1.5),oops(13.3),pop('dust',7.9,-20,-2,1.4)],
- {body:[[0,0,0],[2.6,0,0],[3.4,10,0],[4.8,30,0],[5.4,18,0],[6,30,0],[6.8,14,0],[7.4,10,0],[7.9,-26,0,16],[9.2,0,0]],
-  palm:{prop:'rod',scale:1.06,angle:.48}});
+ [[0,'windup'],[.8,'release'],[1.7,'ready'],[3.3,'pull-reach'],[4,'pull-heave'],[4.9,'pull-reach'],[5.6,'pull-heave'],[6.5,'pull-reach'],[7.3,'pull-heave'],[8.35,'lower-seat'],[8.6,'rest'],
+  [10.7,'lower-seat'],[11.5,'bend-deep'],[12.3,'offer'],[13.6,'high'],[14.9,'windup'],[15.7,'release'],[16.6,'scan'],[18,'bend'],[18.4,'lower-seat'],[19.3,'ready']],
+ [[.8,'cast-line'],[1.4,'bobber'],[2.9,'bobber'],[3.2,'gasp'],[3.4,'rope-creak'],[4,'strain'],[4.9,'reel-line'],[5.6,'strain'],[6.5,'rope-creak'],[7.3,'strain'],[8.2,'line-twang'],[8.3,'splash-big'],
+  [8.6,'bonk'],[9.4,'fish-wriggle'],[10.4,'huh'],[11.3,'fish-wriggle'],[13.6,'laugh'],[14.3,'fin'],[14.8,'gasp'],[15.7,'whoosh'],[16.5,'splash-big'],[17,'sigh']],
+ [{...held('rod',0,10.8,1.06,.55),id:'rod'},
+  // He sticks it in the sand to have his hands free.
+  rest('rod',[[10.8,'hand',0,1.06,.55],[11.3,28,-13,1.06,-.36],[18.6,28,-13,1.06,-.36],[18.9,'hand',0,1.06,-.3]],{...sand,close:true,until:18.9}),held('rod',18.9,24,1.06,.3),
+  {p:'bobber',id:'float',g:'water',until:8.3,k:[[.8,70,-60,1,0],[1.4,116,30,1,0,30],[2.8,116,30,1,0],[2.95,117,37,1,.2],[3.1,116,31,1,0],[3.3,122,37,1,0],[3.9,142,36,1,0],[4.1,142,36,1,0],[4.7,124,32,1,0],
+   [4.9,124,32,1,0],[5.4,144,37,1,0],[5.7,144,37,1,0],[6.3,122,32,1,0],[6.5,122,32,1,0],[7.1,146,38,1,0],[7.4,146,38,1,0],[8.1,112,28,1,0],[8.3,108,22,1,0]]},
+  tied('rod:top','float',.8,3.2,5),tied('rod:top','float',3.2,8.3,1),
+  go('fish',[[8.3,110,22,.45,0],[9.2,42,-5,.45,7,80],[9.9,42,-5,.45,6.6],[10.1,43,-9,.45,6],[10.3,42,-5,.45,6.4],[11.7,42,-5,.45,6.28],[12.1,'hand',0,.45,6.4]],{...sand,close:true}),
+  held('fish',12.1,15.7,.45,.2),
+  go('fin',[[12.6,250,44,.8,0],[14.2,140,32,1.6,0],[16.4,128,34,1.9,0],[19.2,290,50,1,0]],{...sea,flip:1}),
+  go('fish',[[15.7,'hand',0,.45,0],[16.5,118,22,.45,5,30]]),pop('splash',8.35,110,26,1.3),pop('splash',16.45,118,28,1.5),oops(3.15),oops(14.75),pop('dust',8.65,-14,-2,1.4)],
+ {body:[[0,0,0],[3.3,0,0],[3.9,18,0],[4.1,18,0],[4.6,7,0],[4.9,7,0],[5.4,22,0],[5.7,22,0],[6.2,8,0],[6.5,8,0],[7.1,24,0],[7.4,24,0],[8.1,6,0],[8.6,-10,0]],
+  palm:{prop:'rod',scale:1.06,angle:.48},pack:20.2});
 
 beat('Three skips','skipped_back',
  [[0,'ready'],[.6,'windup'],[1.3,'release'],[1.8,'scan'],[3.2,'high'],[4.2,'crouch'],[5,'windup'],[5.7,'release'],[6.2,'scan'],[7.4,'wide'],
@@ -503,80 +797,122 @@ beat('Crosswind supper','smoke_follows',
  {moves:[[4.2,118,1.5,1],[9.55,0,1.4]],palm:{prop:'pan',scale:.95,angle:.05},pack:15.5});
 
 beat('Coconut shade','coconut_pillow',
- [[0,'crouch'],[1.2,'strike'],[1.7,'crouch'],[2.2,'sleep'],[4.6,'high'],[5.4,'listen'],[5.8,'crouch'],[6.5,'reach'],[6.9,'crouch'],[7.6,'sleep'],[10,'high'],
-  [10.9,'scan'],[11.8,'point'],[12.8,'wide'],[13.8,'sit'],[15,'ready']],
- [[.6,'coconut'],[1.3,'sand-scratch'],[2.6,'snore'],[3.6,'crab-walk'],[4.5,'bonk'],[4.6,'gasp'],[5.4,'huh'],[6.6,'coconut-lift'],[8,'snore'],
-  [8.8,'crab-walk'],[9.9,'bonk'],[10,'grumble'],[11.2,'snore'],[12,'huh'],[13.8,'sigh']],
- [held('coconut',0,.5,.95),
-  rest('coconut',[[.5,'hand',0,.95,0],[.8,-12,-6,1,0],[3.9,-12,-6,1,0],[4.5,44,-6,1,4],[6.2,46,-6,1,4.4],[6.7,'hand',0,1,5.5],[7.1,20,-8,1,6.28],
-   [7.5,-12,-6,1,6.28,8],[9.1,-12,-6,1,6.28],[9.9,60,-6,1,11],[10.5,86,-6,1,13]],sand),
-  rest('crab',[[1.8,170,30,.7,0],[3.6,10,-3,.8,0],[4.5,64,-4,.8,0],[5,66,-4,.8,0],[6.4,130,10,.8,0],[7.6,100,-2,.8,0],[8.9,10,-3,.8,0],
-   [9.9,78,-4,.8,0],[10.6,108,-4,.8,0],[11,104,-3,.8,-.3]],{...sand,flip:1}),
-  snore(11.2,112,-20,1.8),snore(13.2,112,-20,1.8),oops(4.6),oops(10)],
- {palm:{prop:'coconut',scale:.95,angle:0}});
+ [[0,'crouch'],[1.5,'lower-seat'],[1.9,'crouch'],[2.3,'lower-seat'],[2.7,'crouch'],[3.2,'ready'],[3.8,'rest',-1],[4.8,'sleep',-1],[8.6,'wake-seat',-1],[9.4,'ready',-1],[10.1,'scan'],[11.4,'ready'],
+  [13.1,'bend-deep'],[14.1,'ready'],[14.4,'ready',-1],[15.8,'crouch',-1],[17,'ready',-1],[17.6,'rest'],[18.6,'sleep'],[22.6,'wake-seat'],[23.4,'ready'],[24.1,'rest',-1],[27.4,'ready',-1]],
+ [[1.2,'coconut'],[1.55,'sand-scratch'],[2.35,'sand-scratch'],[4,'yawn'],[5.4,'snore'],[7.3,'crab-walk'],[8.2,'coconut-roll'],[8.55,'bonk'],[8.7,'ouch'],[9.5,'huh'],[10.4,'hey'],[13.5,'coconut-lift'],[16.3,'coconut'],
+  [19,'snore'],[21.3,'crab-walk'],[22.1,'coconut-roll'],[22.55,'bonk'],[22.7,'grumble'],[24.6,'snore'],[25.8,'laugh'],[27.4,'sigh']],
+ [held('coconut',0,.9,.95),
+  rest('coconut',[[.9,'hand',0,.95,0],[1.3,40,-6,1,0],[8,40,-6,1,0],[8.9,84,-6,1,6],[13.2,84,-6,1,6],[13.7,'hand',0,1,6.28]],{...sand,close:true,until:13.7}),
+  held('coconut',13.7,16.1,1),rest('coconut',[[16.1,'hand',0,-1,0],[16.5,-40,-6,-1,0],[21.9,-40,-6,-1,0],[22.8,-84,-6,-1,-6]],{...sand,close:true}),
+  // It goes round him by the water and comes back on the other side.
+  rest('crab',[[5.4,170,40,.7,0],[7.5,62,-3,.8,0],[8,56,-3,.8,0],[8.9,104,-3,.8,0],[12.6,104,-3,.8,0],[13.4,128,0,.8,0],[15,124,14,.8,0],[19.4,-40,24,.8,0],[21.3,-68,-3,.8,0],[21.9,-56,-3,.8,0],
+   [22.8,-104,-3,.8,0],[23.4,-104,-3,.8,.3]],sand),
+  snore(24.4,-104,-20,1.6),snore(26.2,-104,-20,1.6),oops(8.7),oops(22.7)],
+ {lies:[[4.8,8.6,'pillow'],[18.6,22.6,'pillow']],moves:[[11.8,46,1],[14.4,0,1]],palm:{prop:'coconut',scale:.95,angle:0},safetyLimit:120});
 
-// ------------------------------------------------------------------ crabs and shells
-
+// He pays to get past, he pays to get back, and then he sees how one gets rich here.
 beat('A very small toll','crab_toll',
- [[0,'ready'],[1,'scan'],[2.2,'wide'],[3,'crouch'],[4,'offer'],[4.9,'crouch'],[5.8,'wave'],[9.2,'scan'],[9.8,'wide',-1],[12.2,'listen',-1],
-  [13,'crouch',-1],[14.1,'wave',-1],[15,'wide',-1],[16,'ready']],
- [[1.4,'crab-walk'],[2,'crab-pinch'],[2.2,'huh'],[3.4,'crab-pinch'],[4.6,'coin'],[5.6,'wood-drag'],[5.8,'hey'],[9.2,'whistle'],[11.6,'wood-drag'],
-  [11.8,'crab-pinch'],[12.2,'grumble'],[13.7,'coin'],[14.1,'laugh'],[15,'huh']],
- [rest('crab',[[0,90,-4,.95,0],[1.6,90,-4,.95,0],[2,90,-10,.95,.2],[2.4,90,-4,.95,0],[3,90,-4,.95,0],[3.4,90,-10,.95,-.2],[3.8,90,-4,.95,0],[11.4,90,-4,.95,0],
-   [11.8,90,-10,.95,.2],[12.2,90,-4,.95,0]],{...beached,back:[6.2,8.6]}),
-  rest('plank',[[0,58,-14,1,1.3],[5.2,58,-14,1,1.3],[5.8,50,-5,1,.34],[11.3,50,-5,1,.34],[11.7,58,-14,1,1.3],[13.9,58,-14,1,1.3],[14.4,50,-5,1,.34]],{...beached,back:[6.2,8.6]}),
-  held('shell',0,4.4,.6),held('shell',4.75,13.2,.6),rest('shell',[[4.4,'hand',0,.6,0],[4.9,76,-8,.6,3,14],[5.4,72,10,.6,6]],sand),
-  rest('shell',[[13.2,'hand',0,-.6,0],[13.7,104,-8,-.6,-4,12],[14.1,98,9,-.6,-6]],sand)],
- {moves:[[6.2,164,1],[9.9,134,.7,1]],palm:{prop:'shell',scale:.6,angle:0}});
+ [[0,'ready'],[1,'scan'],[2.2,'wide'],[3,'crouch'],[3.8,'offer'],[5.2,'wave'],[6.2,'ready'],[9.6,'bend-deep'],[10.4,'offer',-1],[12.4,'scan',-1],[13.6,'shrug-rise',-1],[14.6,'ready',-1],[15.4,'high',-1],[16.5,'wake-seat',-1],[18.6,'gaze',-1],[19.2,'ready',-1],[23.2,'scan'],[24.2,'wide'],[24.9,'crouch'],[25.5,'half-reach'],[26.2,'lower-seat'],[30.4,'high'],[31.6,'offer'],[33,'ready']],
+ [[1.4,'crab-walk'],[2,'crab-pinch'],[2.2,'huh'],[3.4,'crab-pinch'],[4.9,'shell'],[5.2,'wood-drag'],[5.4,'hey'],[9.9,'coconut-lift'],[10.6,'laugh'],[12.1,'wood-drag'],[12.3,'crab-pinch'],[12.6,'grumble'],[14.9,'crab-castanet'],[15.4,'whoosh'],[15.85,'bonk'],[16.5,'ouch'],[17.1,'coconut-roll'],[17.9,'crab-castanet'],[18.8,'wood-drag'],[19.8,'grumble'],[23.4,'crab-walk'],[24.3,'laugh'],
+  [26.8,'coin'],[28,'coin'],[29.2,'coin'],[29.6,'crab-pinch'],[30.4,'laugh']],
+ [// What it earns it wears.
+  ...carrying(rest('crab',[[0,106,-4,.95,0],[1.6,106,-4,.95,0],[2,106,-10,.95,.2],[2.4,106,-4,.95,0],[3,106,-4,.95,0],[3.4,106,-10,.95,-.2],[3.8,106,-4,.95,0],[11.9,106,-4,.95,0],
+   [12.3,106,-10,.95,.2],[12.7,106,-4,.95,0],[14.8,106,-4,.95,0],[15,106,-10,.95,.2],[15.3,106,-4,.95,0],[17.8,106,-4,.95,0],[18,106,-9,.95,-.15],[18.2,106,-4,.95,0],[29.4,106,-4,.95,0],[29.6,106,-12,.95,.2],[29.9,106,-4,.95,0]],{...beached,back:[6.2,9]}),
+   crab=>riding('shell',.6,crab,5,36,{sink:3,before:[[4.4,'hand',0,.6,0],[4.7,68,-52,.6,3]],...sand,close:true,back:[6.2,9],until:undefined})),
+  rest('plank',[[0,58,-14,1,1.3],[4.9,58,-14,1,1.3],[5.5,50,-5,1,.34],[11.8,50,-5,1,.34],[12.2,58,-14,1,1.3],[18.6,58,-14,1,1.3],[19.2,50,-5,1,.34]],{...beached,back:[6.2,9]}),
+  held('shell',0,4.4,.6),
+  // The thing he went over for, and what it costs him.
+  rest('coconut',[[0,196,-6,.9,0],[9.8,196,-6,.9,0],[10.1,'hand',0,.9,0]],{...beached,close:true,until:10.1}),held('coconut',10.1,15.85,.9),
+  rest('coconut',[[15.85,'hand',0,-.9,0],[16.4,96,8,-.9,-3,20],[17.2,88,12,-.9,-3.6],[17.9,82,13,-.9,-4]],{...sand,close:true}),
+  // Three customers of his own.
+  ...[0,1,2].flatMap(i=>[...carrying(go('crab',[[21.6+i*.3,-260-i*30,34,.6,0],[24+i*.6,-46-i*34,18,.6,0],[26+i*1.2,-46-i*34,18,.6,0],[26.5+i*1.2,14,18,.6,0],[26.8+i*1.2,14,18,.6,0],[31+i*.8,280,38,.55,0]],{...sand,flip:1}),
+     crab=>riding('shell',.45,crab,21.6+i*.3,26.5+i*1.2,{sink:3,until:26.5+i*1.2})),
+    rest('shell',[[26.5+i*1.2,14,8,.45,0],[26.75+i*1.2,22+i*13,6,.45,.4+i,6]],{...sand,close:true})]),
+  oops(2.2),oops(12.7),theirs(29.5,106,-32),pop('dust',16.5,166,-3,1.4),...dizzy(16.9,18.4)],
+ {moves:[[6.2,166,1.3],[19.8,0,1]],lies:[[16.5,18.6,'pillow']],body:[[0,0,0],[15.4,0,0],[15.85,-50,-40],[16.45,4,0,10],[19.6,4,0],[19.81,0,0]],palm:{prop:'shell',scale:.6,angle:0},safetyLimit:120});
 
+// His castle, his crown, his sign. One visitor cannot read, and when it lets go of his finger the crown has changed heads.
 beat('Keep off the castle','crab_king',
- [[0,'crouch'],[1,'strike'],[1.5,'crouch'],[2.2,'high'],[3.2,'point'],[4.2,'reach'],[5,'crouch'],[6,'wide'],[7,'listen'],[8.2,'high'],[9,'wide'],
-  [10,'crouch'],[11,'offer'],[12.2,'crouch'],[13.4,'wave'],[14.6,'ready']],
- [[.5,'bucket-sand'],[1.1,'sand-scratch'],[2.2,'laugh'],[2.8,'crab-walk'],[3.2,'hey'],[4.2,'grumble'],[5.1,'pole-plant'],[6.4,'crab-walk'],[7,'huh'],
-  [7.6,'sand-crumble'],[8.2,'gasp'],[10.2,'shell'],[11.6,'bell'],[12.2,'applause'],[13.4,'crab-castanet']],
- [held('sign',0,.5,.9,.3),rest('sign',[[.5,'hand',0,.9,.3],[.9,38,-9,.9,1.5],[5.2,38,-9,.9,1.5],[5.5,'hand',0,.9,.3],[5.9,44,-5,.95,.04]],{...sand,back:[5.9,Infinity]}),
-  rest('castle',[[0,86,-4,1,0],[7.5,86,-4,1,0],[7.7,86,-4,1.02,.03],[8,86,-4,1,0]],beached),
-  rest('crab',[[1.8,220,30,.7,0],[3.4,138,-4,.85,0],[4.6,152,0,.85,0],[5.6,152,0,.85,0],[6.8,122,-4,.85,0],[7.6,86,-28.5,.8,0,18],[12.6,86,-28.5,.8,0],
-   [12.9,86,-34.5,.8,.15],[13.2,86,-28.5,.8,0],[13.5,86,-34.5,.8,-.15],[13.8,86,-28.5,.8,0]],{flip:1,rests:.6}),
-  rest('crown',[[10,'hand',0,.5,0],[10.9,'hand',0,.7,0],[11.1,26,-54,.7,0],[11.7,86,-38.5,.6,0,10],[12.6,86,-38.5,.6,0],[12.9,86,-44.5,.6,.15],[13.2,86,-38.5,.6,0],
-   [13.5,86,-44.5,.6,-.15],[13.8,86,-38.5,.6,0]]),oops(8.2)],
- {palm:{prop:'sign',scale:.9,angle:.3}});
+ [[0,'ready'],[.7,'bend-deep'],[1.9,'crouch',-1],[2.9,'bend-deep'],[3.3,'ready'],[3.6,'hammer-rebound'],[4.1,'hammer-down'],[4.7,'hammer-rebound'],[5.2,'hammer-down'],[5.8,'hammer-rebound'],[6.3,'hammer-down'],[7,'crouch',-1],
+  [7.7,'ready',-1],[10.2,'half-reach',-1],[10.9,'offer',-1],[11.4,'high',-1],[12.1,'ready',-1],[13.6,'offer'],[15,'push-brace'],[15.5,'push-lean'],[16.2,'wide'],[16.8,'ready',-1],[18,'half-reach',-1],[18.7,'high',-1],[19.2,'wide',-1],[19.7,'high',-1],
+  [20.2,'wide',-1],[20.7,'high',-1],[21.2,'wide',-1],[21.7,'high',-1],[22.3,'lower-seat',-1],[22.7,'rest',-1],[24.4,'scratch-head',-1],[25.6,'ready',-1],[26.4,'bend-deep',-1],[27.4,'ready',-1],[28,'bend-deep',-1],[29.2,'ready'],[31.2,'rest',-1],[34,'ready']],
+ [[1.1,'wood-drag'],[2.4,'wood-thump'],[4.15,'hammer'],[5.25,'hammer'],[6.35,'hammer'],[7.4,'wood-thump'],[10.8,'bell'],[11.5,'laugh'],[12.6,'crab-walk'],[13.6,'hey'],[14.6,'crab-walk'],[15.2,'grumble'],[16.2,'gasp'],[17.2,'sand-crumble'],
+  [18.4,'crab-pinch'],[18.7,'ouch'],[19.7,'ouch'],[20.7,'ouch'],[21.7,'whoosh'],[22.3,'bonk'],[22.6,'bell'],[23.4,'crab-castanet'],[24.4,'huh'],[25.7,'gull-land'],[26.4,'sigh'],[27.2,'bird'],[29.4,'crab-pinch'],[31.2,'sigh'],[32,'crab-castanet']],
+ [held('sign',0,1,.95,.1),
+  rest('sign',[[1,'hand',0,.95,.1],[1.4,44,-21,.95,.05],[4.1,44,-21,.95,.05],[4.18,44,-15.5,.95,.02],[5.2,44,-15.5,.95,.02],[5.28,44,-10,.95,.05],[6.3,44,-10,.95,.05],[6.38,44,-5,.95,.03]],{...sand,close:true}),
+  {p:'hammer',...beached,close:true,k:[[0,-40,-3,-1,.2],[2.2,-40,-3,-1,.2],[2.5,'hand',0,-1,0]],until:2.5},held('hammer',2.5,7.3,1,.1),
+  rest('hammer',[[7.3,'hand',0,-1,0],[7.6,-40,-3,-1,.2]],{...sand,close:true}),
+  rest('castle',[[0,-136,-4,1.15,0],[17.3,-136,-4,1.15,0],[17.4,-136,-4,1.15,.03],[17.6,-136,-4,1.15,0]],{...beached,close:true}),
+  go('crown',[[0,-135,-35.5,-.92,0],[10.4,-135,-35.5,-.92,0],[10.75,'hand',0,-.92,0]],{pre:true,on:'castle',close:true}),held('crown',10.75,11.2,.92),worn('crown',11.2,21.9,.92),
+  {on:['castle','crab'],...rest('crown',[[21.9,'head',0,-.92,0],[22.7,-136,-46,-.92,6.28,44],[23.2,-136,-46,-.92,6.28],[23.4,-136,-52,-.92,6.43],[23.7,-136,-46,-.92,6.28],[23.9,-136,-52,-.92,6.13],[24.2,-136,-46,-.92,6.28],[27,-136,-46,-.92,6.28],[27.2,-136,-52,-.92,6.43],[27.5,-136,-46,-.92,6.28],
+   [29.3,-136,-46,-.92,6.28],[29.5,-136,-53,-.92,6.5],[29.8,-136,-46,-.92,6.28],[32,-136,-46,-.92,6.28],[32.2,-136,-52,-.92,6.43],[32.5,-136,-46,-.92,6.28]])},
+  {on:['castle'],...go('crab',[[11.4,240,30,.7,0],[13,96,-3,.85,0],[14.4,96,-3,.85,0],[15.2,70,14,.85,0],[16.4,10,20,.85,0],[17.2,-90,8,.85,0],[17.8,-136,-34,.85,0,10],[18.3,-136,-34,.85,0],[18.55,'hand',0,.85,0]],{...sand,flip:1,close:true})},
+  held('crab',18.55,21.7,.85),
+  {on:['castle'],...rest('crab',[[21.7,'hand',0,.85,0],[22.4,-136,-34,.85,0,50],[23.2,-136,-34,.85,0],[23.4,-136,-40,.85,.15],[23.7,-136,-34,.85,0],[23.9,-136,-40,.85,-.15],[24.2,-136,-34,.85,0],[27,-136,-34,.85,0],[27.2,-136,-40,.85,.15],[27.5,-136,-34,.85,0],
+   [29.3,-136,-34,.85,0],[29.5,-136,-41,.85,.25],[29.8,-136,-34,.85,0],[32,-136,-34,.85,0],[32.2,-136,-40,.85,.15],[32.5,-136,-34,.85,0]],{...sand,flip:1,close:true})},
+  rest('bird',[[23.8,-380,-190,.7,0],[25.8,-190,-13,.75,0,10],[27.2,-190,-13,.75,0],[27.35,-190,-20,.75,0],[27.5,-190,-13,.75,0],[32,-190,-13,.75,0],[32.15,-190,-20,.75,0],[32.3,-190,-13,.75,0]],{rests:.45}),
+  theirs(13.1,96,-22),oops(16.3),oops(18.6),pop('dust',22.35,-76,-3,1.3),pop('dust',4.2,44,-2,.6),pop('dust',5.3,44,-2,.6),pop('dust',6.4,44,-2,.7)],
+ {moves:[[8.2,-92,1.3],[12.3,0,1.8],[16.7,-92,2],[29.2,2,1.4]],body:[[0,0,0],[18.6,0,0],[18.95,8,-12],[19.3,14,0],[19.65,4,-13],[20,-4,0],[20.35,6,-14],[20.7,14,0],[21.1,4,-13],[21.6,0,0],[21.9,4,-10],[22.3,12,0],[25.4,12,0],[26.2,0,0]],
+  palm:{prop:'sign',scale:.95,angle:.1},safetyLimit:120});
 
+// He counts them. They count on that.
 beat('Tide-line inventory','shell_count',
- [[0,'crouch'],[1,'point'],[1.6,'crouch'],[2.2,'point'],[3,'high'],[4,'listen'],[5,'crouch'],[5.8,'point'],[6.8,'listen'],[7.8,'wide'],[8.8,'crouch'],
-  [9.8,'point'],[10.6,'high'],[11.6,'wide'],[12.8,'sit'],[14.4,'ready']],
- [[.5,'shell'],[1,'coin'],[1.6,'coin'],[2.2,'coin'],[3,'laugh'],[4.4,'crab-walk'],[5.8,'coin'],[6.4,'coin'],[6.8,'huh'],[7.6,'crab-walk'],[7.8,'gasp'],
-  [9.8,'crab-pinch'],[10.2,'crab-castanet'],[10.6,'gasp'],[11,'crab-walk'],[11.6,'sigh']],
- [go('crab',[[3.8,80,0,.55,0],[6,200,28,.5,0]]),
-  go('crab',[[7.2,58,0,.55,0],[10.2,58,0,.55,0],[12.6,230,24,.5,0]]),
-  go('crab',[[9.6,36,0,.55,0],[10.6,36,0,.55,0],[13.2,210,24,.5,0]]),
-  go('shell',[[0,36,-5,.75,0],[9.6,36,-5,.75,0],[9.9,36,-12,.75,.1],[10.6,36,-12,.75,0],[13.2,210,12,.6,0]],beached),
-  go('shell',[[0,58,-5,.75,0],[7.2,58,-5,.75,0],[7.6,58,-12,.75,.1],[10.2,58,-12,.75,0],[12.6,230,12,.6,0]],beached),
-  go('shell',[[0,80,-5,.75,0],[3.8,80,-5,.75,0],[4.1,84,-12,.75,0],[6,200,18,.6,0]],beached),oops(7.8),oops(10.6)]);
+ [[0,'crouch'],[1.3,'ready'],[2.3,'crouch'],[2.9,'ready'],[3.9,'crouch'],[4.6,'high'],[5.6,'ready',-1],[6.8,'wide',-1],[7.4,'ready'],[8.4,'scan'],[9.4,'wide'],...twirl(10.2,14.2,.4,'ready'),[14.2,'wide'],[14.6,'head-down'],[16.6,'gaze'],[17.4,'ready'],[18,'wave'],[19.6,'high'],[20.4,'wide'],[21.8,'ready',-1],[23.2,'ready'],[23.8,'lower-seat'],[24.35,'rest'],[26,'gaze'],[26.6,'high'],[27.4,'wide'],[29.4,'high'],[30.4,'wide'],[31.6,'wake-seat'],[33.4,'gaze'],[34.4,'ready']],
+ [[.6,'coin'],[2.6,'coin'],[4.2,'coin'],[4.7,'laugh'],[5.4,'crab-walk'],[6.8,'huh'],[8.6,'crab-walk'],[9.4,'gasp'],[10.2,'crab-castanet'],[11.2,'crab-castanet'],[12.2,'crab-castanet'],[13.2,'crab-castanet'],[14.6,'wood-thump'],[14.8,'ouch'],[15.1,'shell-rattle'],[16.05,'shell-rattle'],[17,'shell-rattle'],[18,'laugh'],[19.4,'crab-walk'],[20.4,'huh'],[24.2,'sigh'],[25.8,'shell-rattle'],[26.6,'gasp'],[27.4,'crab-walk'],[29.4,'laugh'],[31.3,'whoosh'],[31.6,'bonk'],[31.8,'ouch'],[34.4,'laugh']],
+ [// Each of them has somebody at home, and is only a shell until it walks.
+  ...[[30,0],[88,1],[146,2]].flatMap(([x,i])=>{
+    const ring=shellRing(i*Math.PI*2/3), home=[60+Math.cos(i*Math.PI*2/3)*64,8+Math.sin(i*Math.PI*2/3)*20], off=i===2 ? 5 : 8.2;
+    const way=[...(i===2 ? [[4.6,x,8],[5,x,8],[5.4,124,30],[6.9,-26,30],[8.2,-72,26]] : [[7.8,x,8],[8.2,x,8]]),[9.5,...home],...ring.slice(1),...(i ? [[14.65+i*.8,146,0],[15+i*.9,146,-10-i*12]] : []),[15.1+i*.95,124,-3-i*12],[18.6,124,-3-i*12],...[0,1,2,3,4,5].map(n=>[19+n*.4,124+n*7,-1-i*12+(n%2?-1:0)]),[23.4,250,30-i*12]];
+    return carrying(go('crab',way.map(([t,px,py,arc])=>[t,px,py,.6,0,...(arc ? [arc] : [])]),{...sand,flip:1,close:true,...steady,back:behindHim(i*Math.PI*2/3)}),
+      crab=>riding('shell',.75,crab,off,23.4,{sink:7,back:behindHim(i*Math.PI*2/3),...beached,...steady,close:true,until:23.4,before:[[0,x,6,.75,0],[off-.01,x,6,.75,0]]}));
+  }),
+  // And so does the big one he sits down on.
+  ...(()=>{
+    const under=rest('crab',[[25.3,-60,-1,2,0],[25.7,-60,-1,2,0],[26,-60,-6,2,0],[26.6,-60,-5,2,0],[27.4,-60,-5,2,0],[28.2,-20,-7,2,.04],[29,24,-5,2,-.04],[29.8,68,-7,2,.04],[30.6,112,-5,2,-.04],[31,130,-5,2,0],[31.2,130,-9,2,.3],[31.5,130,-5,2,0],[32,130,-5,2,0],[35,214,4,2,0],[36,214,4,2,0]],{...sand,flip:1,close:true,back:[23.8,31.3]});
+    return carrying(under,crab=>riding('shell',2.4,crab,25.7,36,{sink:24,...beached,close:true,back:[23.8,31.3],until:undefined,before:[[0,-60,-16,2.4,0],[25.69,-60,-16,2.4,0]]}));
+  })(),
+  oops(6.8),oops(9.5),oops(20.4),oops(26.5),pop('dust',14.7,60,-3,1.4),pop('dust',31.6,70,-3,1.6),...dizzy(14.8,16.4),...dizzy(31.9,33.2)],
+ {moves:[[1.4,58,1.4],[3,116,1.4],[5.7,60,1],[21.8,-14,1.2]],lies:[[31.6,33.4,'pillow']],body:[[0,0,0],[23.8,0,0],[24.35,-46,-34],[25.7,-46,-34],[26,-46,-39],[26.6,-46,-38],[27.4,-46,-38],[28.2,-6,-40],[29,38,-38],[29.8,82,-40],[30.6,126,-38],[31,144,-38],[31.6,84,0,30]],safetyLimit:120});
 
+// He has houses to let. It looks at all of them, and then it looks at his hair.
 beat('The patient hermit','hermit_house',
- [[0,'crouch'],[1.2,'offer'],[2,'crouch'],[3.2,'scan'],[4.6,'wide'],[5.4,'crouch'],[6.4,'point'],[7.6,'listen'],[8.6,'high'],[9.6,'crouch'],[10.6,'wide'],
-  [11.8,'wave'],[13,'high'],[14.2,'ready']],
- [[.6,'shell'],[1.6,'crab-walk'],[2.4,'crab-pinch'],[4,'crab-walk'],[4.6,'huh'],[6.8,'crab-pinch'],[7.6,'hum'],[8.2,'crab-walk'],[8.6,'gasp'],
-  [9.2,'bucket'],[10.6,'bucket'],[11.8,'laugh'],[13,'hey']],
- [go('crab',[[.8,190,24,.65,0],[2.2,44,-3,.7,0],[4,44,-3,.7,0],[6.4,70,-3,.7,0],[7.9,72,-3,.7,0],[9,106,-3,.7,0],[10.4,108,-1,.7,0],[16,290,24,.6,0]],{flip:1}),
-  held('shell',0,.6,.8),rest('shell',[[.6,'hand',0,.8,0],[.9,42,-5,.8,0],[2.4,42,-5,.8,0],[2.6,42,-9,.8,.1],[3.6,42,-9,.8,0],[4,42,-5,.8,0]],sand),
-  rest('coconut',[[0,70,-6,.9,0],[6.6,70,-6,.9,0],[6.9,70,-10,.9,.2],[7.5,70,-10,.9,-.2],[7.9,74,-6,.9,.6]],beached),
-  go('bucket',[[0,108,-7,1,0],[8.9,108,-7,1,0],[9.2,108,-12,1,3.14],[10.4,108,-13,1,3.14],[11,118,-15,1,3.2],[11.6,132,-12,1,3.08],
-   [12.2,148,-14,1,3.2],[16,290,14,.8,3.14]],beached)],
- {palm:{prop:'shell',scale:.8,angle:0}});
+ [[0,'crouch'],[1.2,'offer'],[2,'crouch'],[3.2,'ready'],[4.05,'wide'],[4.7,'shrug-rise'],[5.5,'ready'],[6.4,'crouch'],[7.6,'wide'],[8.6,'bend-deep'],[9.6,'ready'],[10.4,'high'],[11.8,'scan'],[13,'wide'],[13.8,'ready'],[15.2,'arms-rise'],[16.6,'scan'],[17.8,'ready'],...twirl(18.6,20.4,.3),[20.4,'arms-rise'],[21.4,'shrug-rise'],[22.4,'bend-deep'],[23.4,'offer'],[24.2,'crouch'],[25.8,'high'],[27,'wave'],[29.2,'scan'],[30.4,'wide'],[31.6,'lower-seat'],[32.2,'head-down'],[34,'ready']],
+ [[.6,'shell'],[1.6,'crab-walk'],[2.4,'crab-pinch'],[3.8,'whoosh'],[4.05,'bonk'],[4.4,'ouch'],[5,'crab-walk'],[6.8,'coconut-lift'],[7.4,'coconut-roll'],[7.8,'gasp'],[8.9,'coconut'],[10.4,'hey'],[11.4,'crab-castanet'],[11.8,'huh'],[13,'crab-walk'],[14.4,'gasp'],[15.6,'hum'],[16.8,'snore'],[18.6,'whoosh'],[19.6,'whoosh'],[20.6,'crab-castanet'],[21.6,'sigh'],[22.8,'bucket'],[24.4,'bucket'],[25,'crab-walk'],[25.4,'bucket'],[25.9,'laugh'],[27.2,'crab-castanet'],[29,'crab-walk'],[30.4,'gasp'],[32.4,'sigh']],
+ [go('crab',[[.8,190,24,.65,0],[2.2,44,-3,.7,0],[3.65,44,-3,.7,0],[4.08,30,-62,.7,-.5],[4.5,44,-3,.7,0],[4.6,44,-3,.7,0],[6.2,72,-3,.7,0],[7,72,-3,.7,0],[7.4,80,-8,.7,1.8],[7.7,86,-8,.7,3.14],[8.9,86,-8,.7,3.14],[9.2,78,-14,.7,1.4],[9.5,70,-3,.7,0],[11.2,70,-3,.7,0],[11.4,70,-9,.7,.2],[11.7,70,-3,.7,0],[12.6,70,-3,.7,0],[13.3,22,-3,.7,0],[13.8,14,-34,.7,-.5],[14.3,10,-62,.7,-.4],[14.7,-2,-85,.7,0]],{...sand,flip:1,close:true}),
+  // Warm, soft and with a view.
+  go('crab',[[14.7,0,1,.7,0],[18.5,0,1,.7,0],[19,2,0,.7,.2],[19.5,-2,0,.7,-.2],[20,2,0,.7,.2],[20.5,0,1,.7,0],[24.5,0,1,.7,0]],{flip:1,over:true,close:true}),
+  held('shell',0,.6,.8),rest('shell',[[.6,'hand',0,.8,0],[.9,42,-5,.8,0],[2.4,42,-5,.8,0],[2.6,42,-9,.8,.1],[3.4,42,-9,.8,0],[3.65,42,-5,.8,0],[4.08,8,-90,.8,-3],[4.7,-58,-6,.8,-6,26],[5.1,-68,-6,.8,-6.6]],{...sand,close:true}),
+  // The coconut rolls over with it inside.
+  rest('coconut',[[0,72,-6,.9,0],[6.6,72,-6,.9,0],[6.9,72,-11,.9,.2],[7.1,74,-11,.9,-.2],[7.6,98,-6,.9,2.6],[8,108,-6,.9,3.2]],{...beached,close:true}),
+  rest('bucket',[[0,-32,-8,1,0],[22.5,-32,-8,1,0]],{...beached,close:true,until:22.5}),
+  go('bucket',[[22.5,-32,-8,1,0],[22.8,'hand',0,1,1]],{...sand,close:true}),held('bucket',22.8,24.1,1,1),
+  go('bucket',[[24.1,'hand',0,1,1],[24.4,46,-12,1,3.14],[25.1,46,-12,1,3.14],[25.3,46,-17,1,3.3],[25.5,46,-12,1,3.14],...hops(25.8,28.2,46,-13,1).map(([t,x,y,s,a])=>[t,x,y,s,3.14+a]),[28.4,46,-13,1,3.14],[29.2,40,14,1,3.14],[34.5,-250,26,.8,3.14]],{...sand,close:true}),
+  go('crab',[[24.5,0,-84,.7,0],[25,46,-4,.7,6.28,30],[25.2,46,-4,.7,6.28],...hops(25.8,28.2,46,-3,.7).map(([t,x,y,s])=>[t,x,y,s,6.28]),[28.4,46,-3,.7,6.28],[29.2,40,24,.7,6.28],[34.5,-250,36,.6,6.28]],{...sand,flip:1,close:true}),
+  // Word has got round.
+  ...[0,1,2,3].map(i=>rest('crab',[[27.6+i*.3,260+i*24,30,.6,0],[30+i*.25,66+i*32,-2,.7,0],[30.9+i*.2,66+i*32,-2,.7,0],[31.1+i*.2,66+i*32,-10,.7,.2],[31.3+i*.2,66+i*32,-2,.7,0]],{...sand,flip:1,close:true})),
+  ...[16.4,17.4].map(t=>snore(t,8,-98,1.2)),oops(7.6),oops(14.7),oops(30.3)],
+ {palm:{prop:'shell',scale:.8,angle:0},safetyLimit:120});
 
+// It whistles, so he blows it. Somebody lives in there, and has the bigger lungs.
 beat('The shell that whistles','whistling_shell',
- [[0,'crouch'],[1,'listen'],[3,'wide'],[3.8,'listen'],[5,'offer'],[5.8,'reach'],[7,'offer'],[7.9,'listen'],[8.8,'high'],[9.6,'wide'],[10.6,'crouch'],
-  [12,'scan'],[13,'wave'],[14,'ready']],
- [[1.2,'shell-whistle'],[2.2,'shell-whistle'],[3,'laugh'],[3.9,'shell-whistle'],[5.9,'blow'],[6.2,'shell-honk'],[7.2,'crab-pinch'],[7.9,'huh'],
-  [8.6,'crab-pinch'],[8.8,'ouch'],[10.4,'shell'],[11.6,'crab-walk'],[12.6,'shell-whistle'],[13,'laugh']],
- [held('crab',7,8.98,-.5,0,[7,-8]),
-  go('crab',[[8.98,28,-84,.5,0],[9.6,40,0,.6,0],[10.4,40,0,.6,0],[11.4,40,1,.6,0],[16,220,32,.5,0]],{flip:1}),
-  go('shell',[[0,24,-5,.9,0],[.5,'hand',0,.9,0]],beached),held('shell',.5,9.6,.95),
-  go('shell',[[9.6,'hand',0,.95,0],[10.4,40,-6,.95,3,10],[11.4,40,-8,.95,6.28],[16,220,24,.7,6.28]]),
-  song(1.2,-2,-84,28,-124),song(2.2,-2,-84,-30,-122,-.2),song(3.9,-2,-84,28,-124),song(12.6,80,-20,90,-60),
-  go('puff',[[6.2,60,-54,.4,0],[7,104,-64,1,0]],{fade:[6.5,7]}),oops(8.85)]);
+ [[0,'crouch'],[.7,'listen'],[2.9,'wide'],[3.7,'call'],[4.6,'high'],[5.6,'arms-rise'],[6.3,'call'],[7.3,'scan'],[8.2,'wide'],[9.6,'high'],[10.2,'arms-rise'],[10.8,'call'],[12.6,'offer'],[14,'wide'],[14.4,'wake-seat'],[17,'wake-seat'],[17.6,'high'],[18.1,'wide',-1],[18.6,'high',-1],[19.1,'wide'],[19.6,'high'],[20.1,'wide',-1],
+  [20.6,'high',-1],[21.1,'wide'],[21.6,'high'],[22.2,'ready'],[23.6,'scan'],[25,'high'],[25.6,'ready'],[26.4,'wave'],[28.4,'ready']],
+ [[1,'shell-whistle'],[2,'shell-whistle'],[2.9,'laugh'],[3.8,'shell-honk'],[4.7,'laugh'],[6.4,'shell-honk'],[7,'falling'],[7.8,'bonk-far'],[8.3,'gasp'],[8.8,'gull-alarm'],[10.9,'shell-honk'],[11.4,'shell-honk'],[11.9,'shell-honk'],[12.7,'huh'],[13.6,'crab-castanet'],[14,'ship'],[14.1,'whoosh'],[14.45,'bonk'],[15.4,'crab-walk'],[17.1,'crab-pinch'],[17.3,'ouch'],
+  [18.6,'ouch'],[19.6,'ouch'],[20.6,'ouch'],[21.8,'whoosh'],[22.6,'grumble'],[23.4,'shell'],[24.2,'shell-whistle'],[24.9,'ship'],[25.1,'gasp'],[26.4,'laugh'],[26.8,'shell-whistle']],
+ [go('shell',[[0,40,-6,.95,0],[.35,40,-6,.95,0],[.65,'hand',0,.95,0]],{...beached,close:true}),held('shell',.65,14,.95),
+  rest('shell',[[14,'hand',0,.95,0],[14.3,44,-64,.95,0],[14.75,44,-8,.95,0],[23.2,44,-8,.95,0],[23.4,44,-11,.95,.12],[23.6,44,-9,.95,0],[24.7,62,-10,.95,0],[24.9,62,-10,.95,-.2],[25.1,62,-10,.95,0],[25.8,62,-10,.95,0],[30,260,24,.75,0]],{...sand,close:true}),
+  song(1,-2,-84,28,-124),song(2,-2,-84,-30,-122,-.2),song(24.2,66,-24,84,-66),song(26.9,96,-20,110,-62),
+  blown(3.8,20,-66,60,-72,.7),blown(6.4,20,-66,96,-80,1.2),...[10.9,11.4,11.9].flatMap((t,i)=>[blown(t,20,-66,110+i*20,-84,1.5),blown(t+.12,20,-66,100+i*20,-56,1.2)]),
+  // Down comes a gull that happened to pass.
+  go('bird',[[5.9,-300,-210,.75,0],[7,96,-190,.75,0],[7.8,112,-13,.75,6.28],[8.9,112,-13,.75,6.28],[10.4,460,-220,.6,6.28]]),pop('dust',7.85,112,-3,1.1),theirs(8.1,112,-34),
+  // And this is what it sounds like when it is done properly.
+  ...[0,1,2,3].map(i=>go('puff',[[14+i*.08,30,-56-i*3,.6,0],[14.9+i*.08,-96-i*26,-90+i*22,3.4,0]],{fade:[14.4+i*.08,14.9+i*.08]})),
+  go('crab',[[14.9,44,-6,.4,0],[15.6,30,-3,.6,0],[16.7,-6,-3,.6,0],[17.1,-34,-22,.6,0,10]],{...sand,close:true}),
+  go('crab',[[17.6,12,18,.6,0],[21.8,12,18,.6,0]],{over:true}),
+  go('crab',[[21.8,14,-66,.6,0],[22.6,70,-3,.6,6.28,30],[23.1,46,-4,.6,6.28],[23.3,44,-6,.4,6.28]],{...sand,close:true}),
+  ...[0,1].map(i=>go('puff',[[24.9+i*.1,50,-20,.4,0],[25.5+i*.1,10,-44-i*12,1.5,0]],{fade:[25.1+i*.1,25.5+i*.1]})),
+  oops(12.9),oops(17.7),pop('dust',14.5,-70,-3,1.8),...dizzy(14.9,16.6)],
+ {lies:[[14.5,16.9,'pillow']],body:[[0,0,0],[14,0,0],[14.5,-62,0,34],[17.4,-62,0],[17.9,-56,-9],[18.2,-50,0],[18.7,-44,-10],[19,-38,0],[19.5,-30,-12],[19.8,-24,0],[20.3,-16,-12],[20.6,-10,0],[21.1,-4,-10],[21.4,0,0],[25,0,0],[25.2,-4,-14],[25.5,-6,0],[26.3,-6,0],[26.8,0,0]],safetyLimit:120});
 
 beat('Tide takes the shell','tide_returns',
  [[0,'ready'],[.8,'windup'],[1.5,'release'],[2,'scan'],[3.6,'wide'],[4.4,'crouch'],[5.4,'windup'],[6.1,'release'],[6.6,'scan'],[8.2,'wide'],
@@ -593,19 +929,25 @@ beat('Tide takes the shell','tide_returns',
   pop('splash',2.18,110,34,.8),pop('splash',6.78,140,38,.8)],
  {palm:{prop:'shell',scale:.82,angle:0}});
 
+// Letters by coconut, sent off with both feet. The answer weighs more than he does.
 beat('Coconut post','coconut_post',
- [[0,'ready'],[.7,'windup'],[1.5,'release'],[2,'scan'],[3.2,'listen'],[4.4,'scan'],[5,'high'],[5.6,'crouch'],[6.6,'windup'],[7.3,'release'],
-  [7.8,'wide'],[8.9,'scan'],[9.8,'high'],[10.4,'wide'],[11.4,'sleep'],[13,'wide'],[14.2,'ready']],
- [[1.5,'strain'],[1.7,'whoosh'],[3.1,'bonk-far'],[3.2,'huh'],[4.3,'whoosh'],[5.05,'bonk'],[5.15,'ouch'],[7.3,'strain'],[7.5,'whoosh'],[8.8,'bonk-far'],
-  [9.5,'whoosh'],[10.1,'coconut'],[10.4,'gasp'],[10.5,'coconut'],[10.9,'coconut'],[11.35,'bonk'],[13,'grumble']],
- [held('coconut',0,1.5,.9),
-  go('coconut',[[1.5,'hand',0,.9,0],[2.9,330,-150,.2,8,60]]),
-  go('coconut',[[4,330,-160,.2,0],[5.05,0,-86,.9,-8,60],[5.6,30,-6,.9,-11,10],[6,30,-6,.9,-12],[6.5,'hand',0,.9,-12.57]]),
-  held('coconut',6.5,7.3,.9),go('coconut',[[7.3,'hand',0,.9,0],[8.6,340,-160,.2,8,60]]),
-  ...[0,1,2,3].map(i=>rest('coconut',[[9.3+i*.35,340,-170,.2,0],[10.1+i*.4,i===3?0:52+i*24,i===3?-86:-6,.9,-8,70],[10.6+i*.4,i===3?28:58+i*24,-6,.9,-10,i===3?14:6]],sand)),
-  go('star',[[11.5,-12,-70,.35,0],[12.2,18,-76,.35,3],[12.9,-12,-70,.35,6]]),go('star',[[11.5,16,-76,.35,0],[12.2,-14,-70,.35,3],[12.9,16,-76,.35,6]]),
-  oops(5.1),oops(10.4)],
- {palm:{prop:'coconut',scale:.9,angle:0}});
+ [[0,'ready'],[1.2,'offer'],[2.4,'ready'],[3.2,'crouch'],[4,'high'],[4.55,'wide'],[5.4,'scan'],[6.6,'wave'],[7.8,'scan'],[8.5,'lower-seat'],[9,'head-down'],[10.6,'bend-deep',-1],[11.8,'ready',-1],[12.4,'offer'],[13.4,'ready'],[14,'crouch'],[14.8,'high'],[15.6,'wide'],[16.4,'high'],[17.4,'scan'],[18.4,'arms-rise'],[18.8,'high'],[19.5,'wide'],[20,'wake-seat'],[22.4,'gaze'],[23.6,'cupped'],[27.2,'ready'],[27.8,'high'],[29.2,'wave'],[30.4,'scan'],[31.2,'ready'],[32,'wide'],[32.8,'lower-seat'],[33.4,'rest'],[34.6,'ready']],
+ [[2.1,'coconut'],[4,'strain'],[4.5,'wood-thump'],[4.7,'whoosh'],[6,'bonk-far'],[6.6,'laugh'],[7.6,'falling'],[8.4,'bonk'],[8.7,'ouch'],[13.1,'coconut'],[14.8,'strain'],[15.5,'wood-thump'],[15.7,'whoosh'],[16.6,'laugh'],[17.2,'falling'],[18.2,'gasp'],[18.6,'crash'],[18.8,'gasp'],[20,'wood-thump'],[20.2,'ouch'],[23.2,'paper'],[25,'hum'],[27.8,'laugh'],[29.4,'falling'],[31,'coconut'],[31.3,'coconut'],[31.6,'coconut'],[32.1,'laugh'],[32.7,'bonk'],[33.5,'grumble']],
+ [rest('pebble',[[0,54,-4,1,0]],{...beached,close:true}),
+  // Up on his side for as long as the letter lies on the other.
+  rest('plank',[[0,54,-15,1.5,.56],[4.5,54,-15,1.5,.56],[4.62,54,-15,1.5,.12],[12.95,54,-15,1.5,.12],[13.1,54,-15,1.5,.56],[15.5,54,-15,1.5,.56],[15.62,54,-15,1.5,.12],[18.6,54,-15,1.5,.12],[18.72,54,-15,1.5,.56]],{...beached,close:true}),
+  held('coconut',0,1.7,.9),
+  go('coconut',[[1.7,'hand',0,.9,0],[2.1,78,-21,.9,1.5,14],[4.5,78,-21,.9,1.5],[5.9,340,-190,.2,9,110]],{...sand,on:'plank',close:true}),
+  rest('coconut',[[7.4,330,-200,-.5,0],[8.4,-1,-91,-.9,1.2],[9,-30,-6,-.9,5,22],[9.3,-34,-6,-.9,4.6],[11.2,-34,-6,-.9,4.6],[11.5,'hand',0,-.9,6.28]],{...sand,close:true,until:11.5}),held('coconut',11.5,12.7,.9),
+  go('coconut',[[12.7,'hand',0,.9,0],[13.1,78,-21,.9,1.5,14],[15.5,78,-21,.9,1.5],[16.6,350,-240,.2,9,130]],{...sand,on:'plank',close:true}),
+  // The answer.
+  rest('coconut',[[17,330,-260,.5,0],[18.6,78,-28,2.4,6,30],[19,104,-15,2.4,7.2,10],[19.6,122,-15,2.4,8]],{...sand,close:true}),
+  go('paper',[[20.4,120,-280,.8,0],[21,60,-226,.8,.5],[21.6,104,-176,.8,-.4],[22.2,44,-126,.8,.5],[22.8,66,-84,.8,-.3],[23.6,'hand',0,.8,0]],steady),held('paper',23.6,99,.8),
+  ...[24.6,25.4,26.2].map((t,i)=>love(t,-34+i*10,-72)),
+  ...[[31,-104],[31.3,8],[31.6,-86]].map(([down,x])=>rest('coconut',[[down-1.2,300,-230,.3,0],[down,x,-6,.9,-8,60],[down+.3,x*1.04,-6,.9,-9,8]],{...sand,close:true})),
+  knocked('coconut',31.5,32.7,[-36,-91],[-70,.9],[300,-230]),
+  oops(8.5),oops(18.1),oops(30.5),pop('dust',4.6,30,-3,1),pop('dust',15.6,30,-3,1.3),pop('dust',18.7,80,-3,2),pop('dust',20,-34,-3,1.8),...dizzy(8.9,10.2),...dizzy(20.5,22)],
+ {lies:[[20,22.4,'pillow']],body:[[0,0,0],[4,0,0],[4.5,30,-13,40],[5.3,30,-13],[5.6,0,0,8],[14.8,0,0],[15.5,30,-13,70],[18.6,30,-13],[19.3,-6,-150],[20,-36,0],[36,-36,0]],palm:{prop:'coconut',scale:.9,angle:0},takes:{prop:'paper',scale:.8},pack:35.8,safetyLimit:120});
 
 // ------------------------------------------------------------------ reading and rest
 
@@ -720,30 +1062,30 @@ beat('Weather report','private_rain',
  {moves:[[4.6,104,1.6],[8.7,-2,1.7]],palm:{prop:'radio',scale:.9,angle:0}});
 
 beat('Radio static','crab_antenna',
- [[0,'crouch'],[1,'listen'],[2,'crouch'],[2.6,'strike'],[3.2,'listen'],[4.2,'wide'],[5,'scan'],[5.8,'listen'],[7.4,'wide'],[8.2,'crouch',-1],[9.2,'offer'],
-  [10,'high'],[10.7,'wide'],[11.3,'high'],[12,'wide'],[12.8,'crouch'],[14.2,'ready']],
- [[.6,'radio-static'],[1.4,'radio-static'],[2.65,'bonk'],[3.2,'radio-static'],[4.2,'grumble'],[4.8,'crab-walk'],[5.5,'radio-melody'],[6,'gasp'],
-  [7.1,'radio-static'],[7.4,'huh'],[8.6,'shell'],[9.4,'crab-walk'],[9.8,'radio-melody'],[10.6,'crab-castanet'],[11.2,'radio-melody'],[12,'laugh']],
- [held('radio',0,.6,.9),rest('radio',[[.6,'hand',0,.9,0],[.9,46,-6,1,0],[2.6,46,-6,1,0],[2.7,46,-8,1,.12],[2.9,46,-6,1,0],[9.8,46,-6,1,0],[10.3,46,-6,1,.07],
-   [10.8,46,-6,1,-.07],[11.3,46,-6,1,.07],[11.8,46,-6,1,-.07],[12.3,46,-6,1,0]],sand),
-  go('crab',[[3.6,200,28,.7,0],[5.1,62,-4,.8,0],[5.5,44,-14.5,.75,0,10],[6.8,44,-14.5,.75,0],[7.2,90,-4,.8,0,10],[8.8,90,-4,.8,0],[9.6,44,-14.5,.75,0,14],
-   [10.2,44,-19,.75,.2],[10.7,44,-14.5,.75,-.2],[11.2,44,-19,.75,.2],[11.7,44,-14.5,.75,-.2],[12.4,44,-14.5,.75,0],[14.2,44,-14.5,.75,0],[14.6,80,-4,.8,0,10],[17.6,240,30,.6,0]],{flip:1,rests:1}),
-  go('shell',[[0,-36,-5,-.6,0],[8.2,-36,-5,-.6,0],[8.6,-30,-8,-.6,0],[9.2,26,-54,.6,0]],beached),held('shell',9.2,9.5,.6),
-  {on:'crab',...go('shell',[[9.5,'hand',0,.6,0],[9.9,56,-25,.4,3,10],[14.2,56,-24,.4,3],[14.6,84,-12,.4,3,10],[17.6,244,22,.3,3]])},
-  ...[5.5,6.2,9.8,10.5,11.2,12].map((t,i)=>song(t,50,-40,i%2?80:24,-104,i%2?.2:-.2)),theirs(2.7,46,-28)],
+ [[0,'crouch'],[1.2,'lower-seat'],[1.6,'crouch'],[2,'lower-seat'],[2.4,'crouch'],[3.3,'offer'],[5,'crouch'],[6.2,'ponder'],[8.4,'point'],[10,'ready'],[10.6,'crouch',-1],[11.8,'offer'],
+  [13.2,'high'],[13.9,'wide'],[14.6,'high'],[15.3,'wide'],[16,'rest'],[18.2,'ready']],
+ [[.6,'radio-static'],[1.25,'radio-tune'],[2.05,'radio-tune'],[2.6,'radio-static'],[3.8,'shell-rattle'],[4.3,'shell-rattle'],[4.7,'grumble'],[5.6,'radio-static'],[6.6,'sigh'],[7,'crab-walk'],[8.1,'radio-melody'],
+  [8.4,'gasp'],[9.6,'radio-static'],[9.9,'huh'],[11,'shell'],[12.2,'crab-walk'],[12.8,'radio-melody'],[13.4,'crab-castanet'],[14.3,'radio-melody'],[15.3,'laugh'],[16.4,'radio-melody']],
+ [held('radio',0,.5,.9),rest('radio',[[.5,'hand',0,.9,0],[.8,38,-6,1,0],[1.25,38,-6,1,0],[1.4,38,-6,1,.05],[1.6,38,-6,1,0],[2.05,38,-6,1,0],[2.2,38,-6,1,-.05],[2.4,38,-6,1,0],[2.6,38,-6,1,0],[3,'hand',0,1,0]],{...sand,close:true,until:3}),
+  held('radio',3,3.7,1),go('radio',[[3.7,'hand',0,1,0],[3.85,'hand',0,1,.3],[4,'hand',0,1,-.3],[4.15,'hand',0,1,.3],[4.3,'hand',0,1,-.3],[4.45,'hand',0,1,.3],[4.6,'hand',0,1,0],[4.9,'hand',0,1,0]],{close:true}),held('radio',4.9,5.2,1),
+  rest('radio',[[5.2,'hand',0,1,0],[5.6,38,-6,1,0],[12.8,38,-6,1,0],[13.3,38,-6,1,.07],[13.8,38,-6,1,-.07],[14.3,38,-6,1,.07],[14.8,38,-6,1,-.07],[15.3,38,-6,1,0]],{...sand,close:true}),
+  go('crab',[[5.6,200,28,.7,0],[7.5,60,-4,.8,0],[8,36,-14.5,.75,0,10],[9.3,36,-14.5,.75,0],[9.7,84,-4,.8,0,10],[12,84,-4,.8,0],[12.7,36,-14.5,.75,0,14],
+   [13.2,36,-19,.75,.2],[13.7,36,-14.5,.75,-.2],[14.2,36,-19,.75,.2],[14.7,36,-14.5,.75,-.2],[15.4,36,-14.5,.75,0],[18.6,36,-14.5,.75,0],[19,80,-4,.8,0,10],[22,240,30,.6,0]],{flip:1,rests:1}),
+  rest('shell',[[0,-34,-5,-.6,0],[10.9,-34,-5,-.6,0],[11.3,'hand',0,-.6,0]],{...beached,until:11.3}),held('shell',11.3,12.4,.6),
+  {on:'crab',...go('shell',[[12.4,'hand',0,.6,0],[12.9,48,-25,.4,3,10],[18.6,48,-24,.4,3],[19,88,-12,.4,3,10],[22,244,22,.3,3]])},
+  ...[8.1,8.8,12.8,13.6,14.4,15.2,16.2,17].map((t,i)=>song(t,44,-40,i%2?76:18,-104,i%2?.2:-.2)),oops(8.3)],
  {palm:{prop:'radio',scale:.9,angle:0}});
 
 beat('Static between songs','radio_percussion',
- [[0,'crouch'],[1,'listen'],[2.2,'wide'],[2.7,'high'],[3.2,'wide'],[3.7,'high'],[4.4,'listen'],[5.4,'crouch'],[6,'strike'],[6.4,'raise'],[6.8,'strike'],
-  [7.4,'listen'],[8.2,'wide'],[8.7,'high'],[9.2,'wide'],[9.7,'high'],[10.4,'scan'],[11.4,'crouch'],[12.6,'sit'],[14.2,'ready']],
- [[.6,'radio-tune'],[1,'radio-melody'],[2.2,'radio-melody'],[3.4,'radio-melody'],[4.3,'radio-static'],[4.6,'huh'],[6.05,'bonk'],[6.85,'bonk'],
-  [7.2,'radio-melody'],[8.2,'radio-melody'],[9.2,'radio-melody'],[10.2,'radio-static'],[10.4,'grumble'],[11.8,'antenna-click'],[12.8,'hum'],[13.4,'bird']],
- [held('radio',0,.6,.9),rest('radio',[[.6,'hand',0,.9,0],[.9,34,-6,.95,0],[6,34,-6,.95,0],[6.1,36,-4,.95,.2],[6.3,34,-6,.95,0],[6.8,34,-6,.95,0],
-   [6.9,37,-4,.95,-.22],[7.2,34,-6,.95,0]],sand),
-  ...[1,1.7,2.4,3.1,3.7,7.3,8,8.7,9.4].map((t,i)=>song(t,38,-26,i%2?72:20,-92,i%2?.2:-.2)),
-  go('bird',[[11,260,-170,.6,0],[12.8,84,-9,.75,0,14],[13.4,84,-14,.75,-.2],[13.8,84,-9,.75,0],[16.4,280,-190,.6,0]],{flip:1}),
-  song(13.4,88,-26,102,-72)],
- {body:[[0,0,0],[2.2,0,0],[2.7,6,-5],[3.2,-4,0],[3.7,6,-5],[4.2,0,0],[8.2,0,0],[8.7,7,-6],[9.2,-5,0],[9.7,7,-6],[10.2,0,0]],
+ [[0,'crouch'],[1.1,'lower-seat'],[1.6,'crouch'],[2.2,'wide'],[2.7,'high'],[3.2,'wide'],[3.7,'high'],[4.4,'listen'],[5.4,'bend'],[5.8,'rising'],[6,'lower-seat'],[6.4,'rising'],[6.7,'lower-seat'],[7.2,'ready'],
+  [8,'wide'],[8.5,'high'],[9,'wide'],[9.5,'high'],[10.2,'scratch-head'],[11.4,'crouch'],[11.8,'lower-seat'],[12.4,'crouch'],[13,'rest'],[17.2,'ready']],
+ [[.6,'radio-static'],[1.15,'radio-tune'],[1.6,'radio-melody'],[2.8,'radio-melody'],[4.3,'radio-static'],[4.6,'huh'],[6.05,'bonk'],[6.75,'bonk'],[7,'radio-melody'],[8.1,'radio-melody'],[9.2,'radio-melody'],
+  [10.1,'radio-static'],[10.6,'grumble'],[11.9,'antenna-click'],[13.2,'sigh'],[14.9,'bird'],[15.8,'bird'],[16.2,'laugh']],
+ [held('radio',0,.5,.9),rest('radio',[[.5,'hand',0,.9,0],[.8,45,-6,.95,0],[6,45,-6,.95,0],[6.1,48,-5,.95,.2],[6.3,45,-6,.95,0],[6.7,45,-6,.95,0],[6.8,49,-5,.95,.24],[7.05,45,-6,.95,0]],{...sand,close:true}),
+  ...[1.6,2.3,3,3.6,7,7.8,8.5,9.2].map((t,i)=>song(t,40,-26,i%2?74:20,-92,i%2?.2:-.2)),
+  go('bird',[[12.6,260,-170,.6,0],[14.4,86,-9,.75,0,14],[14.9,86,-9,.75,0],[15,86,-14,.75,-.2],[15.3,86,-9,.75,0],[15.8,86,-14,.75,-.2],[16.1,86,-9,.75,0],[17.6,86,-9,.75,0],[20,280,-190,.6,0]],{flip:1}),
+  song(14.9,90,-26,104,-72),song(15.8,90,-26,74,-78)],
+ {body:[[0,0,0],[2.2,0,0],[2.7,6,-5],[3.2,-4,0],[3.7,6,-5],[4.2,0,0],[8,0,0],[8.5,7,-6],[9,-5,0],[9.5,7,-6],[10,0,0]],
   palm:{prop:'radio',scale:.9,angle:0}});
 
 beat('Low brass','whale_brass',
@@ -813,25 +1155,31 @@ beat('Stranded jelly','jelly_rescue',
    [12.6,150+i*26,-44-i%2*20,.8,0],[15.4,190+i*40,-150,.5,0]],{...lit,fade:[14.6,15.4]})),
   love(11.4,190,-90),oops(1.6)],
  {moves:[[4.5,90,1.4]],palm:{prop:'bucket',scale:.95,angle:0},pack:14.4});
-// The line is his own work: two poles the tide left, and a washing day that ends badly.
+// Two poles the tide left, and a washing day. The wind takes what hangs on the line, and that is him.
 beat('Drying day','drying_day',
- [[0,'crouch'],[1,'reach'],[1.7,'high'],[3.7,'crouch'],[4.45,'reach'],[5.3,'wide'],[7.3,'reach'],[8.2,'high'],[9,'wide'],[10,'scan'],[10.9,'reach'],
-  [11.7,'high'],[12.5,'wide'],[13.7,'listen'],[14.6,'high'],[15.6,'ready']],
- [[.3,'wood-drag'],[1.6,'pole-plant'],[2,'hum'],[4,'wood-drag'],[5.1,'pole-plant'],[5.5,'rope-creak'],[7.5,'cloth-snap'],[7.9,'pin-click'],[8.3,'laugh'],
-  [9.7,'wind-gust'],[10.6,'line-twang'],[10.9,'gasp'],[11.5,'cloth-snap'],[12.6,'grumble'],[13.5,'ghost'],[14.7,'cloth-catch']],
+ [[0,'crouch'],[1,'reach'],[1.7,'high'],[3.7,'crouch'],[4.45,'reach'],[5.3,'wide'],[7.3,'reach'],[8.2,'high'],[9,'wide'],[9.8,'scan'],[10.5,'high'],[16.6,'wide'],[18.6,'wake-seat'],[22.2,'wake-seat'],[22.8,'ready'],[23.2,'bend-deep'],[24.3,'half-reach'],[25.2,'offer'],[25.6,'half-reach'],[26.8,'ready'],[28.4,'shrug-rise'],[29.5,'scan'],[30.1,'offer'],[31.2,'ready']],
+ [[.3,'wood-drag'],[1.6,'pole-plant'],[2,'hum'],[4,'wood-drag'],[5.1,'pole-plant'],[5.5,'rope-creak'],[7.5,'cloth-snap'],[7.9,'pin-click'],[8.3,'laugh'],[9.6,'wind-gust'],[10,'huh'],[10.5,'cloth-snap'],[10.8,'gasp'],[11.4,'wind-gust'],[12,'rope-creak'],[12.8,'laugh'],[13.4,'rope-creak'],[14.2,'wind-gust'],[14.8,'gasp'],[15.6,'rope-creak'],
+  [16.5,'line-twang'],[16.8,'whoosh'],[18.6,'bonk'],[18.9,'ouch'],[20.6,'cloth-snap'],[21.2,'drip'],[22.3,'huh'],[24.6,'pour'],[25.8,'pour'],[27,'cloth-catch'],[27.6,'drip'],[28.2,'drip'],[28.5,'sigh']],
  [{...worn('cloth',0,7.35,.62),as:'head-scarf'},
   // He lifts each pole off the sand, gets it upright and rams it in. The line comes along from the first to the second.
-  ...[['near',36,0,.5],['far',116,80,3.95]].map(([id,x,from,at])=>rest('flagpole',[[0,x,-4,1.55,1.5],[at,x,-4,1.55,1.5],[at+.6,from+40,-15,1.55,.2],[at+.85,from+40,-17,1.55,0],[at+1.1,from+40,-3,1.55,0],
-    ...(id==='near' ? [[10.5,from+40,-3,1.55,0],[10.8,from+40,-3,1.55,-.12]] : [[10.4,from+40,-3,1.55,0],[10.9,from+40,-4,1.55,1.5]])],{...beached,back:true,close:true,id})),
+  ...[['near',36,0,.5],['far',116,80,3.95]].map(([id,x,from,at])=>rest('flagpole',[[0,x,-4,1.55,1.5],[at,x,-4,1.55,1.5],[at+.6,from+40,-15,1.55,.2],[at+.85,from+40,-17,1.55,0],[at+1.1,from+40,-3,1.55,0],[11,from+40,-3,1.55,0],
+    ...[11.8,12.6,13.4,14.2,15,15.8].map((t,i)=>[t,from+40,-3,1.55,(i%2?.05:.14)*(id==='near' ? 1 : -1)]),
+    ...(id==='near' ? [[16.4,from+40,-3,1.55,.16],[16.7,from+40,-3,1.55,-.12]] : [[16.4,from+40,-3,1.55,-.16],[17,from+40,-4,1.55,1.5]])],{...beached,back:true,close:true,id})),
   {...tied('near:top','hand',2,5.3,5,'#8d7147'),back:true},
   {...tied('near:top','far:top',5.3,10.9,7,'#8d7147'),back:true},
-  {...tied('near:top',[92,-2],10.9,99,3,'#8d7147'),back:true},
+  {...tied('near:top','hand',10.9,16.5,0,'#5b452b'),back:true},{...tied('hand','far:top',10.9,16.5,0,'#5b452b'),back:true},
+  {...tied('near:top','far',17,99,3,'#8d7147'),back:true},
   held('cloth',7.35,7.8,.85,.1),
-  go('cloth',[[7.8,'hand',0,.85,.1],[8.1,89,-54,.87,-.15],[9.6,89,-54,.87,-.15],[10,91,-56,.87,-.5],[10.5,90,-55,.87,.1],[11.1,120,-112,1,-1.2],
-    [11.8,70,-128,1,-.4],[12.4,'head',10,1,0]]),
-  {...worn('cloth',12.4,14.6,1),as:'cloth-over'},
-  held('cloth',14.6,19,.85,.1),oops(10.8)],
- {moves:[[2.3,80,1.4],[5.9,48,1.2,1]],palm:{prop:'cloth',scale:.85,angle:.16},pack:15.6});
+  go('cloth',[[7.8,'hand',0,.85,.1],[8.1,96,-54,.87,-.15],[9.5,96,-54,.87,-.15],[9.8,99,-57,.87,-.5],[10.1,96,-55,.87,-.1],[10.4,100,-58,.87,-.7],[11.2,190,-150,.9,-2],[12.4,520,-210,.7,-5]]),
+  ...[[9.5,1.2],[10.6,1.7],[12,2.1],[13.4,2.3],[14.8,2.3]].map(([t,size])=>go('dust',[[t,-300,-5,size*1.4,0],[t+1.5,360,-12,size*2.1,0]],steady)),
+  go('paper',[[11.6,-300,-90,.8,0],[13.2,480,-130,.8,9]],steady),go('bird',[[13.9,-300,-150,.7,.3],[16,480,-190,.7,-.2]],{...steady,flip:1}),
+  // It has been to sea in the meantime.
+  go('cloth',[[19.4,300,-220,.8,0],[20.6,-40,-64,.85,-3],[21,-70,-5,.85,-3.1],[23.6,-70,-5,.85,-3.1],[24,'hand',0,.85,-3.1]],{...sand,close:true}),held('cloth',24,26.9,.85,.1),
+  ...[24.6,24.9,25.2,25.8,26.15].flatMap((t,i)=>[-6,0,6].map((dx,n)=>go('drop',[[t+n*.07,-34+dx,-50,.9,0],[t+.4+n*.07,-34+dx,-3,1.2,0]]))),
+  {...worn('cloth',26.9,30.1,.62),as:'head-scarf'},held('cloth',30.1,99,.85,.16),...[27.6,28.2,28.9].map((t,i)=>go('drop',[[t,-66+i*6,-60,.8,0],[t+.42,-66+i*6,-3,1.1,0]])),
+  oops(10.7),oops(16.7),pop('dust',18.65,-66,-3,2),...dizzy(19,20.4)],
+ {moves:[[2.3,80,1.4],[5.9,48,1.2,1]],lies:[[18.6,22.1,'pillow']],
+  body:[[0,0,0],[10.9,0,0],[11.4,2,-12],[11.8,8,-34],[12.6,-8,-58],[13.4,12,-40],[14.2,-10,-70],[15,14,-46],[15.8,-10,-80],[16.45,4,-66],[17.1,-24,-118],[17.8,-74,-96],[18.3,-104,-34],[18.6,-112,0]],palm:{prop:'cloth',scale:.85,angle:.16},pack:31.8,safetyLimit:120});
 
 // ------------------------------------------------------------------ holidays
 
@@ -885,34 +1233,53 @@ beat('The egg with legs','egg_hunt',
   oops(7.9),love(14.2,158,-34)],
  {moves:[[2.9,72,1.4],[8.6,86,1.5]],palm:{prop:'bucket',scale:.95,angle:0}});
 
+// The ship has fireworks. He has one rocket, and it will not go off until he picks it up.
 beat('Rockets red glare','fourth_july',
- [[0,'crouch'],[1.2,'high'],[2.4,'scan'],[3.7,'high'],[4.6,'wave'],[5.8,'wide'],[7,'sit'],[8.8,'point'],[9.8,'raise'],[10.6,'sit'],[11.6,'high'],
-  [12.6,'wave'],[13.4,'high'],[14.2,'wide'],[15.4,'sit'],[16.8,'ready']],
- [[.7,'pole-plant'],[2.4,'ship'],[3.2,'whoosh'],[3.7,'boom'],[4.7,'hey'],[5.4,'boom'],[6.1,'laugh'],[7.4,'crab-walk'],[8,'boom'],[9.8,'fizz'],
-  [11,'boom'],[12.2,'boom'],[12.7,'hey'],[13.4,'boom'],[13.9,'boom'],[14.3,'applause'],[15.6,'sigh']],
- [held('flag',0,.5,.95,.1),rest('flag',[[.5,'hand',0,.95,.1],[.9,46,-5,1,0]],sand),
-  go('ship',[[1.6,320,-140,.4,0],[9,130,-140,.5,0],[17,-120,-140,.42,0]],{...steady,flip:1}),
-  rest('crab',[[6.8,190,30,.7,0],[8.6,74,-3,.8,0],[11.6,74,-3,.8,0],[12,74,-12,.8,.1],[12.4,74,-3,.8,0],[13.4,74,-12,.8,-.1],[13.8,74,-3,.8,0]],sand),
-  go('spark',[[9.8,78,-20,.4,0],[10.4,80,-24,1.2,0],[12,82,-34,1.1,0],[13.4,76,-34,1.2,0],[15.4,80,-22,.3,0]],lit),
-  ...[[3.2,220,-150],[4.9,180,-150],[7.5,130,-150],[10.5,70,-150],[12.9,20,-150]].map(([t,x,y],i)=>
-    go('spark',[[t,x,y,.4,0],[t+.5,x+(i%2?14:-12),y-86,.8,0]],lit)),
-  ...[[3.7,208,-240,2.4],[5.4,194,-236,2.7],[8,118,-244,2.5],[11,84,-240,2.9],[12.2,180,-228,2.2],[13.4,8,-236,3.2],[13.9,-80,-222,2.6],[14.3,110,-250,3]]
-    .map(([t,x,y,size],i)=>go('burst',[[t,x,y,.3,0],[t+.8,x,y,size,i%2?-.3:.3],[t+1.6,x,y+10,size*1.15,i%2?-.4:.4]],{...lit,fade:[t+.7,t+1.6]}))],
- {palm:{prop:'flag',scale:.95,angle:.1}});
+ [[0,'ready'],[.7,'bend-deep',-1],[1.8,'ready'],[3.2,'scan'],[5,'high'],[5.6,'wide'],[6.2,'high'],[7.2,'offer'],[8.2,'lower-seat'],[8.6,'crouch'],[9,'lower-seat'],[9.4,'crouch'],[9.8,'lower-seat'],[10.6,'ready',-1],[11.8,'head-down',-1],[14,'wake-seat',-1],
+  [14.8,'ready'],[16.6,'bend'],[17.8,'scratch-head'],[18.6,'half-reach'],[19.7,'offer'],[21,'wave'],[25.4,'high'],[26.8,'lower-seat'],[27.2,'gaze'],[28.8,'stretch-seat'],[30.6,'gaze'],[34.4,'ready']],
+ [[1.1,'pole-plant'],[2.2,'ship'],[3.2,'whoosh'],[3.7,'boom'],[4.6,'whoosh'],[5.2,'boom'],[5.3,'hey'],[7.3,'huh'],[8.25,'shell'],[9.05,'shell'],[9.85,'shell'],[10,'fizz'],[10.7,'run'],[13,'huh'],[14.4,'sigh'],[17.9,'huh'],[19.7,'hum'],[20.6,'fizz'],
+  [21.2,'gasp'],[21.4,'whoosh'],[22.6,'whoosh'],[23.6,'gasp'],[24.6,'whoosh'],[25.8,'boom'],[26.8,'bonk'],[27,'ouch'],[28.2,'boom'],[28.8,'laugh'],[29.2,'boom'],[29.9,'boom'],[30.4,'boom'],[31,'applause'],[31.4,'boom'],[32,'boom'],[34,'sigh']],
+ [held('flag',0,1,.95,.1),rest('flag',[[1,'hand',0,-.95,-.1],[1.4,-52,-5,-1,0]],{...sand,close:true}),
+  go('ship',[[1.2,420,-140,.4,0],[8,190,-140,.5,0],[33,60,-140,.5,0],[37,-60,-140,.46,0]],{...steady,flip:1}),
+  go('rocket',[[0,112,-19,1,.08],[18.9,112,-19,1,.08],[19.3,'hand',0,1,0]],{...beached,close:true}),held('rocket',19.3,24.9,1,.1),
+  go('rocket',[[24.9,'hand',0,1,.1],[25.8,74,-300,1,.05]]),
+  held('pebble',8.2,10.5,.42),
+  ...[8.25,9.05,9.85].map(t=>pop('spark',t,98,-8,.7,.35)),
+  go('spark',[[9.9,114,-10,.4,0],[10.4,114,-11,.8,0],[11.4,114,-13,.7,0],[12.6,114,-15,.15,0]],lit),go('puff',[[12.6,114,-18,.3,0],[14,118,-44,.8,0]],{fade:[13.2,14]}),
+  ...[21.4,21.8,22.2,22.6,23,23.4,23.8,24.2,24.6].map((t,i)=>go('puff',[[t,[54,74,116,154,168,146,98,58,58][i],[-10,-50,-104,-146,-176,-196,-196,-186,-190][i]-20,.5,0],[t+1.2,[54,74,116,154,168,146,98,58,58][i]-8,[-10,-50,-104,-146,-176,-196,-196,-186,-190][i]-6,1.3,0]],{fade:[t+.3,t+1.2]})),
+  rest('crab',[[27.4,260,30,.7,0],[29.4,134,-3,.8,0],[30.8,134,-3,.8,0],[31,134,-10,.8,.2],[31.3,134,-3,.8,0],[31.6,134,-10,.8,-.2],[31.9,134,-3,.8,0],[32.2,134,-10,.8,.2],[32.5,134,-3,.8,0]],sand),
+  ...[[3.2,268,-148],[4.7,242,-148],[27.7,86,-150],[28.7,84,-150],[29.4,80,-150],[29.9,78,-150],[30.9,74,-150],[31.5,70,-150]].map(([t,x,y],i)=>go('spark',[[t,x,y,.4,0],[t+.5,x+(i%2?14:-12),y-74,.8,0]],lit)),
+  ...[[3.7,256,-224,2.2],[5.2,256,-226,2.5],[25.8,74,-292,4.4],[28.2,74,-232,2.6],[29.2,130,-226,2.4],[29.9,-20,-238,2.8],[30.4,170,-250,2.6],[31.4,60,-262,3.2],[32,-70,-236,2.6],[32.2,150,-218,2.6]]
+    .map(([t,x,y,size],i)=>go('burst',[[t,x,y,.3,0],[t+.8,x,y,size,i%2?-.3:.3],[t+1.6,x,y+10,size*1.15,i%2?-.4:.4]],{...lit,fade:[t+.7,t+1.6]})),
+  oops(21.1),pop('dust',26.85,50,-3,1.8)],
+ {moves:[[1.8,66,1],[10.7,20,1.8],[15,68,.7]],body:[[0,0,0],[21.3,0,0],[21.8,6,-34],[22.4,48,-92],[23,92,-138],[23.5,96,-166],[24,44,-186],[24.6,-14,-176],[25.2,-24,-176],[25.9,-22,-150],[26.8,-18,0]],
+  palm:{prop:'flag',scale:.95,angle:.1},safetyLimit:120});
 
+// Everybody gets a piece. Then there is one left.
 beat('Table for three','thanksgiving',
- [[0,'crouch'],[.5,'offer'],[1.2,'sit'],[2.4,'point'],[3.4,'sit'],[4.6,'scan'],[5.4,'wave'],[6.2,'crouch'],[7,'sit'],[8,'raise'],[8.8,'point'],[9.8,'sit'],
-  [11,'raise'],[11.8,'wide'],[12.8,'sit'],[14,'sleep'],[17,'ready']],
- [[.7,'pan-sizzle'],[2.4,'hum'],[4.3,'crab-walk'],[4.8,'gull-land'],[5.4,'hey'],[7.2,'shell-rattle'],[8.9,'crab-castanet'],[10.2,'gull-alarm'],
-  [11.1,'slurp'],[11.9,'laugh'],[14.4,'snore'],[15.8,'snore']],
- [held('pie',0,.75,1.2),
-  rest('plank',[[0,72,-1,1.55,.34]],beached),
-  rest('pie',[[.75,'hand',0,1.2,0],[1,76,-14,1.25,0],[17.5,76,-14,1.25,0]],{right:true,eaten:[[8.3,.13],[8.8,.25],[9.5,.38],[10.2,.5],[10.5,.75],[11.1,.88],[11.4,1]]}),
-  ...carrying(rest('crab',[[3.8,220,28,.7,0],[5.6,118,-4,.8,0],[7.2,118,-4,.8,0],[7.5,118,-11,.8,.1],[7.9,118,-4,.8,0],[17.5,118,-4,.8,0]],sand),
-    crab=>riding('shell',.7,crab,3.8,7.3,{sink:3,after:[[7.9,54,-13,.7,.3,24],[17.5,54,-13,.7,.3]]})),
-  rest('bird',[[3.8,300,-150,.7,0],[5,146,-13,.75,0,8],[9.8,146,-13,.75,0],[10.1,97,-24,.75,0],[10.5,97,-24,.75,0],[10.9,146,-13,.75,0]]),
-  love(12,76,-44),snore(14.9,116,-26),snore(15.5,146,-36)],
- {palm:{prop:'pie',scale:1.15,angle:0}});
+ [[0,'half-reach'],[.9,'crouch'],[1.4,'rest'],[3.6,'gaze'],[4.6,'wave'],[5.3,'high'],[6.2,'lower-seat'],[7.7,'cupped'],[9.6,'rest'],[11,'lower-seat'],[11.8,'cupped'],[13.6,'rest'],[15.2,'point'],[16.8,'crouch'],[17.1,'lower-seat'],[17.6,'crouch'],[18,'lower-seat'],[18.4,'crouch'],
+  [18.8,'lower-seat'],[19.2,'stretch-seat'],[20,'lower-seat'],[21.5,'gaze'],[23.6,'stretch-seat'],[25,'cupped'],[26.4,'sleep'],[31,'ready']],
+ [[.7,'pan-sizzle'],[1.6,'hum'],[3.6,'crab-walk'],[4.4,'gull-land'],[4.7,'hey'],[6.4,'shell-rattle'],[7.2,'cake-sand'],[8,'slurp'],[8.8,'slurp'],[9.8,'crab-castanet'],[10.5,'bird'],[11.4,'cake-sand'],[12.1,'slurp'],[12.8,'slurp'],[13.8,'huh'],[15.3,'hey'],
+  [16.5,'whoosh'],[17.1,'strain'],[17.5,'crab-pinch'],[18,'strain'],[18.4,'gull-alarm'],[18.9,'strain'],[19.3,'whoosh'],[20.8,'bonk'],[21.2,'ouch'],[22.4,'bird'],[23.7,'laugh'],[25.3,'slurp'],[27,'snore'],[28.6,'snore']],
+ [held('pie',0,.6,1.15),
+  rest('plank',[[0,65,-13,1.45,.34]],{...beached,close:true}),
+  go('pie',[[.6,'hand',0,1.15,0],[.95,58,-26,1.15,0],[17.1,58,-26,1.15,0],[17.35,51,-27,1.15,-.12],[17.7,67,-27,1.15,.14],[18.1,50,-27,1.15,-.14],[18.5,68,-28,1.15,.16],[18.9,52,-27,1.15,-.14],[19.15,'hand',0,1.15,0]],
+   {right:true,close:true,on:'plank',eaten:[[7.15,.25],[9.9,.38],[10.5,.5],[11.4,.75]]}),
+  {...held('pie',19.15,19.6,1.15),right:true,eaten:[[0,.75]]},go('pie-tin',[[19.6,'hand',0,1.15,0],[20.2,30,-215,1.15,-2.4],[20.8,'head',0,1.15,-Math.PI]],{close:true}),
+  // The last piece goes to the one who did not pull.
+  go('pie-slice',[[19.6,'hand',0,.9,0],[20.5,124,-9,.9,6.28,70],[20.9,124,-9,.9,6.28]],{on:'bird',fade:[20.6,20.9]}),
+  worn('pie-tin',20.8,31,1.15,-Math.PI),rest('pie-tin',[[31,'head',0,1.15,-3.14],[31.6,-44,-7,1.15,-6.28,10]],sand),
+  go('pie-slice',[[7.15,46,-23,1,0],[7.5,'hand',0,1,0]],{close:true}),held('pie-slice',7.5,8.8,1),
+  go('pie-slice',[[11.4,46,-24,1,0],[11.7,'hand',0,1,0]],{close:true}),held('pie-slice',11.7,12.8,1),
+  go('pie-slice',[[9.9,64,-25,.8,0],[10.2,97,-7,.8,.3,8],[12.6,97,-7,.8,.3]],{on:'crab',fade:[12.2,12.6]}),
+  ...shower('dust',20.85,2,-66,.4,30,14,.6),
+  ...carrying(rest('crab',[[2.8,240,28,.7,0],[5,104,3,.8,0],[6.4,104,3,.8,0],[6.7,104,-11,.8,.1],[7.1,104,3,.8,0],[9.7,104,3,.8,0],[9.9,90,3,.8,0],[10.3,104,3,.8,0],[15.6,104,3,.8,0],[17,90,3,.8,0],[17.35,84,3,.8,0],[17.7,97,3,.8,0],[18.1,83,3,.8,0],[18.5,98,3,.8,0],
+     [18.9,85,3,.8,0],[19.2,92,3,.8,0],[19.6,112,3,.8,0,12],[31,112,3,.8,0]],{...sand,close:true}),
+    crab=>riding('shell',.7,crab,2.8,6.4,{sink:3,after:[[6.9,152,-3,.7,.3,20]],until:7})),rest('shell',[[6.9,152,-3,.7,.3]],{...sand,close:true}),
+  rest('bird',[[2.6,340,-150,.7,0],[4.4,132,-13,.75,0,8],[10.3,132,-13,.75,0],[10.5,84,-33,.75,0],[10.8,84,-33,.75,0],[11.2,132,-13,.75,0],[15.6,132,-13,.75,0],[18.2,132,-13,.75,0],[18.45,72,-41,.75,0],[19.2,72,-41,.75,0],[19.7,140,-13,.75,0,16],
+   [21.4,140,-13,.75,0],[22.2,1,-68,.75,0,16],[24.2,1,-68,.75,0],[25,140,-13,.75,0,16],[32,140,-13,.75,0]],{rests:.45}),
+  oops(14),theirs(14.3,104,-24),theirs(14.6,132,-36),oops(20.9),...dizzy(21,22.1),love(24,88,-40),snore(27.4,112,-26),snore(29,140,-36)],
+ {body:[[0,0,0],[17.1,0,0],[17.35,-5,0],[17.7,7,0],[18.1,-6,0],[18.5,8,0],[18.9,-6,0],[19.2,0,0],[19.4,-10,0],[20.4,-4,0],[20.65,0,0]],palm:{prop:'pie',scale:1.15,angle:0},safetyLimit:120});
 
 beat('Secret Santa','secret_santa',
  [[0,'scan'],[.9,'crouch'],[2,'listen'],[2.8,'high'],[5,'crouch',-1],[8,'scan',-1],[9.4,'high',-1],[12.2,'crouch',-1],[13.4,'offer',-1],[14.6,'high',-1],[15.6,'wave',-1],[16.6,'ready',-1]],
@@ -959,20 +1326,28 @@ beat('Signal lost','satellite',
   go('flame',[[14.2,84,2,.3,0],[15.4,92,-62,.7,0],[17.4,150,-408,.3,0]],lit),pop('puff',14.3,70,-5,1.4,1),pop('puff',14.5,104,-5,1.5,1.1)],
  {palm:{prop:'book',scale:.9,angle:0}});
 
+// Pianos fall, that is how it is. This one is in tune, and then its stool comes.
 beat('Grand delivery','piano_drop',
- [[0,'crouch'],[1.2,'crouch',-1],[2,'high'],[2.6,'offer'],[3.6,'scan'],[4.55,'high'],[5.4,'wide'],[6.8,'crouch'],[7.8,'scan'],[8.8,'reach'],[9.5,'listen'],[10.4,'reach'],[11.1,'high'],
-  [11.5,'reach'],[12.1,'wide'],[12.5,'reach'],[13.4,'high'],[14.8,'crouch'],[15.8,'scan'],[16.6,'wide'],[18,'ready']],
- [[.3,'bucket-sand'],[1.2,'bucket-tip'],[1.7,'laugh'],[3,'falling'],[4.4,'crash'],[4.6,'piano-jangle'],[4.9,'gasp'],[5.6,'grumble'],[8.9,'piano-key'],[9.6,'huh'],
-  [10.5,'piano-run'],[11.6,'crab-castanet'],[12.5,'piano-run'],[13.5,'laugh'],[14.1,'falling'],[14.8,'wood-thump'],[15,'gasp'],[16.6,'sigh']],
- [held('bucket',0,1.5,.95),rest('bucket',[[1.5,'hand',0,.95,0],[1.8,-44,-9,.95,0]],{...sand,until:14.75}),
-  rest('bucket',[[14.75,-44,-9,.95,0],[15.3,-104,-50,.95,-4,12],[15.8,-128,-8,.95,-6.28]],sand),
-  go('castle',[[0,74,0,.5,0],[1.5,74,0,1,0],[4.4,74,0,1,0]],sand),
-  rest('piano',[[3.7,84,-400,1.15,-.3],[4.4,84,2,1.15,0],[4.55,84,-6,1.15,.06],[4.75,84,2,1.15,0]],sand),
-  ...[0,1,2,3].map(i=>pop('dust',4.4+i*.05,44+i*26,-3,1.7,1.1)),oops(4.65),
-  go('crab',[[10.8,114,-62,.5,.2],[11.2,114,-76,.8,.2],[11.6,108,-73,.8,.35],[12,119,-80,.8,.1],[12.4,108,-73,.8,.35],[12.8,119,-80,.8,.1],[13.2,114,-74,.8,.2],[14.8,114,-74,.8,.2],[15.1,114,-62,.4,.2]]),
-  ...[10.6,11.2,11.8,12.5,13.1].map((t,i)=>song(t,70,-62,60+i*18,-126-i%2*18,i%2?.3:-.3)),
-  rest('stool',[[14.2,-42,-400,1,.4],[14.8,-42,2,1,0],[14.95,-42,-8,1,-.12],[15.1,-42,2,1,0]],sand),pop('dust',14.8,-42,-3,1.3,.8),oops(14.95)],
- {palm:{prop:'bucket',scale:.95,angle:0}});
+ [[0,'bend-deep',-1],[.7,'ready'],[1.1,'crouch'],[1.4,'lower-seat'],[1.65,'crouch'],[1.9,'lower-seat'],[2.4,'crouch'],[2.9,'lower-seat'],[3.2,'bend-deep',-1],[4.1,'ready',-1],[4.4,'ready'],[4.7,'high'],[5.6,'scan'],[6.5,'wide'],[7.2,'lower-seat'],[8.7,'rest'],[9.4,'offer'],[10.2,'bend-deep',-1],[11.1,'ready'],[13.1,'reach'],[14.2,'listen'],
+  [15,'reach'],[17.2,'high'],[17.8,'reach'],[19.4,'scan'],[20.2,'wide'],[21.2,'scratch-head'],[22.7,'high'],[23.2,'lower-seat'],[23.5,'rising'],[23.9,'lower-seat'],[24.4,'rising'],[24.8,'lower-seat'],
+  [25.3,'rising'],[25.7,'lower-seat'],[26.2,'stretch-seat'],[26.8,'lower-seat'],[27.2,'rising'],[27.6,'lower-seat'],[28,'rising'],[28.4,'lower-seat'],[29.2,'stretch-seat'],[30.8,'high'],[31.6,'bend-deep'],[32.8,'ready']],
+ [[.4,'bucket'],[1.4,'sand-scratch'],[2,'sand-scratch'],[3,'sand-scratch'],[3.8,'bucket'],[4.8,'laugh'],[5.2,'falling'],[6.5,'crash'],[6.7,'piano-jangle'],[7.2,'bonk'],[8.1,'bucket'],[8.5,'gasp'],[9.6,'huh'],[10.6,'bucket'],[13.8,'piano-key'],[14.4,'huh'],[15.4,'piano-run'],[16,'piano-run'],[16.6,'crab-castanet'],[17.2,'laugh'],
+  [18.1,'piano-run'],[18.9,'falling'],[20.2,'wood-thump'],[20.4,'gasp'],[21.3,'huh'],[23.35,'piano-run'],[24.1,'piano-run'],[24.9,'piano-run'],[25.2,'gull-land'],[25.8,'piano-run'],[26.9,'piano-run'],[27.7,'piano-run'],[28.5,'piano-run'],[29.2,'piano-jangle'],
+  [29.8,'applause'],[31,'laugh']],
+ [held('bucket',0,.3,.95),go('bucket',[[.3,'hand',0,-.95,0],[.6,-50,-9,-.95,0],[3.6,-50,-9,-.95,0],[3.85,'hand',0,-.95,0]],{...sand,close:true}),held('bucket',3.85,6.6,.95),go('bucket',[[6.6,'hand',0,.95,0],[7.2,-30,-200,.95,-2],[8.1,'head',0,.95,-Math.PI]],{close:true}),worn('bucket',8.1,9.5,.95,-Math.PI),held('bucket',9.5,10.4,.95),
+  rest('bucket',[[10.4,'hand',0,-.95,0],[10.75,-78,-9,-.95,0]],{...sand,close:true}),
+  go('castle',[[0,52,-1,.55,0],[1.3,52,-1,.55,0],[1.5,52,-1,.7,0],[1.9,52,-1,.7,0],[2.1,52,-1,.85,0],[2.9,52,-1,.85,0],[3.1,52,-1,1,0],[6.5,52,-1,1,0]],{...beached,close:true}),
+  rest('piano',[[5.5,92,-460,-1.15,.3],[6.5,92,2,-1.15,0],[6.66,92,-9,-1.15,-.07],[6.9,92,2,-1.15,0],[23,92,2,-1.15,0],[23.4,92,2,-1.15,.02],[23.8,92,2,-1.15,0],[24.2,92,2,-1.15,-.02],[24.6,92,2,-1.15,0],[25,92,2,-1.15,.02],[25.4,92,2,-1.15,0],[25.8,92,2,-1.15,-.02],[26.2,92,2,-1.15,0],
+   [26.8,92,2,-1.15,.02],[27.2,92,2,-1.15,0],[27.6,92,2,-1.15,-.02],[28,92,2,-1.15,0]],{...sand,close:true}),
+  ...[0,1,2,3,4].map(i=>pop('dust',6.5+i*.05,40+i*26,-3,1.9,1.3)),...shower('dust',6.55,70,-10,.7,70,60,.9),oops(8.5),
+  go('crab',[[16.2,112,-62,.5,.2],[16.6,112,-84,.8,0],[17,105,-81,.8,.2],[17.4,118,-88,.8,0],[17.8,105,-81,.8,.2],[18.2,118,-88,.8,0],[18.6,112,-81,.8,0],[23,112,-81,.8,0],...Array.from({length:13},(_,i)=>[23.3+i*.45,i%2?105:120,i%2?-81:-90,.8,i%2?.2:-.2]),[29.2,112,-81,.8,0],[29.4,112,-92,.8,.3],[29.7,112,-81,.8,0],
+   [32.6,112,-81,.8,0],[33.1,150,-3,.8,0,20],[35.4,330,30,.7,0]],{on:'piano',rests:.6}),
+  go('bird',[[23.6,360,-190,.7,0],[25.1,86,-91,.75,0,12],[29.8,86,-91,.75,0],[31.8,-320,-210,.6,0]],{on:'piano',rests:.45}),
+  ...[15.4,15.8,16.2,16.6,18.1,18.7,...Array.from({length:14},(_,i)=>23.4+i*.42)].map((t,i)=>song(t,62+i%3*12,-50,30+i*37%110,-120-i%3*22,i%2?.3:-.3)),
+  rest('stool',[[19.2,26,-420,1,.4],[20.2,26,2,1,0],[20.35,26,-9,1,-.12],[20.5,26,2,1,0]],{...sand,close:true}),...[0,1,2].map(i=>pop('dust',20.2+i*.05,4+i*18,-3,1.4,.9)),oops(20.4)],
+ {moves:[[11.2,2,.8]],body:[[0,0,0],[6.5,0,0],[7.2,-34,0,26],[11.21,-34,0],[11.3,0,0],[12.9,0,0],[13.2,10,0],[14.2,10,0],[14.4,4,0],[14.9,4,0],[15.2,10,0],[17.2,10,0],[17.5,8,-9],[17.8,10,0],[19.3,10,0],[19.5,4,0],[19.8,4,0],[20.25,-32,0,18],[22.65,-32,0],[23.2,24,-28,30],[23.35,24,-28],[23.6,26,-30],[23.9,24,-28],[24.4,26,-30],[24.8,24,-28],[25.3,26,-30],[25.7,24,-28],
+   [27.2,26,-30],[27.6,24,-28],[28,26,-30],[28.4,24,-28],[30.4,24,-28],[30.9,-22,0,14]],
+  palm:{prop:'bucket',scale:.95,angle:0},safetyLimit:120});
 
 beat('Up periscope','periscope',
  [[0,'scan'],[1.6,'point'],[2.6,'scan'],[4.4,'crouch'],[6,'high'],[7,'scan'],[8,'listen'],[9.2,'scan',-1],[10,'crouch',-1],[11.6,'wide',-1],[12.6,'raise',-1],[13.6,'strike',-1],

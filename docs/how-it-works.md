@@ -22,6 +22,7 @@ Driftwood Days is an Electron app that Windows runs as a screen saver. Everythin
 | `scene-polish.js` | Extra business that gives the short scenes room to breathe |
 | `pastimes.js` | The long scenes, and what the island remembers |
 | `camp.js`, `quiet-time.js` | His collection, the hut, and what he does between stories |
+| `thoughts.js` | Thought bubbles, and what he sees in his dreams |
 | `sea-chest.js` | The chest that washes in, and the ways it leaves |
 | `costumes.js`, `wardrobe.js` | Costumes and how clothes are recolored |
 | `castaway-controller.js`, `locomotion.js`, `acting.js` | Walking, poses, and how he holds things |

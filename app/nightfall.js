@@ -62,6 +62,7 @@ function standingOn(world,except) {
   return all;
 }
 
+// That close he stands or squats. Sitting down there he would have his toes in the stones.
 const lightStep=40;
 // His light stands somewhere else every night, so a scene may send him right on top of it. He stops beside it.
 function clearOfLight(world,px,py,face=0) {
@@ -130,6 +131,28 @@ function bedside(s,otherwise) {
   return x<500 ? x+92 : x-80;
 }
 
+// Rain puts a fire out, any rain and any fire: the flames go in a cloud of steam, and it stays out until he sees to it.
+const dousing=.08;
+function rainedOut(world,rain) {
+  const lamp=world?.nightLight;
+  if(!(rain>dousing) || !lamp?.lit || lamp.held || !fireKinds.includes(lamp.kind)) return false;
+  lamp.lit=false;
+  lamp.drowned=true;
+  return true;
+}
+// Cooking and parties need a dry sky for as long as they last, and so do the short scenes round a fire of their own.
+const needsFire=new Set(['Catch of the day','Housewarming']), burnsWood=new Map();
+function rainsOnTheFire(title,skyTime) {
+  if(!burnsWood.has(title)) {
+    const kind=stories.get(title)?.[0];
+    burnsWood.set(title,needsFire.has(title) || ['supper','tea','crosswind_supper'].includes(kind) || Boolean(keyframedBeats.get(kind)?.some(({p})=>p==='fire' || p==='flames')));
+  }
+  if(!burnsWood.get(title)) return false;
+  const long=needsFire.has(title) ? minutesFor(title,1)*60+90 : 75;
+  for(let ahead=0;ahead<=long;ahead+=15) if(weatherAt(skyTime+ahead).rain>dousing) return true;
+  return false;
+}
+
 function eveningDarkness(s) {
   return Number.isFinite(s.skyHour) ? islandClock(s.t,s.skyHour).darkness : s.darkness;
 }
@@ -170,7 +193,7 @@ function* fetch(s,lamp,...items) {
 
 // What tonight is going to be. The dice are the scene's own, so a scene picked up again chooses the same.
 function pickNight(s,now) {
-  const world=s.world, last=world.lastNightMethod, wet=(s.rain ?? 0)>.2;
+  const world=s.world, last=world.lastNightMethod, wet=(s.rain ?? 0)>.2 || s.rainWithin(60)>dousing;
   // The first mirror ball can come two days after his first evening, and then about once a week.
   if(!world.nextDisco) world.nextDisco=now+2*86400000;
   if(!wet && now>=world.nextDisco && s.chance(.35)) {
@@ -193,8 +216,9 @@ function* eveningChore(s,ahead=0,title=s.title) {
   const looking=Math.min(ahead,480);
   const duskSoon=Number.isFinite(s.skyHour) && Array.from({length:Math.ceil(looking/60)},(_,i)=>
     islandClock(s.t+(i+1)*60,s.skyHour).darkness).some(value=>value>=.3);
+  if(old?.drowned && !old.held && (dark>=.3 || duskSoon)) {yield* mournFire(s,old);if(s.world.nightLight) return;}
   // A dawn cleanup waits until he is awake and has finished what he was doing.
-  if(old && (dark<.15 && !duskSoon || now-old.at>2400000)) yield* putAway(s,old);
+  else if(old && (dark<.15 && !duskSoon || now-old.at>2400000)) yield* putAway(s,old);
   if((dark<.3 && !duskSoon) || s.world.nightLight) return;
   s.nightBusy=true;
   const home=[s.x,s.y,s.face];
@@ -223,6 +247,29 @@ function* eveningChore(s,ahead=0,title=s.title) {
   s.nightBusy=false;
 }
 
+// The rain has had his fire. He looks at it, he looks up, and he shakes his fist at the sky. When it is dry again he gets it
+// going once more, and as long as it rains he clears it away and fetches something that rain cannot blow out.
+function* mournFire(s,lamp) {
+  s.nightBusy=true;
+  const home=[s.x,s.y,s.face];
+  yield* toLight(s,lamp);
+  yield* s.act(['wide',1.2,'gasp'],['ready',.5],['crouch',1.4,'blow'],['scratch-head',1.2,'sigh'],['ready',.4],['high',.9,'grumble'],['wide',.5],['high',.9,'grumble'],['ready',.6]);
+  if(s.rainWithin(40)<=dousing) {
+    yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
+    // Wet wood. The first ones only fizz.
+    yield* s.act(['strike',1.3],['offer',.9,'fizz'],['scratch-head',1.2,'grumble'],['strike',1.3],['crouch',1.6,'blow'],['crouch',1.4,'blow']);
+    yield* catchFire(s,lamp);
+    yield* s.stash();
+  } else {
+    yield* s.act(['crouch',1.5]);
+    takeLight(s,lamp);
+    s.world.nightLight=null;
+    yield* s.stash();
+  }
+  yield* s.go(...home);
+  s.nightBusy=false;
+}
+
 // In the morning everything goes back where it came from.
 function* putAway(s,old) {
   s.nightBusy=true;
@@ -240,7 +287,7 @@ function* putAway(s,old) {
     yield s.to(old,{lift:0},5);
     yield* fetch(s,old);
   }
-  if(fireKinds.includes(old.kind)) {
+  if(fireKinds.includes(old.kind) && !old.drowned) {
     yield* fetch(s,old,['bucket',propSize.bucket]);
     yield* s.act(['offer',1.8,'pour']);
     old.lit=false;
@@ -285,8 +332,9 @@ function* layFire(s,lamp) {
 
 function* catchFire(s,lamp) {
   lamp.lit=true;
+  delete lamp.drowned;
   s.play('fire');
-  yield* s.act(['offer',3],['gaze',2.5,'hum']);
+  yield* s.act(['offer',3],['ready',2.5,'hum']);
 }
 
 // He has rubbed sticks for long enough, and something up there has been watching.
@@ -308,7 +356,7 @@ function* fromAbove(s,lamp) {
   s.play('ufo');
   yield* s.act(['wave',s.to(ufo,{x:-90,y:40},6)]);
   s.remove(ufo);
-  yield* s.act(['offer',2.5],['gaze',2,'hum']);
+  yield* s.act(['offer',2.5],['ready',2,'hum']);
 }
 
 const lighting={
@@ -317,7 +365,7 @@ const lighting={
     yield* fetch(s,lamp,['fire-drill',propSize['fire-drill']]);
     const tries=s.choose([1,2,2,3,4]);
     for(let i=0;i<tries;i++)
-      yield* s.act(['strike',3.5,'sand-scratch'],['crouch',1.6,i ? 'blow' : ''],['ponder',1.4,i===tries-1 ? 'sigh' : 'huh']);
+      yield* s.act(['strike',3.5,'sand-scratch'],['crouch',1.6,i ? 'blow' : ''],['scratch-head',1.4,i===tries-1 ? 'sigh' : 'huh']);
     if(tries>=3 && s.chance(.15)) return yield* fromAbove(s,lamp);
     if(tries>=3 && s.chance(.5)) {
       // He gives up on the drill and gets the matches.
@@ -331,10 +379,10 @@ const lighting={
     yield* layFire(s,lamp);
     yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
     const duds=s.choose([0,1,1,2]);
-    for(let i=0;i<duds;i++) yield* s.act(['strike',1.4],['offer',1,'fizz'],['ponder',1.6,i ? 'grumble' : 'huh']);
+    for(let i=0;i<duds;i++) yield* s.act(['strike',1.4],['offer',1,'fizz'],['scratch-head',1.6,i ? 'grumble' : 'huh']);
     yield* s.act(['strike',1.4],['crouch',1.8]);
     // Some nights it only smoulders until he blows on it.
-    if(s.chance(.4)) yield* s.act(['crouch',1.6,'blow'],['ponder',1],['crouch',1.6,'blow']);
+    if(s.chance(.4)) yield* s.act(['crouch',1.6,'blow'],['scratch-head',1],['crouch',1.6,'blow']);
     yield* catchFire(s,lamp);
   },
   *gas(s,lamp) {
@@ -362,25 +410,25 @@ const lighting={
     setLight(s,lamp);
     if(s.chance(.35)) {
       // It is dry.
-      yield* s.act(['crouch',1.2],['ponder',1.6,'huh']);
+      yield* s.act(['crouch',1.2],['scratch-head',1.6,'huh']);
       yield* fetch(s,lamp,['fuel-can',propSize['fuel-can']]);
       yield* s.act(['crouch',1],['offer',2.4,'pour']);
     }
     yield* fetch(s,lamp,['matchbox',propSize.matchbox]);
-    if(s.chance(.4)) yield* s.act(['crouch',2],['reach',1.6],['ponder',1.2]); // the wick wants trimming
+    if(s.chance(.4)) yield* s.act(['crouch',2],['reach',1.6],['scratch-head',1.2]); // the wick wants trimming
     yield* s.act(['strike',1.4],['crouch',1.6]);
     lamp.lit=true;
-    yield* s.act(['offer',2],['gaze',2.5,'hum']);
+    yield* s.act(['offer',2],['ready',2.5,'hum']);
   },
   *battery(s,lamp) {
     yield* fetch(s,lamp,['flashlight',propSize.flashlight]);
-    yield* s.act(['strike',1.4],['ponder',2.2,'huh']);
+    yield* s.act(['strike',1.4],['scratch-head',2.2,'huh']);
     yield* s.act(['crouch',1.2]);
     setLight(s,lamp);
     yield* fetch(s,lamp,['batteries',propSize.batteries]);
     yield* s.act(['crouch',2],['strike',1.6]);
     s.hold(); // The batteries go inside the flashlight.
-    if(s.chance(.3)) yield* s.act(['ponder',1.8,'grumble'],['crouch',2.2],['strike',1.4]); // in backwards
+    if(s.chance(.3)) yield* s.act(['scratch-head',1.8,'grumble'],['crouch',2.2],['strike',1.4]); // in backwards
     lamp.lit=true;
     if(s.chance(.4)) {
       // A loose contact. A tap sorts it out.
@@ -389,9 +437,9 @@ const lighting={
     }
     if(s.chance(.5)) {
       // He plays the beam over the water before he leaves it pointing at the sea.
-      yield* s.act(['point',s.to(lamp,{aim:-.45},2.5)],['point',s.to(lamp,{aim:.35},3)],['gaze',s.to(lamp,{aim:0},2)]);
+      yield* s.act(['half-reach',s.to(lamp,{aim:-.45},2.5)],['half-reach',s.to(lamp,{aim:.35},3)],['ready',s.to(lamp,{aim:0},2)]);
     }
-    yield* s.act(['point',2],['gaze',3,'hum']);
+    yield* s.act(['half-reach',2],['ready',3,'hum']);
   },
   *jar(s,lamp) {
     // A little luminous seawater, returned to the shore in the morning.
@@ -405,7 +453,7 @@ const lighting={
     setLight(s,lamp);
     s.world.nightLight=lamp;
     lamp.lit=true;
-    yield* s.act(['gaze',3.5,'hum']);
+    yield* s.act(['ready',3.5,'hum']);
   },
   // He wades in to rinse his hands and the shallows light up around him.
   *plankton(s,lamp) {
@@ -505,7 +553,7 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
 
 // Every light burning tonight, as the dark (lighting.js), the shadows and the lit sides of things
 // (shadows.js) need it: where the flame is, the sand under it, how far it reaches, its color and how
-// strong it is now. A fire is wide, warm and never still, and grows when it flares; rain damps it. A
+// strong it is now. A fire is wide, warm and never still, and grows when it flares; rain puts it out. A
 // lantern behind its glass only breathes. The flashlight is cool, white and perfectly steady. The main
 // light comes first in the list.
 const nightLook={sticks:[370,[255,160,78],.95],matches:[340,[255,164,84],.92],gas:[360,[255,170,92],.94],
@@ -569,7 +617,7 @@ function nightLights(world,darkness,time,weather) {
       const flicker=fire ? fireFlicker(time) : lamp.kind==='lantern' ? .97+.03*Math.sin(time*5.1) : 1;
       const torch=lamp.kind==='battery' ? torchGeometry(lamp) : null;
       lights.push({x:torch?.lens.x ?? x,y:torch?.lens.y ?? y-12,ground,reach:reach*own*(1+flare*.4)*(fire ? .9+.1*flicker : 1),color,fire,main:true,tint:nightTint[lamp.kind],
-        strength:Math.min(.98,strength*own*flicker*(1+flare*.2))*night*(fire ? 1-.35*(weather?.rain ?? 0) : 1)});
+        strength:Math.min(.98,strength*own*flicker*(1+flare*.2))*night*(fire ? 1-.35*Math.min(1,(weather?.rain ?? 0)/dousing) : 1)});
       if(lamp.kind==='battery') {
         // The beam opens as it goes and lights whatever stands in its way.
         const {way,aim,lens}=torch;
@@ -599,9 +647,9 @@ function discoBeams(time) {
 // The front edge of the sand on the right, where the shallows glow.
 const glowingShallows=[[878,362],[888,376],[785,382],[736,386],[660,394],[601,398],[560,399]];
 
-// The ring has its own logs, so only flames go on them. Rain keeps them low.
+// The ring has its own logs, so only flames go on them. The first drops press them down, and then they are out.
 function nightFlames(ctx,x,y,level,flare,time,weather) {
-  drawProp(ctx,'flames',x,y-9,.95,0,1,time*11,1-level*(1+flare*.6)*(1-.4*(weather?.rain ?? 0)));
+  drawProp(ctx,'flames',x,y-9,.95,0,1,time*11,1-level*(1+flare*.6)*(1-.4*Math.min(1,(weather?.rain ?? 0)/dousing)));
 }
 
 // part 'light' leaves out the flames and 'flames' draws only them, so each can be laid down on its own.

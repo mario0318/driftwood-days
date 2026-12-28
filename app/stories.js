@@ -7,13 +7,16 @@ const storyPoses = {
   'grip-close':['moveDown',2], rising:['moveDown',3], 'lower-seat':['moveDown',4], 'hand-to-sand':['moveDown',5],
   'throw-pull':['moveWork',0], 'throw-through':['moveWork',1],
   'hammer-down':['moveWork',2], 'hammer-rebound':['moveWork',3], 'push-brace':['moveWork',4], 'push-lean':['moveWork',5],
+  // Hauling on a rope: fists closed, feet planted, his weight thrown back. Pushing has open hands and leans forward, so the
+  // two are never mistaken for each other. tools/bake-pull.py makes the sheet and prints its numbers.
+  'pull-reach':['movePull',0], 'pull-heave':['movePull',1],
   'nod-off':['moveRest',0], 'head-down':['moveRest',1], 'wake-seat':['moveRest',2],
   'stretch-seat':['moveRest',3], 'yawn-seat':['moveRest',4], 'scratch-head':['moveRest',5],
   'wave-out':['moveArms',2], 'wave-in':['moveArms',3], 'arms-rise':['moveArms',4], 'shrug-rise':['moveArms',5],
   reach:['hands',1], wave:['hands',2], windup:['hands',3],
   release:['hands',4], scan:['hands',5], crouch:['ground',0], sit:['ground',1],
   point:['ground',2], raise:['ground',3], strike:['ground',4], sleep:['ground',5],
-  offer:['play',4], listen:['play',5], wide:['play',1], high:['play',2],
+  offer:['play',4], listen:['play',5], call:['play',0], tree:['play',3], wide:['play',1], high:['play',2],
   // Hands on his knees: looking out, up, down, or with his eyes shut.
   rest:['ground',6], gaze:['ground',7], ponder:['ground',8], meditate:['ground',9],
   // "sit" is painted with both hands cupped around something, so with nothing in them it turns into
@@ -27,10 +30,11 @@ const storyHeads = {
   ready:[-2,-82], bend:[9,-83], 'bend-deep':[14.5,-75], 'grip-close':[7,-64], rising:[9,-70], 'lower-seat':[2,-65], 'hand-to-sand':[-8,-58.5],
   'half-reach':[-3,-83], 'brow-rise':[-5,-83], 'wave-out':[0,-82], 'wave-in':[-5,-82.5], 'arms-rise':[-5,-83], 'shrug-rise':[-5,-83],
   'throw-pull':[-6,-81], 'throw-through':[14,-78], 'hammer-down':[6,-79.5], 'hammer-rebound':[7,-78.5], 'push-brace':[11,-77], 'push-lean':[16,-76],
+  'pull-reach':[-2.4,-83.8], 'pull-heave':[-18.3,-84.8],
   'nod-off':[9,-62], 'head-down':[9,-57], 'wake-seat':[3.5,-62], 'stretch-seat':[-13,-66.5], 'yawn-seat':[-3.5,-60], 'scratch-head':[0,-74],
   reach:[14,-71], wave:[-2,-81], windup:[-10,-78], release:[13,-77], scan:[-2,-82],
   crouch:[6,-59], sit:[-4,-61], point:[2,-61], raise:[11,-60], strike:[11,-58], sleep:[2,-59],
-  offer:[-5,-83], listen:[-2,-82], wide:[-4,-82], high:[-2,-81],
+  offer:[-5,-83], listen:[-2,-82], call:[-3,-82], tree:[2,-82], wide:[-4,-82], high:[-2,-81],
   rest:[-2,-60], gaze:[-2,-60], ponder:[-2,-60], meditate:[-2,-60], cupped:[-4,-61],
 };
 
@@ -46,6 +50,7 @@ const faceAt={
   moveDown0:[13.6,-66.1,0.12], moveDown1:[16.2,-54.5,0.26], moveDown2:[10.9,-44.4,0.36], moveDown3:[15,-55.7,0.21], moveDown4:[7.8,-51.3,0.18], moveDown5:[-2.9,-47.9,0.1],
   moveArms0:[0.5,-70.4,-0.02], moveArms1:[-0.3,-71.2,-0.04], moveArms2:[5.2,-70.3,-0.06], moveArms3:[-0.4,-70.3,-0.05], moveArms4:[0,-69.5,-0.05], moveArms5:[0,-70,-0.1],
   moveWork0:[-1.3,-63.4,-0.03], moveWork1:[16.8,-63.6,0.07], moveWork2:[7,-63.7,0.19], moveWork3:[8.2,-63.3,0.17], moveWork4:[12.6,-61.3,0.17], moveWork5:[17.8,-62.4,0.12],
+  movePull0:[0.8,-65.7,0.05], movePull1:[-10.9,-67.9,-0.19],
   moveRest0:[6.8,-43,0.3], moveRest1:[5.6,-36.9,0.96,4], moveRest2:[5.9,-42.4,0.22], moveRest3:[-3.9,-45.8,-0.33], moveRest4:[1.7,-44.6,-0.14], moveRest5:[1.6,-63.9,-0.05],
   fishing0:[6,-68,0.04], fishing1:[-1.6,-61.7,-0.05], fishing2:[5.7,-68.3,-0.13], fishing3:[2,-70.1,0.04],
   front0:[.3,-69,0],
@@ -66,6 +71,7 @@ const hatFits={
   crown:{at:[0,3.2],hair:4},
   antennae:{at:[-.5,-7.2],on:[-3,-12.2]},
   bucket:{at:[0,-6.7],hair:3.4},
+  'pie-tin':{at:[0,-4.6],hair:3.4},
   // On his head like the hood of a cloak, or blown over all of it.
   'head-scarf':{at:[0,0],on:[0,0],hair:3,size:1},
   'cloth-over':{at:[0,0],on:[0,0],hair:3,size:1},
@@ -167,8 +173,6 @@ const stories = new Map([
   ['The patient hermit', ['swap', [[0,'crouch'],[1,'offer'],[2.6,'point'],[4,'wave'],[5.8,'ready']]]],
   ['Bioluminescent tide', ['glowtide', [[0,'scan'],[1.2,'crouch'],[2.4,'listen'],[4,'point'],[5.6,'offer'],[7,'ready']]]],
   ['Coconut post', ['post', [[0,'windup'],[1,'release'],[1.6,'scan'],[3,'wave'],[5,'ready']]]],
-  ['Crab gambit', ['gambit', [[0,'ready'],[.6,'crouch'],[1.3,'sit'],[3.2,'crouch'],[4,'sit'],
-    [5.7,'scan'],[6.6,'crouch'],[7.6,'sit'],[9.5,'wide'],[10.3,'crouch'],[11.15,'ready']]]],
   ['The heavy tug', ['heavy_tug', [[0,'reach'],[.55,'windup'],[1.35,'raise'],[1.8,'release'],[2.6,'crouch'],[3.5,'listen'],[5.3,'offer'],[5.9,'ready']]]],
   ['Tide lamp', ['tide_lamp', [[0,'scan'],[1.6,'crouch'],[2.5,'offer'],[3.2,'high'],[4.5,'crouch'],[5.3,'scan'],[6.0,'ready']]]],
   ['Three skips', ['skip_shell', [[0,'crouch'],[.85,'windup'],[1.75,'release'],[2.2,'scan'],[4.4,'high'],[5.3,'ready']]]],
@@ -248,10 +252,9 @@ function storyState(name,time) {
   const [dx,dy]=bodyOffsetAt(plan[0],time);
   const [book,frame]=pose;
   const [handX,handY]=grips[book][frame];
-  const lean=plan[0]==='gambit' ? 7*Math.max(
-    Math.sin(Math.PI*ease((time-3.2)/.8)),Math.sin(Math.PI*ease((time-6.6)/1.0)),
-  ) : 0;
-  return {kind:plan[0],wanted,holding,poseBegan:since,poseEnds:track[at+1]?.[0] ?? Infinity,pose,grip:[(handX+lean)*face,handY],time,elapsed,lean,face,turning,dx,dy,extra,
+  // He lies on his back, with his head where he sat down: lies:[[from,to,'pillow']] in the options of a scene.
+  const lies=beatOptions.get(plan[0])?.lies?.find(([from,to])=>time>=from && time<to), lying=lies ? {pose:lies[2]} : null;
+  return {kind:plan[0],lying,wanted,holding,poseBegan:since,poseEnds:track[at+1]?.[0] ?? Infinity,pose,grip:[handX*face,handY],time,elapsed,lean:0,face,turning,dx,dy,extra,
     sincePose:extra?.poseAge ?? time-step[0],head:storyHeads[turning ? 'ready' : poseName]};
 }
 
@@ -284,27 +287,6 @@ function drawLooseRod(ctx,scene,hand,angle,opacity) {
   if(cover) scene.drawFingers?.(ctx,cover);
 }
 
-function drawTangledLine(scene,t,x,y,hand,opacity,tip) {
-  const pull=ease((t-2.5)/1.18)*(1-ease((t-4.1)/.8));
-  const angle=.48-pull*.88+(t>5.84?Math.sin(t*16)*.16*(1-ease((t-5.84)/2)):0);
-  if(!tip) {
-    drawLooseRod(ctx,scene,hand,angle,opacity);
-  }
-  const flip=scene.flip ?? 1, held=scene.holdAt?.('rod',1.06,angle) ?? {...hand,angle};
-  const {x:tipX,y:tipY}=tip ?? rodEndAt(held.x,held.y,1.06,held.angle,flip);
-  // Wound in again as soon as he has the cloth.
-  if(t<.95 || t>7.12) return;
-  const flight=ease((t-.95)/.74);
-  const release=ease((t-5.89)/.91), wind=Math.sin(t*16)*pull*4;
-  // The hook sits in the cloth until he has it in his hand.
-  const caught=settledSprites('tangled_line').find(({p})=>p==='cloth'), cloth=t<7.12 && sampleBeatKeys(caught.k,t);
-  const snagX=cloth ? x+cloth[0] : mix(x+72,hand.x,release),snagY=cloth ? y+cloth[1]+2 : mix(y-7,hand.y+13,release);
-  const endX=mix(tipX,snagX,flight),endY=mix(tipY,snagY,flight)-Math.sin(flight*Math.PI)*22;
-  ctx.save();ctx.globalAlpha=opacity;
-  stroke([[tipX,tipY],[(tipX+endX)/2,(tipY+endY)/2+wind+release*9],[endX,endY]],'#e1e7cf',.9);
-  ctx.restore();
-}
-
 const storySounds = {
   fish_land:[[.95,'cast-line'],[1.65,'bobber'],[3.05,'bobber'],[4.65,'reel-line'],[5.2,'fish'],
     [6.1,'rod-sand'],[7.5,'fish-wriggle'],[8.42,'fish']],
@@ -327,8 +309,6 @@ const storySounds = {
   static:[[1.6,'notes'],[3.6,'crab']], gulls:[[.4,'bird'],[5.4,'bird']],
   swap:[[1,'crab'],[5,'crab']], glowtide:[[2.2,'jelly'],[3.2,'notes']],
   post:[[1.1,'coconut'],[3.8,'paper']],
-  gambit:[[1.15,'chess-wood'],[3.8,'chess-wood'],[5.4,'crab'],[6.05,'chess-shell'],
-    [7.5,'chess-wood'],[9.3,'chess-shell'],[9.85,'crab']],
   heavy_tug:[[1.4,'fish'],[2.65,'boot'],[4.0,'notes']],
   tide_lamp:[[.6,'bottle'],[3.2,'star'],[4.9,'bottle']],
   skip_shell:[[1.75,'shell'],[2.55,'skip'],[3.25,'skip'],[3.85,'skip']],
@@ -514,33 +494,7 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
   }
   if (keyframedBeats.has(kind)) {
     playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene});
-    if(kind==='tangled_line' && !scene.leftover && !glowing && Boolean(scene.lineBehind)===storyBack) drawTangledLine(scene,t,x,y,hand,opacity,scene.rodTip);
-    if(scene.leftover || storyBack) return;
-    if(kind==='crooked_mast' && !glowing) {
-      const p=at(2.4,5.2);
-      // From the top of the mast to a peg in the sand, slack at first.
-      const mast=settledSprites(kind).find(({p,k})=>p==='plank' && k), [mx,my,size,tilt]=sampleBeatKeys(mast.k,Math.max(t,mast.k[0][0])) ?? [], [tx,ty]=tiePoints.plank;
-      if(t>=2.4 && t<8.1) {
-        const top=[x+mx+(tx*Math.cos(tilt)-ty*Math.sin(tilt))*size,y+my+(tx*Math.sin(tilt)+ty*Math.cos(tilt))*size], peg=[x+mx+34,y-2];
-        stroke([top,[mix(top[0],peg[0],.5),mix(top[1],peg[1],.5)+(1-p)*9],peg],'#daccaa',1.25);
-      }
-    }
-    if(kind==='sand_reign' && !glowing && t>=4 && t<5.25) {
-      const reach=at(4,4.5)*(1-at(4.65,5.25));
-      ctx.save();ctx.globalAlpha=opacity*reach;
-      stroke([[x+4,y+18-reach*16],[x+34,y+14-reach*21],[x+62,y+18-reach*18]],'#e9fff0',2.5);
-      ctx.restore();
-    }
-    if(kind==='kite_retrieve' && !glowing && t<4.7) {
-      const flight=keyframedBeats.get(kind).find(sprite=>sprite.p==='kite');
-      const [baseX,baseY]=sampleBeatKeys(flight.k,t);
-      const [driftX,driftY]=catalogHover(scene,y+baseY,y);
-      const dx=baseX+driftX,dy=baseY+driftY;
-      const fray=at(3.35,3.9);
-      const midX=mix(hand.x,x+dx,.51),midY=mix(hand.y,y+dy,.51)+7;
-      if(t<4) stroke([[hand.x,hand.y],[midX,midY],[mix(x+dx,midX,fray),mix(y+dy,midY,fray)+fray*13]],'#e3e8c7',.85);
-      if(t>=3.35) stroke([[x+dx,y+dy],[midX+fray*24,midY+fray*18]],'#e3e8c7',.85);
-    }
+    if(scene.leftover || storyBack || storyFar) return;
     if(kind==='sand_writing' && !glowing) drawSandWriting(x,y,t,hand);
     return;
   }
@@ -1052,45 +1006,6 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
       const bottleX=x+135+Math.sin(t*2)*4;
       if(t>2.4) { shadow(bottleX,y-1,.45); prop('bottle',bottleX,y-3,.7); }
       if(t>3.8) prop('paper',bottleX+3,y-13,.58,Math.sin(t*3)*.24);
-      break;
-    }
-    case 'gambit': {
-      const lower=at(.4,1.15);
-      const pack=at(10.25,11.3);
-      // From his hand to the sand and back into it, one board of one size.
-      const size=propSize.chess, down=lower*(1-pack), grip=scene.holdAt?.('chess',size,-.18) ?? {...hand,angle:0};
-      const bx=mix(grip.x,x+50,down), by=mix(grip.y,y-8,down), slope=mix(grip.angle*(scene.flip ?? 1),0,down);
-      if(down<.5) hisProp('chess',bx,by,size,slope);
-      else {
-        castProp(ctx,'chess',bx,by,size,slope,{level:y-8+propFoot('chess',size),lifted:true,opacity});
-        prop('chess',bx,by,size,slope);
-      }
-      // The castaway moves first, the crab answers, then steals the piece the castaway just moved.
-      const extra=scene.extra;
-      const checking=extra?.action?.name==='chessReply';
-      const swap=checking ? Math.sin(Math.PI*ease((extra.phase-1.9)/2.9)) : 0;
-      const crabX=x+163-79*at(1.1,3.1)+108*at(9.9,11.9)-12*swap;
-      if(t>=1.1) {
-        ctx.save();ctx.globalAlpha*=ease(sinceStart(scene,1.1)/.3);
-        shadow(crabX,y,.65);
-        prop('crab',crabX,y-1,.92);
-        ctx.restore();
-      }
-      if(t>=1.15) {
-        const hisMove=at(3.25,3.8), crabMove=at(5.35,6.05), reply=at(6.8,7.5);
-        const stolen=at(9.05,9.3);
-        const test=extra?.action?.name==='chessMove' ? Math.sin(Math.PI*ease((extra.phase-1.25)/3.55)) : 0;
-        const paleX=mix(bx-8+4*hisMove+4*reply+test*7,crabX+pawnInClaw[0],stolen);
-        const paleY=mix(by-5-Math.sin(Math.PI*hisMove)*6-Math.sin(Math.PI*reply)*7-test*6,y+pawnInClaw[1],stolen);
-        const darkY=by-6-Math.sin(Math.PI*crabMove)*5-swap*5;
-        ctx.save();
-        ctx.globalAlpha*=opacity;
-        ctx.globalAlpha*=ease(sinceStart(scene,1.15)/.3);
-        drawPawn(ctx,paleX,paleY,'#fff1bd');
-        ctx.globalAlpha*=1-at(10.3,10.6);
-        drawPawn(ctx,bx+8-crabMove*6-swap*6,darkY,'#4a4256');
-        ctx.restore();
-      }
       break;
     }
   }

@@ -107,6 +107,7 @@ const islandRecord = (() => {
           lit: world.nightLight.lit === true,
           held: world.nightLight.held === true,
           own: world.nightLight.own === true,
+          ...(world.nightLight.drowned === true ? { drowned: true } : {}),
           // Where on the sand it stands. A light saved before they moved about stays in the old place.
           ...(Number.isFinite(world.nightLight.x) && Number.isFinite(world.nightLight.y)
             ? { x: Math.max(330, Math.min(640, world.nightLight.x)), y: Math.max(370, Math.min(392, world.nightLight.y)) }

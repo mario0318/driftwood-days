@@ -299,6 +299,61 @@ const keepsakeArt={
     ctx.beginPath();ctx.moveTo(-3.4,-7.4);ctx.lineTo(3.4,-5);ctx.moveTo(3.4,-7.4);ctx.lineTo(-3.4,-5);ctx.stroke();
   },
 };
+// For the crab's game of chess.
+keepsakeArt['pawn-pale']=ctx=>drawPawn(ctx,0,0,'#fff1bd');
+keepsakeArt['pawn-dark']=ctx=>drawPawn(ctx,0,0,'#4a4256');
+// What he cuts out of the pie, and what is left of it afterwards.
+keepsakeArt['pie-slice']=ctx=>{
+  ctx.lineJoin='round';ctx.strokeStyle='#5b3216';ctx.lineWidth=.9;
+  ctx.fillStyle='#8d3b22';ctx.beginPath();ctx.moveTo(-8,-1);ctx.lineTo(6,-3.6);ctx.lineTo(6,2);ctx.lineTo(-7.4,2.4);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#d99a4e';ctx.beginPath();ctx.moveTo(-8.4,-1);ctx.quadraticCurveTo(-1,-6.4,5.6,-7.4);ctx.quadraticCurveTo(8.6,-6.4,7,-3.4);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#b9742f';ctx.beginPath();ctx.moveTo(6,-4);ctx.quadraticCurveTo(9,-4.4,8,-.6);ctx.lineTo(6,2);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#f0bd74';ctx.beginPath();ctx.ellipse(.6,-4.6,2.6,.8,-.24,0,7);ctx.fill();
+};
+// Empty, and just his size.
+keepsakeArt['pie-tin']=ctx=>drawProp(ctx,'pie',0,0,1,0,1,0,1);
+// One turn of the flag round him: a strip of it as seen from the front, with its folds.
+keepsakeArt['flag-band']=ctx=>{
+  ctx.lineJoin='round';
+  ctx.fillStyle='#c23327';ctx.strokeStyle='#5b1712';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(-17,-7);ctx.quadraticCurveTo(0,-1.4,17,-6);ctx.quadraticCurveTo(19,-1,16.6,5);ctx.quadraticCurveTo(0,9.6,-16.6,4);ctx.quadraticCurveTo(-19,-1,-17,-7);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#8e211a';ctx.lineWidth=.9;
+  for(const [a,b,c,d] of [[-15,-2.6,-3,1.6],[-8,4.6,6,4.4],[2,-.6,15,-2.4]]) {ctx.beginPath();ctx.moveTo(a,b);ctx.quadraticCurveTo((a+c)/2,(b+d)/2+1.6,c,d);ctx.stroke();}
+  ctx.strokeStyle='#e4604c';ctx.beginPath();ctx.moveTo(-12,-4.4);ctx.quadraticCurveTo(-2,-.8,9,-3.2);ctx.stroke();
+};
+// The arm that lives in a bottle: the painted one, without the water round its foot and drawn in there to the width of the neck.
+let bottleArm=null;
+keepsakeArt['bottle-arm']=ctx=>{
+  const art=paintedObjects.get('tentacle');
+  if(!art) return drawProp(ctx,'tentacle',0,0,1,0,1,0);
+  const {left,top,width:w,height:h}=art, by=art.displayWidth/w, foot=Math.round(h*.85);
+  if(!bottleArm) {
+    const whole=document.createElement('canvas'), out=document.createElement('canvas');
+    whole.width=out.width=w;whole.height=out.height=h;
+    const from=whole.getContext('2d'), pen=out.getContext('2d'), middle=w*art.anchorX;
+    from.drawImage(art.image,left,top,w,h,0,0,w,h);
+    const {data}=from.getImageData(0,0,w,h), picture=pen.createImageData(w,h), thin=picture.data;
+    for(let y=0;y<foot;y++) {
+      let a=w, b=0;
+      for(let x=0;x<w;x++) if(data[(y*w+x)*4+3]>90) {a=Math.min(a,x);b=x;}
+      if(b<=a) continue;
+      // Every point is the middle of all that is squeezed into it.
+      const low=ease((y/foot-.42)/.58), wide=1-low*(1-4.6/by/(b-a)), centre=(a+b)/2, at=centre+(middle-centre)*low;
+      for(let x=0;x<w;x++) {
+        const from=Math.round(centre+(x-at)/wide), to=Math.max(from+1,Math.round(centre+(x+1-at)/wide)), sum=[0,0,0,0];
+        for(let i=Math.max(0,from);i<Math.min(w,to);i++) {
+          const o=(y*w+i)*4, alpha=data[o+3];
+          for(let n=0;n<3;n++) sum[n]+=data[o+n]*alpha;
+          sum[3]+=alpha;
+        }
+        if(sum[3]) for(let n=0;n<4;n++) thin[(y*w+x)*4+n]=n<3 ? sum[n]/sum[3] : sum[3]/(to-from);
+      }
+    }
+    pen.putImageData(picture,0,0);
+    bottleArm=out;
+  }
+  ctx.drawImage(bottleArm,-art.anchorX*art.displayWidth,-foot*by,w*by,h*by);
+};
 keepsakeArt['tablet-on']=(ctx,phase)=>keepsakeArt.tablet(ctx,phase,'on');
 keepsakeArt['tablet-nosim']=(ctx,phase)=>keepsakeArt.tablet(ctx,phase,'nosim');
 keepsakeArt['crate-open']=(ctx,phase)=>keepsakeArt.crate(ctx,phase,true);

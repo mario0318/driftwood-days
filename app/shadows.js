@@ -538,6 +538,14 @@ function litShapes(pen,lamps) {
   pen.globalAlpha=1;
 }
 
+// He and all he has on and in his hands, as one shape, for what cuts him out of something behind him.
+function paintOutline(pen) {
+  const him=shadowsNext.find(thing=>thing.him);
+  if(!him) return;
+  const {shape}=him;
+  pen.drawImage(shape.cuts[0].sheet,him.x+shape.left,him.y+shape.top,shape.wide,shape.high);
+}
+
 // Lays "draw" down as though he stood in front of it: wherever he is, none of it shows.
 function behindHim(ctx,draw,mode='source-over') {
   const him=shadowsNext.find(thing=>thing.him);
@@ -554,8 +562,7 @@ function behindHim(ctx,draw,mode='source-over') {
   draw(pen);
   pen.globalCompositeOperation='destination-out';
   pen.globalAlpha=1;
-  const {shape}=him;
-  pen.drawImage(shape.cuts[0].sheet,him.x+shape.left,him.y+shape.top,shape.wide,shape.high);
+  paintOutline(pen);
   ctx.save();
   ctx.setTransform(1,0,0,1,0,0);
   ctx.globalCompositeOperation=mode;

@@ -8,12 +8,12 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0,
   if(!fire) ctx.rotate(angle);
   ctx.scale(scale, Math.abs(scale));
   ctx.globalAlpha *= opacity;
-  // `eaten` tells how far a fire has burned down, and in the wind only its flames lean.
+  // `eaten` tells how much of a pumpkin's face is still to be cut, how far a fire has burned down, and in the wind only its flames lean.
   if (fire && drawFire(ctx,phase,1-eaten,angle*Math.sign(scale),kind==='fire')) {
     ctx.restore();
     return;
   }
-  if (renderPaintedObject(ctx,eaten ? bitten(kind,eaten,right) : kind,phase)) {
+  if (renderPaintedObject(ctx,eaten ? kind==='pumpkin' ? carvedPumpkin(pumpkinFace.length-eaten) : bitten(kind,eaten,right) : kind,phase)) {
     ctx.restore();
     return;
   }
@@ -405,6 +405,10 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0,
       oval(0,0,13,7,'#f6bdba'); break;
     case 'lamp':
       rect(-7,-9,14,17,'#8f5943'); rect(-4,-6,8,11,'#ffd484'); break;
+    // What he stakes a rope down with.
+    case 'peg':
+      shape([[-1.9,-6.6],[1.7,-7.2],[1.5,2.5],[.1,6],[-1.5,2.7]],'#a87947','#4b3220');
+      break;
     case 'pumpkin':
       oval(0,0,13,9,'#ee9349'); shape([[0,-9],[2,-14]],null,'#606b47');
       shape([[-8,-2],[-5,-5],[-2,-1]],ink,null); shape([[2,-1],[5,-5],[8,-2]],ink,null);
@@ -415,8 +419,7 @@ function drawProp(ctx, kind, x, y, scale = 1, angle = 0, opacity = 1, phase = 0,
   ctx.restore();
 }
 
-// A pawn stands on y. The crab holds a stolen one in its raised claw, this far from the point the crab is drawn at.
-const pawnInClaw=[-3,-10.5];
+// A pawn stands on y.
 function drawPawn(ctx,x,y,color) {
   ctx.save();ctx.translate(x,y);
   ctx.beginPath();

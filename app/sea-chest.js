@@ -319,7 +319,7 @@ pastimes.set('Somebody wants the chest',{
   when:chestIsGoing,
   *play(s) {
     const slow=unhurried(s), {x:cx,y:cy,end}=s.world.chest ?? {x:690,y:360,end:'gulls'};
-    const asleep=s.chance(s.darkness>.5 ? .6 : .3);
+    const asleep=s.chance(s.darkness>.5 ? .6 : .3) && s.rainWithin(100)<=wet;
     s.hiddenKeepsakes.add('chest');
     const chest=s.add('trunk',cx,cy,{s:chestSize,layer:'back',shadow:true});
     const finish=()=>{
@@ -337,13 +337,9 @@ pastimes.set('Somebody wants the chest',{
         const lamp=s.world.nightLight, lit=lamp && !lamp.held ? nightFoot(lamp).x : -999, sides=cx>480 ? [cx-100,cx+100] : [cx+100,cx-100];
         bed=sides.find(at=>at>370 && at<640 && Math.abs(at-lit)>=80) ?? sides[0];
       }
-      const cover=sleepCover(s), size=sleepCovers[cover];
-      yield* s.stash([cover,size]);
       yield* s.go(bed,386,1,.85);
       yield* s.act(['ready',1],['high',1.6,'yawn'],['crouch',.8],['sit',1.6]);
-      s.hold();
-      s.lying={pose:'belly',cover};
-      s.play('cloth');
+      s.lying={pose:'belly'};
       yield 1.2;
       const z=s.run(snore(s));
       yield s.between(12,20)*slow;
@@ -354,9 +350,7 @@ pastimes.set('Somebody wants the chest',{
       s.quietly=true;
       yield* s.act(['sit',.2,'yawn']);
       s.lying=null;
-      s.hold([cover,size]);
       yield* s.act(['sit',2],['ready',1],['high',1.8,'yawn']);
-      yield* s.stash();
       // Good morning. Something is different.
       const side=cx>560 ? 1 : -1;
       yield* s.go(cx-side*(after ? 74 : 44),Math.min(ground,cy+16),side,.9);

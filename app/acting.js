@@ -50,6 +50,8 @@ const poseGrips = {
   moveWork3: {fist:[-12.5,-77],palm:[-12,-78],centred:true,cover:[[-26.5,-65],[-17.6,-77],[-15,-82.3],[-9.5,-81.8],[-7.3,-77],[-9,-72.2],[-13.5,-71],[-17.5,-62],[-25,-61.5]]},
   moveWork4: {fist:[25,-50],palm:[31.5,-51],centred:true,front:0,cover:[[25.5,-49],[29,-53],[30.3,-51],[27.5,-46.5]]},
   moveWork5: {fist:[38,-56.5],palm:[44,-57],centred:true,front:0,cover:[[39.5,-56],[42.5,-59.5],[43.7,-57.5],[41,-52]]},
+  movePull0: {fist:[22,-60.7],palm:[23.0,-63.1],centred:true,cover:[[13.6,-54.7],[17.5,-59.3],[16.5,-62.7],[18.9,-67.1],[23.9,-67.6],[27.5,-63.2],[26.6,-57.8],[19.4,-49.0],[14.3,-49.3]]},
+  movePull1: {fist:[11,-68.3],palm:[11.4,-70.9],centred:true,cover:[[4.3,-60.5],[7.0,-65.9],[5.2,-68.9],[6.5,-73.7],[11.2,-75.4],[15.8,-72.1],[16.1,-66.6],[11.4,-56.3],[6.4,-55.4]]},
   moveRest0: {fist:[14,-20],under:[12.5,-17.5],cover:[[2.3,-24],[6,-28],[15,-29],[19,-24],[18.7,-16],[14,-14],[10,-15],[5,-14.5],[2.3,-17]]},
   moveRest1: {fist:[13.5,-20],under:[11.5,-17.5],cover:[[2,-24],[5.3,-28],[14.3,-29],[18.2,-24],[17.9,-16],[14,-14],[9.5,-15],[5,-14.5],[2,-17]]},
   moveRest2: {fist:[9.5,-20],under:[7,-17.5],cover:[[-2.6,-24],[1,-28],[10,-29],[14.2,-24],[13.9,-16],[10,-14],[5,-15],[1,-14.5],[-2.6,-17]]},
@@ -75,7 +77,7 @@ const poseGrips = {
   play0: {fist:[14.5,-61.5],palm:[13,-60],cover:[[9,-63],[11.5,-66],[16,-66],[18,-62],[17.7,-57],[14.5,-57],[12.3,-60]]},
   play1: {fist:[33,-63.5],under:[34,-64.5],cover:[[27,-69],[39,-69],[39,-59.5],[34,-59],[27,-60]]},
   play2: {fist:[20.5,-73.5],palm:[22,-72],cover:[[15.3,-75.2],[18.5,-75],[20.7,-73],[21.4,-70.8],[20,-69.7],[19,-71],[16,-72.8]]},
-  play3: {fist:[9,-55],palm:[9,-62],cover:[[4.5,-51],[6,-58],[8.5,-63.5],[10,-63],[12,-55],[11,-50.5]]},
+  play3: {fist:[9.3,-59.5],palm:[9.3,-63],cover:[[4.5,-51],[6,-58],[8.5,-63.5],[10,-63],[12,-55],[11,-50.5]]},
   play4: {fist:[24.5,-57.5],palm:[21.5,-55],front:7,cover:[[10,-59],[16,-58.5],[17.5,-56.4],[22.7,-55.8],[21,-53.3],[16,-51.2],[10,-52.2],
     [10,-59],[16,-58.5],[17.5,-56.4],[22.5,-58.2],[22.5,-60.7],[26.2,-62.6],[27.1,-61],[24.5,-58.8],[17.5,-56.4],[10,-59]]},
   play5: {fist:[17.5,-32],under:[17.5,-31],cover:[[13.3,-36],[16,-39],[20,-37.5],[21.7,-32],[20,-27.7],[17.5,-26.2],[15,-28.3],[13.5,-31]],
@@ -118,9 +120,9 @@ const propGrips = {
   paper:{base:9,top:-10}, crab:{base:1.5,top:-12}, cup:{base:6,top:-7.5}, radio:{base:10,top:-9,ear:true},
   'radio-body':{base:7.5,top:-12,ear:true}, boat:{base:6.5,top:-9}, star:{base:11.3,top:-11.5}, 'card-heart':{base:8,top:-10,down:[-8.5,-4]},
   coin:{base:4.2,top:-5.5}, egg:{base:5.7,top:-7}, pie:{base:7,top:-11,wide:4}, gift:{base:6.8,top:-14}, cake:{base:7.2,top:-12,wide:4},
-  pancake:{base:6,top:-4}, pumpkin:{base:3,top:-21}, 'straw-hat':{base:3,top:-14}, pebble:{base:5.2,top:-8.3},
+  pancake:{base:6,top:-4}, pumpkin:{base:3,top:-21}, peg:{base:6,top:-7}, 'straw-hat':{base:3,top:-14}, pebble:{base:5.2,top:-8.3},
   tablet:{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-on':{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-nosim':{at:[-4,9.6],ear:[7,2],hip:.9},
-  crown:{base:3.5,top:-14}, 'wizard-hat':{base:2.8,top:-17}, 'space-helmet':{at:[-12.5,28]}, stool:{base:0,top:-32,down:[-10,-28]}, yuzu:{base:4.3,top:-7.5}, bobber:{at:[0,0]},
+  crown:{base:3.5,top:-14}, 'wizard-hat':{base:2.8,top:-17}, 'space-helmet':{at:[-12.5,28]}, stool:{base:0,top:-32,down:[-10,-28]}, yuzu:{base:4.3,top:-7.5}, 'pawn-dark':{base:.6,top:-6.8}, 'pie-slice':{base:2.4,top:-7.4}, 'pie-tin':{base:7,top:-4,wide:4}, bobber:{at:[0,0]},
   'grilled-fish':{at:[-16.5,0]}, grill:{base:0,top:-24}, 'mat-roll':{base:6.2,top:-6.4,end:-10},
 };
 
@@ -130,7 +132,7 @@ const propGrips = {
 const propSize={coconut:.9,bucket:1.05,book:.9,bottle:.85,paper:.9,pan:.92,pancake:.7,radio:.92,'radio-body':.92,flag:.92,plank:1,
   baton:1,spool:.88,scope:.9,boot:1,chess:.95,'straw-hat':1.02,pumpkin:1.1,star:1.1,sail:.95,lamp:.9,cup:1,kite:.95,boat:.9,
   hammer:.95,rod:1.06,sign:.95,'card-heart':1.5,pie:1.15,coin:1.05,gift:.95,cake:.98,shamrock:1.1,egg:1,tablet:1,'tablet-on':1,
-  'tablet-nosim':1,'grilled-fish':.8,'mat-roll':.8,grill:.8,stick:1,
+  'tablet-nosim':1,'grilled-fish':.8,'mat-roll':.8,grill:.8,stick:1,rocket:1,
   'fire-ring':1,'fire-drill':.8,kindling:.65,matchbox:.8,'fuel-can':.8,flashlight:1,batteries:.65,'light-jar':1,'disco-ball':1.2};
 
 // Too long to carry level behind the palm. He tips them up.

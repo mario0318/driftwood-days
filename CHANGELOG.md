@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.25
+
+- He dreams now. A cloud opens over him while he sleeps, and he flies, eats a cake as tall as he is or gets carried around as king of the crabs. Some of it has a way of turning up on the beach.
+- Almost half of the short scenes have been redone. They build up to something and end on it, and what his hands do matches the story. The whale and the ship got proper scenes at last.
+- Rain puts his fire out. He's cross about it.
+- The hut is crooked driftwood under ragged palm fronds, and it no longer looks like it came out of a kit.
+- When he pulls on a rope he actually pulls, with his own pictures for it.
+- When he's sleepy and it rains, he goes home to his hut.
+- The whale no longer drags a slice of jellyfish along under it, and the crabs lost a speck of gull.
+
 ## 0.9.24
 
 - By day every shadow on the island falls the same way. On dark nights shadows fall away from the fire or lamp, and hanging, flying and held things have their own.

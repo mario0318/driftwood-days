@@ -112,7 +112,7 @@ function* stow(s,thing) {
   s.hidden=false;
 }
 
-// He comes out backwards, pulling it after him.
+// He comes out backwards with a rope over his fists, heaving it after him, and unties it when it stands where he wants it.
 function* bringOut(s,p,px,py,size) {
   const [from,base,foot,tilt]=behindBushes[p];
   yield* s.go(palmStash.x,palmStash.y);
@@ -121,9 +121,10 @@ function* bringOut(s,p,px,py,size) {
   const thing=s.add(p,from,base-foot,{s:size,a:tilt,o:0,layer:'back',behind:true});
   yield s.to(thing,{o:1},1.4);
   s.hidden=false;
-  const edge=roomBeside(thing,1,0), low=pushPose(thing)!=='reach', gap=edge+haulReach(low,1);
+  const edge=roomBeside(thing,1,0)+pullRope.long, low=pushPose(thing)!=='reach', gap=edge+haulReach(low,1,true);
+  s.rope={thing,side:1};
   yield* s.go(from+gap,pastBush.feet,-1,.6);
-  yield* s.act([haulPoses[low ? 'low' : 'tall'][1],.5,'strain']);
+  yield* s.act([haulPoses.pull[1],.7,'strain']);
   s.play('wood-drag');
   const out=px-26, his=[px+gap,Math.max(361,Math.min(ground,py+6))];
   yield* s.haul(thing,...his,edge,low,()=>{
@@ -133,8 +134,13 @@ function* bringOut(s,p,px,py,size) {
     thing.behind=thing.x<out+13;
     thing.shadow=thing.x>226;
   },x=>mix(pastBush.feet,his[1],ease(share((x-306)/50))));
-  Object.assign(thing,{x:px,y:py,a:0,behind:false,shadow:true});
-  yield* s.act(['ready',1,'sigh']);
+  Object.assign(thing,{x:px,y:py,a:0,behind:false,shadow:true,deep:true});
+  yield* s.act([haulPoses.pull[1],.4],['ready',.8,'sigh']);
+  yield* s.go(px+edge-pullRope.long+22,his[1],-1,.7);
+  yield* s.act(['bend-deep',.9,'rope-creak']);
+  s.rope=null;
+  s.hold(['spool',propSize.spool]);
+  yield* s.act(['ready',.8]);
   return thing;
 }
 
@@ -265,22 +271,19 @@ function* lastSong(s,piano) {
 
 // Most of his life. The ways to spend it that keep his hands busy are in quiet-time.js.
 const idling={
-  // A nap, with his hat, a book or a cloth over his eyes. He never lies there bareheaded and staring
-  // at the sky, because from across the room that looks like something worse.
+  // A nap. He lies down where he is, shuts his eyes and is gone.
   *lieDown(s,seconds) {
-    const cover=sleepCover(s), size=sleepCovers[cover];
-    yield* s.stash([cover,size]);
-    yield* s.go(bedside(s,s.between(430,640)),s.between(383,388),1,.75);
-    yield* s.act(['ready',1.5],['high',1.6,'yawn'],['crouch',.8],['sit',3]);
-    s.hold();
-    s.lying={pose:s.choose(['belly','pillow']),cover};
-    s.play('cloth');
-    yield 1.5;
+    const spot=[bedside(s,s.between(430,640)),s.between(383,388)], home=underRoof(s,seconds+30);
+    if(home) yield* thinksOfHome(s);
+    if(home) yield* intoBed(s);
+    else yield* s.go(...spot,1,.75);
+    yield* bedtimeStretch(s,['ready',.8],['high',1.6,'yawn'],['crouch',.6],['sit',.8]);
+    s.lying={pose:s.choose(['belly','pillow'])};
+    yield 1.2;
     yield* asleepFor(s,seconds);
     s.lying=null;
-    s.hold([cover,size]);
     yield* s.act(['sit',3,'yawn'],['crouch',.8],['ready',1.2]);
-    yield* s.stash();
+    if(home) yield* outOfTheHut(s);
   },
   *walkTheBeach(s,seconds) {
     const until=s.t+seconds*.8;
@@ -296,7 +299,7 @@ const idling={
     yield* s.go(s.between(262,292),368,1,.75);
     yield* s.act(['ready',1.5],['crouch',.8],['rest',3],['gaze',2.5,'sigh']);
     yield* passTime(s,seconds*.5);
-    if(s.chance(.5)) {
+    if(s.chance(.5) && s.rainWithin(seconds*.5)<=wet) {
       yield* s.act(['sleep',1.5,'yawn']);
       yield* asleepFor(s,seconds*.5);
       yield* s.act(['sit',2,'huh']);

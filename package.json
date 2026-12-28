@@ -1,7 +1,7 @@
 {
   "name": "driftwood-days",
   "productName": "Driftwood Days",
-  "version": "0.9.24",
+  "version": "0.9.25",
   "description": "A hand-tended island screen saver",
   "license": "MIT",
   "author": "mario0318",
@@ -116,7 +116,8 @@
       "app/additions.js",
       "app/added.js",
       "app/assets/added/**/*",
-      "app/thoughts.js"
+      "app/thoughts.js",
+      "app/assets/move-pull.png"
     ],
     "linux": {
       "target": [

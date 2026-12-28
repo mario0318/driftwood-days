@@ -16,7 +16,7 @@
   &nbsp;·&nbsp; <a href="#build-it-yourself">Build it</a>
 </p>
 
-![A bearded castaway sitting on a small sandy island, with a palm tree, a chest, a hut and a raft](docs/images/island.jpg)
+![A bearded castaway standing on a small sandy island, with a palm tree, a chest, a hut and a raft](docs/images/island.jpg)
 
 Driftwood Days is a screen saver about a man stuck on a very small island. He fishes, reads, naps, argues with crabs and slowly makes the place his own. It follows your clock, so it's night there when it's night where you are, and it remembers everything between visits.
 
@@ -26,24 +26,24 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/chess.jpg" alt="The castaway pointing at a chessboard while a shark fin waits in the water"></td>
-    <td width="50%"><img src="docs/images/whale.jpg" alt="The castaway in a straw hat watching a whale breach beside his raft"></td>
+    <td width="50%"><img src="docs/images/chess.jpg" alt="The castaway sitting at a chessboard while a shark fin waits in the water"></td>
+    <td width="50%"><img src="docs/images/whale.jpg" alt="The castaway in a straw hat waving at a whale as it breaches beside his raft"></td>
   </tr>
   <tr>
     <td>Not every opponent plays fair.</td>
     <td>Some neighbors are bigger than others.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/night.jpg" alt="The castaway sitting by a campfire under a full moon, with the sand lit around him"></td>
-    <td><img src="docs/images/storm.jpg" alt="The castaway sitting out in the rain"></td>
+    <td><img src="docs/images/night.jpg" alt="The castaway standing by a campfire under a full moon, with the sand lit around him"></td>
+    <td><img src="docs/images/dream.jpg" alt="The castaway asleep in his hut by the fire, dreaming that crabs carry him around as their king"></td>
   </tr>
   <tr>
     <td>Nights have real moon phases, and he lights something different each evening.</td>
-    <td>Weather rolls in, and he puts up with it.</td>
+    <td>He dreams big, and not all of it stays in the cloud.</td>
   </tr>
   <tr>
     <td><img src="docs/images/disco.jpg" alt="A mirror ball in the palm throwing colored beams across the sand at night"></td>
-    <td><img src="docs/images/gulls.jpg" alt="Four gulls lifting a treasure chest off the beach while the castaway walks away"></td>
+    <td><img src="docs/images/gulls.jpg" alt="Gulls lifting a treasure chest off the beach while the castaway walks away"></td>
   </tr>
   <tr>
     <td>Every so often there's a mirror ball in the palm.</td>
@@ -51,13 +51,13 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
   </tr>
 </table>
 
-There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win.
+There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win. The weather has a say too, and a good shower will put his fire out.
 
 The big surprises are hours apart on purpose, and the same one stays away for days. Holidays get their own scenes and decorations.
 
 ### He's building something
 
-<img src="docs/images/camp.jpg" alt="The castaway sitting between a chest that washed in and his finished hut" width="640">
+<img src="docs/images/camp.jpg" alt="The castaway standing between a chest that washed in and his finished driftwood hut" width="640">
 
 Things wash up, he keeps the good ones behind the palm, and over a few weeks four posts in the sand turn into a hut. Close the screen saver in the middle of a nap and he'll carry on from there next time.
 

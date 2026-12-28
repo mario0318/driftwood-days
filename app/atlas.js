@@ -31,6 +31,20 @@ async function loadObjectAtlas(source, definitions, columns=3, rows=3) {
   }
 }
 
+// Takes away what a neighbor on the sheet has painted into this part, from x to the right and from y down. What is left is as
+// wide as it should be by itself.
+function clearNeighbor(name, x, y) {
+  const art=paintedObjects.get(name), {height}=art, out=document.createElement('canvas');
+  out.width=art.width;out.height=height;
+  const pen=out.getContext('2d',{willReadFrequently:true});
+  pen.beginPath();pen.rect(0,0,x-art.left,y-art.top);pen.clip();
+  pen.drawImage(art.image,art.left,art.top,art.width,height,0,0,art.width,height);
+  const pixels=pen.getImageData(0,0,art.width,height).data;
+  let width=0;
+  for(let at=3;at<pixels.length;at+=4) if(pixels[at]>=112) width=Math.max(width,(at>>2)%art.width+1);
+  paintedObjects.set(name,{...art,image:out,left:0,top:0,width,displayHeight:height*art.displayWidth/width});
+}
+
 // Food keeps its size while it is eaten and loses bites. `share` is how much is gone, from 0 to 1, and `right` eats it from
 // the right. The pie leaves its tin and the fish its skewer. In a pastime set held.eaten, in a short scene eaten:[[t,share]].
 const foods={
@@ -73,6 +87,48 @@ function bitten(name, share=0, right=false) {
   }
   paintedObjects.set(eaten,{...art,image:out,left:0,top:0});
   return eaten;
+}
+
+// The pumpkin is painted with its face cut in. Until he has cut a part of it, the skin above and below closes over the place.
+// The ribs run from top to bottom, so they go on across it. "step" is how much of the face there is: both eyes, one after the
+// other, the nose and the mouth.
+const pumpkinFace=[
+  [-6.1,-12.3,-8.7,-7.5,-6.5,-6.7,-3.2,-7.1,-3.4,-7.9,-5.5,-11.4],
+  [4.9,-12,0,-7.3,.4,-6.6,3.2,-5.9,6.1,-6.5,6.2,-9.5,5.6,-11.5],
+  [-1.9,-8.3,-4.1,-5,-3.8,-4.5,-1.3,-4,0,-4.5,-1.2,-7.4],
+  [-9.5,-7.4,-9.4,-4.4,-8,-1.6,-6.7,-.6,-5.4,.6,-2.6,1.2,1,1.2,2.6,.7,4.7,-.5,6.7,-3,7.6,-7.2,6.9,-7.1,5.5,-5.2,2,-3.8,0,-3.3,-3.3,-3.3,-5.5,-4.2,-7.5,-5.4],
+];
+function carvedPumpkin(step) {
+  const name='pumpkin-cut-'+step, art=paintedObjects.get('pumpkin');
+  if(step>=pumpkinFace.length || !art) return 'pumpkin';
+  if(paintedObjects.has(name)) return name;
+  const {left,top,width:w,height:h}=art, out=document.createElement('canvas'), holes=document.createElement('canvas');
+  out.width=holes.width=w;out.height=holes.height=h;
+  const pen=out.getContext('2d'), cut=holes.getContext('2d');
+  pen.drawImage(art.image,left,top,w,h,0,0,w,h);
+  const by=w/art.displayWidth, x0=w*art.anchorX, y0=h*art.anchorY;
+  for(const flat of pumpkinFace.slice(step)) {
+    cut.beginPath();
+    for(let i=0;i<flat.length;i+=2) cut.lineTo(x0+flat[i]*by,y0+flat[i+1]*by);
+    cut.fill();
+  }
+  const pixels=pen.getImageData(0,0,w,h), {data}=pixels, mask=cut.getImageData(0,0,w,h).data;
+  for(let x=0;x<w;x++) for(let y=0;y<h;y++) {
+    if(!mask[(y*w+x)*4+3]) continue;
+    let to=y;
+    while(to<h-1 && mask[(to*w+x)*4+3]) to++;
+    for(let at=y;at<to;at++) {
+      const part=(at-y+1)/(to-y+1);
+      // The brushwork of the skin next to it, so that it does not look like a smooth plaster.
+      const up=Math.max(0,y-1-(at-y)%9), down=Math.min(h-1,to+(to-at)%9);
+      for(let c=0;c<3;c++) data[(at*w+x)*4+c]=data[(up*w+x)*4+c]*(1-part)+data[(down*w+x)*4+c]*part;
+      data[(at*w+x)*4+3]=255;
+    }
+    y=to;
+  }
+  pen.putImageData(pixels,0,0);
+  paintedObjects.set(name,{...art,image:out,left:0,top:0});
+  return name;
 }
 
 // The campfire is painted in one piece. Its logs lie still and keep their size, and only the flames on them grow, die down,
@@ -161,7 +217,11 @@ const worldArtwork = () => Promise.all([
     creatureArt('crab'),creatureArt('bird'),['ship',90,.88],
     creatureArt('fin'),creatureArt('whale'),['ufo',49,.62],
     creatureArt('turtle'),creatureArt('jelly'),['fish',31,.55],
-  ]),
+  ]).then(()=>{
+    // The tip of the gull's wing lies in the crab's part, and the top of the jellyfish in the whale's.
+    clearNeighbor('crab',492,1024);
+    clearNeighbor('whale',1536,640);
+  }),
   loadObjectAtlas('assets/props.png',[
     ['boot',25,.72],['bottle',13,.62],['coconut',15,.53],
     ['book',28,.51],['hammer',25,.85,.20],['lamp',18,.68],

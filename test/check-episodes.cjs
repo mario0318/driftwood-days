@@ -23,7 +23,9 @@ const noon=makeDirector(Math.random,()=>new Date(2026,6,4,12),'relaxed',episodes
 for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red glare');}
 
 (async () => {
-  for(let episode=0; episode<episodes.length; episode++) {
+  // PART=1/3 plays every third scene, so that several of these can run side by side.
+  const [part,parts]=(process.env.PART ?? '1/1').split('/').map(Number);
+  for(let episode=part-1; episode<episodes.length; episode+=parts) {
     for(const phase of [0,1,4,8,12,17,21,23.9,32,40,48,56,64,72,80,90]) {
       let animation, calls=0;
       const caption = {};
@@ -42,7 +44,7 @@ for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red gl
       });
       const blank=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
       const pad=new Proxy({},{get:(_,key)=>key==='getImageData' ? (_x,_y,w,h)=>blank(w,h) : key==='createImageData' ? blank : context[key]});
-      const document = {createElement:episodes[episode][6]!=='long' && episodes[episode][6]!=='camp' ? undefined : ()=>({width:960,height:540,getContext:type=>type==='2d' ? pad : null}),documentElement:{dataset:{}},querySelector:selector=>selector==='canvas'?{width:960,getContext:()=>context}:caption};
+      const document = {createElement:()=>({width:960,height:540,getContext:type=>type==='2d' ? pad : null}),documentElement:{dataset:{}},querySelector:selector=>selector==='canvas'?{width:960,getContext:()=>context}:caption};
       renderer.runInNewContext({
         document, window:{dd:{get:async()=>{throw new Error('preferences unavailable');}}},
         console:{warn(){},error:error=>{throw error}}, URLSearchParams,
@@ -54,7 +56,7 @@ for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red gl
             anchors:{foot:{x:20,y:84},hip:{x:20,y:42}}})),
         }),
         worldArtwork:async () => {},
-        renderPaintedObject:()=>false, drawFire:()=>false, bitten:kind=>kind,
+        renderPaintedObject:()=>false, drawFire:()=>false, bitten:kind=>kind, carvedPumpkin:()=>'pumpkin', pumpkinFace:[],
         Image: class { naturalWidth=1184; naturalHeight=1328; decode(){return Promise.resolve();} },
         requestAnimationFrame:fn=>{animation=fn;},
       });
@@ -64,5 +66,5 @@ for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red gl
       assert(calls>50);
     }
   }
-  console.log('All '+episodes.length+' episode definitions rendered at 16 checkpoints with finite drawing coordinates.');
+  console.log((parts>1 ? 'Part '+part+' of '+parts+' of the ' : 'All ')+episodes.length+' episode definitions rendered at 16 checkpoints with finite drawing coordinates.');
 })().catch(error=>{console.error(error); process.exitCode=1;});

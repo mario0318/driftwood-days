@@ -237,8 +237,8 @@ Object.assign(keepsakeArt,{
 const tailAt={crouch:[-19,-20],sit:[-17,-11],rest:[-17,-11],gaze:[-17,-11],ponder:[-17,-11],meditate:[-17,-11],cupped:[-17,-11],point:[-17,-11],sleep:[-20,-13],raise:[-12,-22],strike:[-15,-20],
   reach:[-7,-34],windup:[-9,-36],release:[-5,-35],
   bend:[-15,-37],'bend-deep':[-20,-36],'grip-close':[-28,-26],rising:[-22,-31],'lower-seat':[-26,-22],'hand-to-sand':[-29,-11],
-  'throw-pull':[-7,-35],'throw-through':[-3,-35],'hammer-down':[-10,-36],'hammer-rebound':[-8,-36],'push-brace':[-8,-34],'push-lean':[-2,-34],
-  'nod-off':[-15,-17],'head-down':[-17,-15],'wake-seat':[-19,-15],'stretch-seat':[-16.5,-15],'yawn-seat':[-21,-12],'scratch-head':[-4,-33]};
+  'throw-pull':[-7,-35],'throw-through':[-3,-35],'hammer-down':[-10,-36],'hammer-rebound':[-8,-36],'push-brace':[-8,-34],'push-lean':[-2,-34],'pull-reach':[-12.8,-37.2],'pull-heave':[-17.3,-37.2],
+  'nod-off':[-15,-17],'head-down':[-17,-15],'wake-seat':[-19,-15],'stretch-seat':[-16.5,-15],'yawn-seat':[-21,-12],'scratch-head':[-4,-33],tree:[-5,-38]};
 
 // Where his back is: his neck, how far it leans further than when he stands, and a point on it, measured from its middle.
 function backOf(face,[hx,hy]) {
@@ -286,7 +286,7 @@ const costumeBacks={
   hero(ctx,s,{hips:[hx,hy],back:{neck:[neckX,neckY]},low,t}) {
     // It falls from his neck, and over his back when he bends.
     const nx=neckX-1, ny=neckY+1, bx=Math.min(nx,hx+5), blow=s.gale ?? .35, hem=low ? -3 : -13;
-    const wave=k=>Math.sin(t*(2.2+blow*4)+k)*(1.5+blow*4);
+    const wave=k=>Math.sin((s.flutter ?? t*(2.2+blow*4))+k)*(1.5+blow*4);
     const reach=18+blow*34, drop=mix(hem,Math.min(hem,ny+30),Math.max(0,blow-.4)*1.5);
     const cape=new Path2D();
     cape.moveTo(nx+4,ny-2);
@@ -593,14 +593,29 @@ const costumes={
     yield* s.act(['scan',1.8,'gasp'],['high',1]);
     s.to(s,{gale:1},.5);
     s.play('hey');
-    yield* s.go(664,ground,1,1.9);
-    yield* s.act(['wide',1.2],['crouch',1.2],['reach',1.4,'strain']);
-    s.stop(rock);
+    yield* s.go(671,ground,1,1.9);
+    // It belongs the other way up.
+    if(typeof showThought==='function') showThought(s,{p:'turtle',s:1.1},3);
+    yield* s.act(['listen',1.6],['ready',1.4,'huh']);
     s.to(s,{gale:.4},2);
-    yield s.to(turtle,{a:Math.PI+.5},1.4);
+    yield* s.act(['bend-deep',.6]);
+    s.stop(rock);
+    yield s.to(turtle,{a:Math.PI},.25);
+    // His hands are under the rim of the shell, and it goes up as far as he straightens and no farther.
+    for(const lift of [.55,.75]) {
+      s.play('strain');
+      s.strike('rising');
+      yield s.to(turtle,{a:Math.PI-lift,y:386-lift*15},.5);
+      yield .3;
+      s.strike('bend-deep');
+      yield s.to(turtle,{a:Math.PI,y:386},.3);
+      s.play('bonk');
+      yield .5;
+    }
     s.play('strain');
-    yield s.to(turtle,{a:Math.PI*2,y:398},.8,{arc:10});
-    turtle.a=0;
+    s.strike('rising');
+    yield s.to(turtle,{a:Math.PI-1.15,y:372},.6);
+    yield s.to(turtle,{a:0,y:398},.6,{arc:8});
     turtle.shadow=true;
     s.play('bonk');
     s.run(puff(s,turtle.x,398));
@@ -608,9 +623,14 @@ const costumes={
     // The turtle thinks it over, and says so.
     for(let i=0;i<2;i++) {yield s.to(turtle,{a:-.12},.5);yield s.to(turtle,{a:0},.5);}
     s.play('turtle');
-    yield* s.act(['crouch',1.2],['reach',2.4,'hum'],['ready',1.6]);
+    // Three pats on the shell, and off it goes.
+    for(let i=0;i<3;i++) yield* s.act(['bend-deep',.45,i ? 'shell' : 'hum'],['rising',.3]);
+    yield* s.act(['ready',1]);
     turtle.flip=1;
-    yield s.to(turtle,{x:1010,y:444},20*slow,{smooth:false});
+    s.to(turtle,{x:1010,y:444},20*slow,{smooth:false});
+    yield 1.5;
+    yield* s.act(['wave',3,'laugh'],['ready',1]);
+    yield ()=>turtle.x>1009;
     s.remove(turtle);
     yield* s.go(560,382,1,.7);
     s.play('wind-gust');
@@ -942,7 +962,7 @@ pastimes.set('Something to wear',{
     let mirror=null, light=null;
     if(s.world.vanity) {
       mirror=yield* bringOut(s,'vanity',345,354,keepsakeSize.vanity);
-      light=s.add('glow',mirror.x,mirror.y-46,{layer:'glow',o:0,draw:vanityGlow});
+      light=s.add('glow',mirror.x,mirror.y-46,{layer:'glow',o:0,draw:vanityGlow,of:mirror});
       s.play('antenna-click');
       yield s.to(light,{o:1},.8);
       yield* s.act(['ready',2*slow]);

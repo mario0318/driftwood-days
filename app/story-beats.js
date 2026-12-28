@@ -47,11 +47,15 @@ function stagePropsBeforeArrival(ctx,title,x,y,elapsed) {
       if(ashore<.7) waterfallRipples(px,py+5,elapsed);
     // Out there it waits on the swell.
     } else if(sprite.g==='water' && dy>=12) waterfallRipples(px,py+Math.min(6,propFoot(sprite.p,scale,0)-2),elapsed);
-    else if(sprite.g==='ground' && (dy>=-14 || sprite.k[0].raised)) castProp(ctx,sprite.p,px,py,sprite.flip?-scale:scale,angle,{level:y-1});
+    else if(sprite.g==='ground' && (dy>=-14 || dy+propFoot(sprite.p,scale,angle)>=-10 || sprite.k[0].raised)) castProp(ctx,sprite.p,px,py,sprite.flip?-scale:scale,angle,{level:y-1});
     // The surf may still be bringing it in when he gets there.
     trails.set(sprite,{x:px,y:py,scale:sprite.flip?-scale:scale,angle,seen:elapsed,staged:true});
-    drawProp(ctx,sprite.p,px,py,sprite.flip?-scale:scale,angle+(beached?(1-ashore)*Math.sin(elapsed*5)*.4:0),
-      beached?Math.min(1,elapsed*2):planted.has(sprite.p)?ease(elapsed/.9):1,elapsed*11);
+    const lean=angle+(beached?(1-ashore)*Math.sin(elapsed*5)*.4:0);
+    const paint=()=>drawProp(ctx,sprite.p,px,py,sprite.flip?-scale:scale,lean,
+      beached?Math.min(1,elapsed*2):planted.has(sprite.p)?ease(elapsed/.9):1,elapsed*11,sprite.eaten?.findLast(([at])=>at<=0)?.[1]);
+    // A cloth lies as flat before he comes as it does afterwards.
+    if(sprite.g==='ground' && !sprite.hangs) layFlat(ctx,sprite.p,px,py,scale,lean,beached ? py+propFoot(sprite.p,scale,lean) : y-1,paint);
+    else paint();
   }
 }
 
@@ -60,7 +64,7 @@ function stagePropsBeforeArrival(ctx,title,x,y,elapsed) {
 // Nothing on the sand may stand in between.
 const footSpans={ready:[-19,20],bend:[-21,20],'bend-deep':[-20,24],'half-reach':[-20,20],'brow-rise':[-20,21],'grip-close':[-30,25],rising:[-20,18],
   'lower-seat':[-31,33],'hand-to-sand':[-36,34],'throw-pull':[-30,31],'throw-through':[-29,32],'hammer-down':[-27,31],'hammer-rebound':[-30,30],
-  'push-brace':[-29,30],'push-lean':[-33,32],'nod-off':[-26,32],'head-down':[-24,31],'wake-seat':[-23,32],'stretch-seat':[-24,32],'yawn-seat':[-24,32],
+  'push-brace':[-29,30],'push-lean':[-33,32],'pull-reach':[-27,31],'pull-heave':[-27,31],'nod-off':[-26,32],'head-down':[-24,31],'wake-seat':[-23,32],'stretch-seat':[-24,32],'yawn-seat':[-24,32],
   'scratch-head':[-21,23],'wave-out':[-21,23],'wave-in':[-20,20],'arms-rise':[-20,20],'shrug-rise':[-20,21],reach:[-30,27],wave:[-21,21],windup:[-33,32],
   release:[-30,28],scan:[-23,25],crouch:[-24,24],sit:[-23,31],point:[-21,34],raise:[-28,29],strike:[-30,21],sleep:[-28,32],offer:[-20,20],listen:[-19,21],
   wide:[-20,20],high:[-19,21],rest:[-28,34],gaze:[-28,34],ponder:[-28,34],meditate:[-28,34],cupped:[-23,31]};
@@ -279,7 +283,7 @@ function riding(p,size,under,from,to,{before=[],after=[],dx,sink,turn,lies,...mo
 }
 
 // Where a rope is tied on a thing: "post:top" follows the painting, however tall it is and however it leans.
-const tiePoints={flagpole:[0,-38.5],rod:[36.2,-34.6],plank:[15.5,-11]};
+const tiePoints={flagpole:[0,-38.5],rod:[36.2,-34.6],plank:[15.5,-11],sail:[17.5,12],peg:[0,-6]};
 // Every reader of a scene's things asks here first.
 function settledSprites(kind) {
   const sprites=keyframedBeats.get(kind);
@@ -313,7 +317,9 @@ function beat(title, kind, poses, sounds, sprites, options) {
       return [time,walked+bodyX+offsetX*face,bodyY+offsetY+(held ? dy : 0),scale,angle+lean*face,lift];
     });
     const hands=new Set(sprite.k.flatMap(([,anchor],i)=>anchor==='hand' ? [i] : []));
-    return {...sprite,k:keys,his,hands,toHand:sprite.k.at(-1)[1]==='hand' && keys.at(-1)[2]>-26,toHead:sprite.k.at(-1)[1]==='head'};
+    // Shaken or turned over in his hand it was his all along, and has no way to go when he moves on.
+    const stays=[1,2].every(back=>hands.has(keys.length-back));
+    return {...sprite,k:keys,his,hands,stays,toHand:sprite.k.at(-1)[1]==='hand' && keys.at(-1)[2]>-26,toHead:sprite.k.at(-1)[1]==='head'};
   }));
   handOver(keyframedBeats.get(kind),options);
   keyframedBeats.get(kind).poses=poses;
@@ -460,32 +466,6 @@ function sandUnder(sprite,t,y) {
   return to===null ? from : mix(from,to,(t-key[0])/(next[0]-key[0]));
 }
 
-beat('Coconut delivery','coconut_delivery',
- [[0,'scan'],[1.8,'wave'],[2.19,'high'],[2.6,'crouch'],[4.05,'offer'],[5.4,'listen'],
-  [6.8,'crouch'],[7.75,'point'],[8.8,'ready']],
- [[1.05,'palm-rustle'],[2.24,'coconut'],[2.65,'coconut-roll'],[4.18,'coconut-lift'],[7.44,'coconut']],
- [{p:'coconut',pre:true,k:[[0,-19,-192,.76,-.08],[1.05,-19,-192,.76,-.08],[1.52,-17,-186,.76,.12],
-   [2.24,17,-6,.88,2.2],[2.65,28,-9,.88,3.6,11],[3.3,36,-6,.88,4.75],[4.05,36,-6,.88,4.75],
-   [4.43,'hand',0,.84,.1,7]],until:4.43,g:'ground'},
-  {p:'coconut',hold:[4.43,7.05,.84,.1]},
-  {p:'coconut',k:[[7.05,'hand',0,.84,.1],[7.44,22,-7,.84,.25],[9.0,25,-7,.84,.49]],g:'ground'}]);
-
-beat('Bucket spill','bucket_spill',
- [[0,'ready'],[.55,'crouch'],[1.55,'sit'],[2.36,'point'],[3.15,'crouch'],[3.48,'wide'],
-  [4.35,'scan'],[4.95,'crouch'],[5.6,'reach'],[6.08,'offer'],[7.52,'crouch'],[8.2,'ready']],
- [[1.1,'bucket-sand'],[2.65,'bucket-tip'],[2.92,'shell-rattle'],[3.35,'crab'],[5.42,'shell'],
-  [6.98,'shell-rattle'],[7.75,'bucket-sand']],
- [{p:'bucket',hold:[0,.62,.95]},
-  {p:'bucket',k:[[.62,'hand',0,.95,0],[1.1,43,-8,.95,0],[2.36,43,-8,.95,0],
-   [2.65,48,-9,.95,1.12],[3.1,53,-8,.95,1.57],[7.5,53,-8,.95,1.57],
-   [7.98,'hand',0,.95,0]],until:7.98,g:'ground'},
-  {p:'bucket',hold:[7.98,99,.95]},
-  {p:'shell',k:[[2.65,52,-6,.58,1],[2.98,24,-5,.58,2,8],[5.04,24,-5,.58,2],
-   [5.42,'hand',0,.58,0,5]],until:5.42,g:'ground'},
-  {p:'shell',hold:[5.42,6.55,.58]},
-  {p:'shell',k:[[6.55,'hand',0,.58,0],[6.98,58,-6,.58,2.1]],until:6.98},
-  {p:'crab',k:[[2.73,60,-3,.56,0],[3.2,80,-3,.69,0,4],[3.66,84,-6,.69,-.1],
-   [4.2,104,-7,.69,0],[5.64,148,25,.68,.1],[6.4,190,44,.60,.1]],until:6.4,g:'ground',fade:[5.98,6.4]}]);
 
 beat('Beach library','beach_library',
  [[0,'ready'],[.62,'crouch'],[1.22,'sit'],[2.55,'point'],[3.85,'sit'],[5.15,'point'],
@@ -498,19 +478,6 @@ beat('Beach library','beach_library',
    [3.82,49,-6,.74,0],[4.34,39,-10,.74,-.27],[4.7,52,-7,.74,0],[5.38,46,-6,.74,-.18],
    [5.85,48,-7,.74,0],[6.35,90,-61,.70,-.21],[7.22,243,-170,.64,-.09]],until:7.22}]);
 
-beat('Return to sender','return_sender',
- [[0,'scan'],[1.5,'crouch'],[2.3,'reach'],[3.15,'offer'],[4.6,'listen'],[6.15,'offer'],
-  [7.65,'crouch'],[8.4,'reach'],[9.1,'ready']],
- [[.6,'bottle'],[2.35,'bottle-cap'],[3.22,'paper'],[6.88,'paper'],[8.55,'bottle']],
- [{p:'bottle',pre:true,k:[[0,167,30,.60,.73],[.6,139,25,.65,.73],[1.9,32,-6,.81,.86],[2.36,'hand',0,.82,0]],until:2.36,g:'water'},
-  {p:'bottle',hold:[2.36,3.14,.82]},
-  {p:'bottle',k:[[3.14,'hand',0,.82,0],[3.63,22,-9,.82,.22]],g:'ground',until:7.6},
-  {p:'paper',k:[[3.22,23,-18,.42,.9],[3.58,'hand',0,.85,0,7]],until:3.58},
-  {p:'paper',hold:[3.58,6.15,.85]},
-  {p:'paper',hold:[6.15,6.88,.85,Math.PI]},
-  {p:'paper',k:[[6.88,'hand',0,.85,Math.PI],[7.6,22,-16,.38,.3]],until:7.6},
-  {p:'bottle',k:[[7.6,22,-9,.82,.22],[8.4,'hand',0,.82,0],[8.55,44,-47,.82,0],
-   [9.11,87,20,.77,.8,16],[11.3,165,32,.69,1.54]],g:'water',fade:[10.7,11.6],until:11.6}]);
 
 beat('Supper for one','pan_flip',
  [[0,'ready'],[.65,'crouch'],[1.35,'sit'],[2.6,'offer'],[2.95,'windup'],[3.4,'release'],[3.9,'high'],[4.54,'scan'],
@@ -556,31 +523,6 @@ beat('Antenna adjustment','antenna',
   {p:'radio',hold:[58.8,61.5,.92]}],
  {moves:[[24.4,87,.83]],palm:{prop:'radio',scale:.92,angle:0},pack:61.5,safetyLimit:120});
 
-beat('Flag wrap','flag_repair',
- [[0,'ready'],[.55,'reach'],[1.55,'crouch'],[2.35,'scan'],[3.15,'point'],[4.45,'reach'],
-  [5.95,'wave'],[6.62,'wide'],[7.6,'reach'],[8.6,'crouch'],[9.74,'ready']],
- [[1.55,'pole-plant'],[3.08,'cloth-snap'],[4.95,'cloth-catch'],[6.16,'cloth-snap'],[8.8,'pole-plant']],
- [{p:'flag',hold:[0,1.15,.86,.18]},
-  {p:'flag',k:[[1.15,'hand',0,.86,.18],[1.55,40,-5,.96,0],[2.75,40,-5,.96,0]],until:2.75,g:'ground'},
-  {p:'flagpole',k:[[2.75,40,-1,.6,0],[8.53,40,-1,.6,0],[9.42,'hand',0,.6,.18]],until:9.42,g:'ground'},
-  {p:'cloth',hangs:true,k:[[2.75,48,-16,.55,.15],[3.22,41,-15,.5,1.5],[5,41,-15,.5,1.5],
-   [5.22,'hand',0,.65,0]],until:5.22},
-  {p:'cloth',hold:[5.22,6.4,.67]},
-  {p:'cloth',k:[[6.4,'hand',0,.67,0],[6.67,54,-57,.62,1,12],[7.18,53,-64,.6,2,8],
-   [7.88,'hand',0,.58,3.5]],until:7.88},
-  {p:'cloth',hold:[7.88,9.42,.49,.4]},
-  {p:'flag',hold:[9.42,99,.86,.18]}]);
-
-beat('Coconut roll','coconut_roll',
- [[0,'scan'],[1.4,'high'],[2.34,'crouch'],[3.11,'offer'],[4.65,'crouch'],[5.25,'strike'],
-  [6.2,'crouch'],[7.2,'point'],[8.7,'ready']],
- [[1.05,'coconut-roll'],[2.65,'coconut-lift'],[5.55,'coconut-roll'],[6.53,'coconut']],
- [{p:'coconut',k:[[0,-78,-18,.84,0],[.8,-68,-16,.84,1],[1.62,-29,-9,.84,4],
-   [2.02,16,-5,.84,7],[2.47,23,-5,.84,7.5],[3.11,'hand',0,.84,0]],g:'ground',until:3.11},
-  {p:'coconut',hold:[3.11,4.9,.84]},
-  {p:'coconut',k:[[4.9,'hand',0,.84,0],[5.1,22,-5,.84,.3],[5.55,31,-5,.84,.7],
-   [6.53,88,-5,.84,7.7]],g:'ground'},
-  {p:'pebble',pre:true,k:[[0,101,-4,.46,0]],g:'ground'}]);
 
 beat('Driftwood prize','driftwood_prize',
  [[0,'scan'],[1.85,'point'],[2.65,'crouch'],[3.4,'reach'],[4.48,'wide'],[5.35,'crouch'],
@@ -599,72 +541,66 @@ beat('Sand writing','sand_writing',
  [{p:'crab',flip:1,k:[[3.1,168,19,.57,0],[4.6,59,7,.59,0],[5.4,36,8,.59,0],
    [5.78,20,4,.58,0],[6.61,74,12,.57,0],[7.55,156,32,.55,.19]],until:7.55}]);
 
-beat('Tangled line','tangled_line',
- [[0,'ready'],[.5,'windup'],[.95,'release'],[1.6,'scan'],[3.05,'reach'],[4.25,'wide'],
-  [4.92,'crouch'],[5.85,'reach'],[6.62,'crouch'],[7.5,'offer'],[8.65,'scan'],[9.5,'ready']],
- [[.95,'cast-line'],[1.7,'pin-click'],[3.28,'reel-line'],[4.11,'line-twang'],[5.89,'line-twang'],
-  [6.72,'cloth-catch'],[8.15,'reel-line']],
- [{p:'cloth',k:[[0,72,-5,.56,.3],[4.25,72,-5,.56,.22],[5.89,69,-6,.59,.3],
-   [6.44,32,-4,.62,2.7,13],[7.12,'hand',0,.62,3,8],[7.95,60,-4,.63,3.2,12]],g:'ground',until:8.2}]);
-
+// The foot of the mast stays where he planted it, however far over it leans.
+const mastFoot=[52,3];
+const mast=(time,angle)=>{
+  const s=.92, c=Math.cos(angle), n=Math.sin(angle);
+  return [time,mastFoot[0]-(-15*c-7*n)*s,mastFoot[1]-(-15*n+7*c)*s,s,angle];
+};
+// He wants to go to sea, plants a mast, and it leans. So he ties a rope to its top, hauls it upright, a little further with
+// every pull, and stakes the rope down.
 beat('The crooked mast','crooked_mast',
- [[0,'ready'],[.6,'reach'],[1.64,'crouch'],[2.54,'reach'],[3.44,'wide'],[4.68,'reach'],
-  [5.85,'point'],[6.7,'crouch'],[7.88,'reach'],[9.1,'ready']],
- [[1.44,'wood-thump'],[2.7,'rope-creak'],[3.93,'rope-creak'],[5.2,'pin-click'],[7.7,'wood-drag']],
- [{p:'plank',hold:[0,1.13,.92,-.22]},
-  {p:'plank',k:[[1.13,'hand',0,.92,-.22],[1.72,43,-15,.94,-.93],[3.21,43,-14,.94,-.66],
-   [4.85,38,-16,.94,-1.2],[7.5,38,-16,.94,-1.2],[7.8,'hand',0,.92,-.22]],until:7.8},
-  {p:'plank',hold:[7.8,99,.92,-.22]}]);
+ [[0,'ready'],[1.2,'offer'],[3.9,'crouch'],[5.3,'ready'],[6.7,'scratch-head'],[8.4,'ready'],[9.2,'bend'],[10.7,'ready'],
+  [12.3,'pull-reach'],[13,'pull-heave'],[13.9,'pull-reach'],[14.6,'pull-heave'],[15.5,'pull-reach'],[16.2,'pull-heave'],
+  [17.5,'bend-deep'],[18.1,'crouch'],[19.3,'ready',-1],[19.7,'crouch',-1],[20.3,'ready',-1],[21,'raise'],[21.6,'strike'],[22.1,'raise'],[22.7,'strike'],
+  [23.2,'raise'],[23.8,'strike'],[24.3,'crouch'],[24.7,'crouch',-1],[25.6,'ready'],[26.2,'high'],[27.4,'scan'],[28.9,'bend-deep'],[29.9,'ready'],[31.4,'bend-deep'],[32.4,'offer'],[33.2,'ready']],
+ [[1.2,'hum'],[4.6,'pole-plant'],[5.9,'wood-drag'],[6.7,'huh'],[9.5,'rope-creak'],[13,'strain'],[13.1,'rope-creak'],[14.6,'strain'],[14.7,'rope-creak'],
+  [16.2,'strain'],[16.3,'wood-drag'],[18.3,'rope-creak'],[20.2,'wood-thump'],[21.65,'hammer'],[22.75,'hammer'],[23.85,'hammer'],[25.3,'wood-thump'],
+  [26.2,'hey'],[28,'sigh'],[29.5,'rope-creak'],[31.9,'wood-drag']],
+ [{p:'plank',hold:[0,4.4,.92,-.22]},
+  {p:'plank',id:'mast',close:true,g:'ground',k:[[4.4,'hand',0,.92,-.22],mast(4.9,-1.12),mast(5.7,-1.12),mast(6.3,-.5),mast(6.5,-.58),mast(6.7,-.52),mast(13,-.54),
+   mast(13.6,-.8),mast(13.9,-.8),mast(14.3,-.7),mast(14.6,-.7),mast(15.2,-.98),mast(15.5,-.98),mast(15.9,-.9),mast(16.2,-.9),mast(16.9,-1.2),mast(17.5,-1.2),
+   mast(18.1,-1.12),mast(23.8,-1.12),mast(24,-1.2),mast(31.8,-1.2),[32.4,'hand',0,.92,-.22]],until:32.4},
+  {p:'plank',hold:[32.4,99,.92,-.22]},
+  {line:['mast:top','hand',9.5,10.7,3],rope:1},{line:['mast:top','hand',10.7,12.5,9],rope:1},{line:['mast:top','hand',12.5,17.9,1],rope:1},
+  {p:'peg',id:'peg',close:true,g:'ground',grow:.2,k:[[17.9,-14,-5,1,.25],[21.6,-14,-5,1,.25],[21.7,-14,-3.5,1,.25],[22.7,-14,-3.5,1,.25],[22.8,-14,-2,1,.25],
+   [23.8,-14,-2,1,.25],[23.9,-14,-.5,1,.25]],until:29.8},
+  {line:['mast:top','peg:top',17.9,29.4,2],rope:1},{line:['mast:top','hand',29.4,31.6,8],rope:1},
+  {p:'hammer',pre:true,g:'ground',k:[[0,-88,-3,-1,.2],[19.8,-88,-3,-1,.2],[20.1,'hand',0,-1,0]],until:20.1},
+  {p:'hammer',hold:[20.1,25.1,1,0]},
+  {p:'hammer',g:'ground',k:[[25.1,'hand',0,-1,0],[25.4,-88,-3,-1,.2]]}],
+ {moves:[[8.4,26,.9],[10.8,-44,.8],[29.9,18,1]],body:[[0,0,0],[13,0,0],[13.4,-4,0],[14.3,0,0],[14.6,0,0],[15,-4,0],[15.9,-1,0],[16.2,-1,0],[16.7,-7,0],[17.5,0,0]],
+  thoughts:[[.9,3.9,{y:-7,draw:ctx=>drawProp(ctx,thoughtRaft(),0,0)}]],
+  palm:{prop:'plank',scale:.92,angle:-.22},pack:34});
 
-beat('One more coconut','coconut_toss',
- [[0,'offer'],[.58,'windup'],[1.08,'release'],[1.36,'scan'],[2.1,'high'],[2.78,'offer'],
-  [3.55,'windup'],[4.1,'release'],[4.6,'scan'],[5.14,'wide'],[6.38,'crouch'],[7.62,'offer'],[8.8,'ready']],
- [[1.08,'cast-line'],[2.4,'coconut-lift'],[4.1,'cast-line'],[4.95,'gull-alarm'],[5.88,'coconut'],[7.26,'coconut-lift']],
- [{p:'coconut',hold:[0,1.08,.87]},
-  {p:'coconut',k:[[1.08,'hand',0,.87,0],[2.1,'hand',0,.87,3.8,42]],until:2.1},
-  {p:'coconut',hold:[2.1,4.1,.87]},
-  {p:'coconut',k:[[4.1,'hand',0,.87,0],[4.95,53,-102,.87,2.3,26],
-   [5.88,47,-6,.87,4,7],[6.66,36,-6,.87,5.2],[7.26,'hand',0,.87,0,9]],until:7.26,g:'ground'},
-  {p:'coconut',hold:[7.26,99,.87]},
-  {p:'bird',flip:1,k:[[3.8,190,-182,.66,-.09],[4.95,64,-104,.75,0],
-   [5.7,-19,-131,.7,-.12,15],[7.2,-214,-174,.66,0]],until:7.2}]);
 
 beat('Sandcastle inspector','sand_castle_work',
- [[0,'ready'],[.65,'crouch'],[1.45,'offer'],[2.42,'strike'],[3.18,'crouch'],[4.12,'reach'],
-  [5.22,'point'],[6.65,'wide'],[7.75,'crouch'],[9.35,'ready']],
- [[1.14,'sand-scratch'],[2.44,'bucket-tip'],[3.18,'bucket-sand'],[4.49,'bucket-sand'],
-  [5.57,'gull-land'],[6.56,'sand-crumble'],[7.75,'gull-alarm']],
- [{p:'bucket',hold:[0,1.2,.94]},
-  {p:'bucket',k:[[1.2,'hand',0,.94,0],[2.42,41,-10,.94,Math.PI],[3.42,41,-10,.94,Math.PI],
-   [4.15,'hand',0,.92,0],[4.76,66,-9,.92,0],[7.7,66,-9,.92,0],[8.93,'hand',0,.92,0]],until:8.93,g:'ground'},
-  {p:'bucket',hold:[8.93,99,.92]},
-  {p:'castle',k:[[3.42,41,-2,.48,0],[6.37,41,-2,.48,0],
-   [6.66,41,-2,.33,.16],[7.62,41,-2,.27,.12]],g:'ground',until:8.82},
-  {p:'bird',k:[[4.32,196,-143,.68,0],[5.66,41,-19,.69,0,9],[6.4,41,-19,.69,0],[6.62,41,-13,.73,-.2],
-   [7.66,72,-40,.75,.1],[8.9,145,-144,.65,-.14,16]],until:8.9}]);
+ [[0,'ready'],[.7,'crouch'],[2.7,'ready'],[3.4,'bend-deep'],[4.5,'crouch'],[4.9,'lower-seat'],[5.3,'crouch'],[5.7,'lower-seat'],[6.1,'crouch'],
+  [6.5,'lower-seat'],[7.2,'ready'],[7.9,'wide'],[9.4,'ready'],[11.1,'wide'],[12.3,'reach'],[13.3,'ready'],[14.3,'crouch'],[16.4,'ready']],
+ [[1.35,'sand-scratch'],[2.05,'sand-scratch'],[3.8,'bucket-tip'],[4.95,'bucket-sand'],[5.75,'bucket-sand'],[6.7,'bucket-tip'],[8.2,'laugh'],[10.2,'gull-land'],[10.9,'sand-crumble'],[11.1,'gasp'],
+  [12.4,'gull-alarm'],[13.6,'grumble'],[15.2,'sand-scratch'],[16.4,'sigh']],
+ [
+  // It is under the bucket until he lifts that.
+  {p:'castle',close:true,grow:.3,k:[[5.9,34,-1,.52,0],[10.7,34,-1,.52,0],[10.95,34,-1,.38,.12],[12.1,34,-1,.3,.1]],g:'ground',until:15.25},
+  {p:'bucket',hold:[0,1.1,.92]},
+  // Twice through the sand, and it is full.
+  {p:'bucket',k:[[1.1,'hand',0,.92,0],[1.4,'hand',0,.92,.9],[1.75,'hand',0,.92,0],[2.1,'hand',0,.92,.9],[2.45,'hand',0,.92,0],[2.6,'hand',0,.92,0]],until:2.6,close:true},
+  {p:'bucket',hold:[2.6,3.7,.92]},
+  {p:'bucket',k:[[3.7,'hand',0,.92,0],[4.05,'hand',0,.92,2.4],[4.3,34,-11,.92,Math.PI],[6.6,34,-11,.92,Math.PI],[6.95,'hand',0,.92,Math.PI]],until:6.95,g:'ground',close:true},
+  // He carries it as he lifted it, bottom up, until he needs it again.
+  {p:'bucket',hold:[6.95,13.6,.92,Math.PI]},
+  {p:'bucket',k:[[13.6,'hand',0,.92,Math.PI],[13.7,'hand',0,.92,3.93],[13.8,'hand',0,.92,4.71],[13.9,'hand',0,.92,5.5],[14,'hand',0,.92,6.283]],until:14,close:true},
+  {p:'bucket',hold:[14,14.9,.92]},
+  {p:'bucket',k:[[14.9,'hand',0,.92,0],[15.25,'hand',0,.92,.9],[15.7,'hand',0,.92,0],[15.9,'hand',0,.92,0]],until:15.9,close:true},
+  {p:'bucket',hold:[15.9,99,.92]},
+  {p:'dust',k:[[1.35,34,-2,.3,0],[1.55,36,-6,.8,0],[1.8,38,-4,.9,0]],fade:[1.55,1.8],until:1.8},
+  {p:'dust',k:[[2.05,34,-2,.3,0],[2.25,36,-6,.8,0],[2.5,38,-4,.9,0]],fade:[2.25,2.5],until:2.5},
+  {p:'dust',k:[[10.8,34,-4,.4,0],[11,34,-6,1,0],[11.3,34,-5,1.1,0]],fade:[11,11.3],until:11.3},
+  {p:'dust',k:[[15.2,34,-2,.4,0],[15.4,36,-6,1,0],[15.7,38,-4,1.1,0]],fade:[15.4,15.7],until:15.7},
+  {p:'bird',k:[[8.4,196,-143,.68,0],[10.2,34,-14,.69,0,9],[10.7,34,-14,.69,0],[10.95,34,-12,.73,-.2],[12.4,34,-11,.73,0],[13,72,-50,.75,.1],[14.4,185,-154,.65,-.14,16]],until:14.4}],
+ {palm:{prop:'bucket',scale:.92,angle:0},pack:17.2});
 
-beat('A brief reign','sand_reign',
- [[0,'ready'],[.62,'reach'],[1.65,'high'],[2.14,'wave'],[3.8,'point'],[4.36,'wide'],
-  [5.23,'crouch'],[6.92,'offer'],[7.74,'wave'],[9.05,'ready']],
- [[1.65,'pole-plant'],[4.36,'boot-water'],[4.66,'sand-crumble'],[6.35,'cloth-catch']],
- [{p:'castle',pre:true,k:[[0,46,-3,.79,0],[4.21,46,-3,.79,0],[4.61,46,-3,.68,.12],[5.1,46,-3,.52,.16]],g:'ground',back:true},
-  {p:'flag',hold:[0,1.4,.86,.18]},
-  {p:'flag',on:'castle',k:[[1.4,'hand',0,.86,.18],[1.65,45,-24,.82,.14],[4.23,45,-24,.82,.12],
-   [4.76,62,-5,.82,1.63,10],[5.63,62,-5,.82,1.63],[6.34,'hand',0,.82,0,9]],until:6.34,g:'ground',back:[1.65,4.5]},
-  {p:'flag',hold:[6.34,99,.82]}]);
 
-beat('Hold that pose','crab_mimic',
- [[0,'ready'],[.85,'crouch'],[1.7,'offer'],[2.5,'wide'],[4.22,'high'],[5.38,'scan'],
-  [6.33,'crouch'],[7.8,'point'],[8.68,'offer'],[9.4,'ready']],
- [[1.65,'shell'],[3.06,'crab-walk'],[4.52,'crab-walk'],[5.69,'shell-rattle'],[7.2,'crab-pinch']],
- [{p:'shell',pre:true,k:[[0,22,-4,.66,0],[.85,22,-4,.66,0],[1.7,'hand',0,.66,0]],until:1.7,g:'ground'},
-  {p:'shell',hold:[1.7,2.15,.66]},
-  {p:'shell',k:[[2.15,'hand',0,.66,0],[2.5,1,-83,.69,.3],[4.26,1,-83,.69,.36],
-   [5.38,5,-81,.69,.46],[5.69,32,-5,.67,3,17],[6.5,32,-5,.67,3],[7.32,'hand',0,.66,0]],until:7.32,g:'ground'},
-  {p:'shell',hold:[7.32,99,.66]},
-  {p:'crab',flip:1,k:[[1.32,179,26,.69,.1],[3.18,57,-5,.77,0],[4.4,57,-5,.77,0],
-   [4.68,55,-13,.77,-.42,5],[5.52,55,-5,.77,0],[6.02,62,-4,.76,.17],
-   [7.75,105,4,.76,0],[9.15,176,26,.69,.1]],until:9.15}]);
 
 beat('The evening broadcast','beach_broadcast',
  [[0,'ready'],[.7,'crouch'],[1.46,'offer'],[2.66,'wave'],[3.65,'listen'],[4.55,'scan'],
@@ -693,14 +629,20 @@ beat('Crab marching band','crab_band',
   ],g:'ground',fade:[8.9,9.5],until:9.5}))]);
 
 beat('Lost kite','kite_retrieve',
- [[0,'ready'],[.62,'reach'],[1.2,'wave'],[2.45,'reach'],[3.32,'wide'],[4.34,'high'],
-  [5.39,'scan'],[6.35,'reach'],[7.28,'crouch'],[8.14,'offer'],[9.58,'ready']],
- [[1.04,'cloth-snap'],[2.62,'rope-creak'],[3.35,'line-twang'],[4.46,'cloth-catch'],
-  [5.04,'kite'],[8.1,'reel-line']],
+ [[0,'ready'],[.8,'pull-reach'],[1.4,'pull-heave'],[2.7,'high'],[4.2,'pull-reach'],[5.2,'pull-heave'],[6.1,'pull-reach'],[6.8,'pull-heave'],[7.45,'lower-seat'],[7.7,'sit'],
+  [9,'ready'],[9.5,'wave'],[11.4,'ready'],[12,'pull-reach'],[12.5,'pull-heave'],[13.1,'pull-reach'],[13.6,'pull-heave'],[14.5,'offer'],[16.2,'ready']],
+ [[1.4,'cloth-snap'],[1.9,'kite'],[2.8,'laugh'],[4.1,'wind-gust'],[4.4,'rope-creak'],[5.2,'strain'],[6.1,'rope-creak'],[6.8,'strain'],[7.4,'line-twang'],[7.7,'bonk'],[8.2,'kite'],
+  [9.6,'hey'],[12.5,'reel-line'],[13.6,'reel-line'],[14.7,'huh'],[16.2,'sigh']],
  [{p:'spool',hold:[0,99,.83]},
-  {p:'kite',k:[[0,60,-5,.8,-.6],[.62,60,-5,.8,-.6],[1.1,66,-52,.84,.1],[2.35,126,-130,.97,-.21,19],[3.35,134,-132,.98,-.32],
-   [4.46,60,-86,.98,.65,8],[4.95,81,-80,.97,-.28],[5.6,138,-157,.91,.18,8],
-   [8.2,533,-245,.62,.23]],until:8.2}]);
+  {p:'kite',id:'kite',k:[[0,60,-5,.95,-.6],[1.4,60,-5,.95,-.6],[1.9,76,-60,.95,.1],[3,120,-140,.95,-.2,12],[4,126,-146,.95,.05],[4.6,160,-160,.95,.5],[5.2,164,-160,.95,.5],[5.8,136,-142,.95,.1],
+   [6.1,136,-142,.95,.1],[6.6,170,-164,.95,.5],[6.8,170,-164,.95,.5],[7.4,152,-152,.95,.2],[8.1,214,-196,.95,1.6,10],[9,280,-180,.95,2.6],[12.6,560,-265,.62,5.2]],until:12.6},
+  {line:['hand','kite',0,1.4,4,'#7a684c']},{line:['hand','kite',1.4,4.2,10,'#7a684c']},{line:['hand','kite',4.2,7.4,1,'#7a684c']},
+  // It breaks. One end falls on the sand, and the other goes off with the kite.
+  {line:['hand',[[7.4,84,-104],[7.9,74,-34],[8.2,78,-1],[12.5,78,-1],[13,50,-1],[13.6,50,-1],[14.1,20,-2],[14.5,20,-8],[14.9,15,-32],[16.2,15,-32],[16.5,1,-20]],7.4,17.1,7,'#7a684c']},
+  {line:['kite',[[7.4,84,-104],[8.1,166,-150],[9,232,-132],[12.6,524,-226]],7.4,12.6,8,'#7a684c']},
+  {p:'dust',k:[[7.7,-12,-3,.45,0],[7.9,-12,-6,1.2,0],[8.2,-12,-4,1.3,0]],fade:[7.9,8.2],until:8.2},
+  {p:'bang',over:true,k:[[7.42,0,-11,.5,0],[7.57,0,-17,1.15,0],[8.3,0,-17,1.05,0]],until:8.3}],
+ {body:[[0,0,0],[4.2,0,0],[4.8,12,0],[5.2,12,0],[5.7,3,0],[6.1,3,0],[6.6,16,0],[6.8,16,0],[7.35,6,0],[7.7,-12,0],[9,-12,0],[12.5,-12,0]],palm:{prop:'spool',scale:.83,angle:0},pack:17.2});
 
 // Standing still between two keys that share a place. The top of a hop is not standing.
 function settledAt(keys,t) {
@@ -872,13 +814,22 @@ function sinceStart(scene,start) {
 }
 
 // What stands farther up the beach than he does (back:true, or back:[from,to]) is painted before him, the rest after him.
-let storyBack=false;
+let storyBack=false, storyFar=false;
+// A ship is always out there, beyond the raft, the palm and the hut.
+const outThere=new Set(['ship']);
 // A line from his hand that would run over his face goes up behind him.
 function overHisFace({headAt},a,b) {
   if(!headAt) return false;
   const px=headAt.x, py=headAt.y+11, dx=b.x-a.x, dy=b.y-a.y;
   const along=Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/(dx*dx+dy*dy || 1)));
   return Math.hypot(a.x+dx*along-px,a.y+dy*along-py)<17;
+}
+// What is far out at sea is painted with the sea, before anything that belongs to the island.
+function storyFarAway(ctx,scene,x,y) {
+  if(scene.pastime || !scene.catalog && scene.leftover || !keyframedBeats.get(scene.kind)?.some(({p})=>outThere.has(p))) return;
+  storyFar=true;
+  storyEvent(ctx,scene,x,y,1,false);
+  storyFar=false;
 }
 function storyBehind(ctx,scene,...rest) {
   if(scene.pastime) {if(scene.lineBehind) scene.pastime.drawLine(scene.rodTip);return;}
@@ -888,6 +839,23 @@ function storyBehind(ctx,scene,...rest) {
   storyBack=false;
 }
 
+// The last thing that happens in a beat, apart from what is only taken away.
+const beatClock=kind=>keyframedBeats.get(kind).reduce((last,{k})=>Math.max(last,k?.at(-1)[0] ?? 0),0);
+
+// A rope he can haul on, the same one as in the long scenes. In a pulling picture it goes through both fists.
+function haulingRope(ctx,scene,from,to,sag,inHand) {
+  const lines=[], short=(a,b,by)=>{const long=Math.hypot(b.x-a.x,b.y-a.y) || 1;return [a.x+(b.x-a.x)*by/long,a.y+(b.y-a.y)*by/long];};
+  const end=inHand ? short(to,from,4) : [to.x,to.y];
+  lines.push([[from.x,from.y],[(from.x+end[0])/2,(from.y+end[1])/2+sag],end]);
+  const other=inHand && !scene.walking && scene.pose && pullRope.other[Object.keys(pullRope.other).find(name=>storyPoses[name]===scene.pose)];
+  if(other) {
+    const face=scene.flip ?? scene.face, back={x:to.x+(other[0]-scene.grip[0]*scene.face)*face,y:to.y+other[1]-scene.grip[1]};
+    const tail={x:back.x-3*face,y:back.y+17};
+    lines.push([short(to,back,4.4),short(back,to,4.6)],[short(back,tail,4.6),[back.x-6*face,back.y+10],[tail.x,tail.y]]);
+  } else if(inHand && !scene.walking) lines.push([[to.x,to.y+2],[to.x-1.5,to.y+4],[to.x-1,to.y+7]]);
+  drawRope(ctx,lines);
+}
+
 function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
   const sprites=settledSprites(kind);
   // The first time it plays, when every painting is there to be measured.
@@ -895,7 +863,7 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
   const face=scene.flip ?? scene.face;
   const active=sprite=>{
     const at=placed(sprite), lead=sprite.lead;
-    if(!at || !lead || scene.leftover || !sprite.k && (lead.toHand || lead.pickUps?.some(({last})=>last))) return at;
+    if(!at || !lead || scene.leftover || !sprite.k && (lead.toHand || lead.stays || lead.pickUps?.some(({last})=>last))) return at;
     const since=(sprite.hold ?? sprite.wear ?? sprite.k[0])[0], part=ease(ageOf(scene,since)/handOverTime);
     if(part>=1 || t<since || t<0) return at;
     let from;
@@ -957,7 +925,9 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
       // A mark over his own head goes where his head goes.
       const mark=scene.leftover || t>=(sprite.until ?? Infinity) ? null : sampleBeatKeys(sprite.k,t);
       const hat=mark && sprites.find(({wear})=>wear && t>=wear[0] && t<wear[1]), tall=hat ? Math.max(0,-(footprintOf(hat.p,hat.wear[2])?.top ?? 0)-8) : 0;
-      return mark && [scene.headAt.x+mark[1]*face,scene.headAt.y+mark[2]-tall,mark[3],mark[4],mark[2]];
+      if(!mark) return null;
+      const [offX,offY,size,turn]=mark, top=scene.lying ? {x:scene.headAt.x-(scene.head[0]+42)*face,y:y+scene.dy-24} : scene.headAt, high=top.y+offY-tall;
+      return [top.x+offX*face,high,size,turn,high-y];
     }
     const {flight}=arrivalOf(sprite,sprites,x), keys=sprite.k, shownAt=Math.min(sampleTime,exitAt);
     const sample=flight && shownAt<keys[1][0] && scene.elapsed!==undefined && !scene.leftover ? flyIn(scene,flight,shownAt) : sampleBeatKeys(keys,shownAt,sprite.flow);
@@ -996,7 +966,8 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
     if(sprite.inside) {
       // A light in a thing goes where that thing goes, also when he takes it in his hands.
       const around=sprites.find(other=>other.p===sprite.inside && other.k && other.k[0][0]<=t), shell=around && active(around), was=shell && sampleBeatKeys(around.k,t,around.flow);
-      if(was) {at[0]+=shell[0]-x-was[0];at[1]+=shell[1]-y-was[1];}
+      if(was && sprite.within) {at[0]=shell[0]+sprite.within[0];at[1]=shell[1]+sprite.within[1];at[4]=at[1]-y;}
+      else if(was) {at[0]+=shell[0]-x-was[0];at[1]+=shell[1]-y-was[1];}
     }
     const put=!scene.leftover && scene.holdAt && sprite.putDowns?.find(({from,end,left})=>t>=from && t<Math.max(end,left?.end ?? 0)) || null;
     if(put) {
@@ -1039,13 +1010,21 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
   const locate=name=>{
     if(name==='hand') return hand;
     if(name==='tip' && scene.rodTip) return scene.rodTip;
+    // The loose end of a line goes its own way: [[time,x,y],...].
+    if(Array.isArray(name[0])) {
+      const at=name.findLastIndex(([since])=>since<=t), [since,fromX,fromY]=name[Math.max(0,at)], next=name[at+1], part=at>=0 && next ? (t-since)/(next[0]-since) : 0;
+      return {x:x+fromX+(next && at>=0 ? (next[1]-fromX)*part : 0),y:y+fromY+(next && at>=0 ? (next[2]-fromY)*part : 0)};
+    }
     if(typeof name!=='string') return {x:x+name[0],y:y+name[1]};
     const [id,spot]=name.split(':');
     for(const sprite of sprites) {
       const found=sprite.id===id && active(sprite);
       if(!found) continue;
       if(spot && sprite.p==='rod' && scene.rodTip) return scene.rodTip;
-      const [tx,ty]=spot && tiePoints[sprite.p] || [0,0], [px,py,scale,angle]=found, dx=tx*scale, dy=ty*Math.abs(scale);
+      const [tx,ty]=spot && tiePoints[sprite.p] || [0,0], [atX,atY,scale,lean,high]=found, dx=tx*scale, dy=ty*Math.abs(scale);
+      // What the tide takes with it when the scene is over has its line with it.
+      const out=sprite.g==='ground' && high>=-14 && opacity<1 && !scene.catalog ? 1-opacity : 0;
+      const px=atX+out*out*46, py=atY+out*66, angle=lean+Math.sin(t*5)*out*.3;
       return {x:px+dx*Math.cos(angle)-dy*Math.sin(angle),y:py+dx*Math.sin(angle)+dy*Math.cos(angle)};
     }
     return null;
@@ -1059,15 +1038,25 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
     }
     if(!Array.isArray(back)) return Boolean(back);
     const when=scene.catalog ? catalogEffectTime(sprite,scene) : t;
-    return when>=back[0] && when<back[1];
+    // From when to when, or several such spans for what goes round him.
+    return (Array.isArray(back[0]) ? back : [back]).some(([from,to])=>when>=from && when<to);
   };
   for(const sprite of sprites) {
+    if((outThere.has(sprite.p) && !sprite.lum)!==storyFar) continue;
     if(Boolean(sprite.lum)!==glowing || !glowing && isBack(sprite)!==storyBack) continue;
+    // The tide that takes a thing away puts out the light in it.
+    if(sprite.within && opacity<1 && (scene.catalog || t>=beatClock(scene.kind))) continue;
     if(sprite.line) {
       const [from,to,start,end,sag=0,color='#e3e8c7']=sprite.line;
-      const a=t>=start && t<end && !scene.leftover && locate(from), b=a && locate(to);
+      const tiedUp=[from,to].every(at=>typeof at==='string' && !/^(hand|head)/.test(at));
+      const a=t>=start && t<end && (!scene.leftover || tiedUp) && locate(from), b=a && locate(to);
       if(!b) continue;
       ctx.save(); ctx.globalAlpha*=opacity;
+      if(sprite.rope) {
+        haulingRope(ctx,scene,a,b,sag,to==='hand');
+        ctx.restore();
+        continue;
+      }
       ctx.beginPath(); ctx.moveTo(a.x,a.y);
       ctx.quadraticCurveTo((a.x+b.x)/2,(a.y+b.y)/2+sag+Math.sin(t*5)*Math.min(3,sag/4),b.x,b.y);
       ctx.strokeStyle=color; ctx.lineWidth=.95; ctx.stroke();
@@ -1121,7 +1110,7 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
     if((sprite.g==='water' || afloat) && dy>=12) water(px,py+Math.min(6,propFoot(sprite.p,scale,0)-2));
     // A gull that is coming down onto him is on its wings until its feet touch.
     let figure=landing && sprite.p==='gull-rest' ? 'bird' : sprite.wear && (!at.travels || at.landed && !sprite.as) ? wornArt(sprite.as ?? sprite.p,scene) : sprite.p;
-    const eaten=sprite.eaten?.findLast(([at])=>at<=sampleTime)?.[1];
+    const eaten=sprite.carved ? pumpkinFace.length-sprite.carved.findLast(([at])=>at<=sampleTime)[1] : sprite.eaten?.findLast(([at])=>at<=sampleTime)?.[1];
     const flownAt=py;
     if(figure==='bird' && sprite.k) py+=creatureStandard.bird.drop*Math.abs(scale);
     if(figure==='bird' && dy>-112 && sprite.k) {
@@ -1138,7 +1127,12 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
       dy>=-14 && dy<12 && (!waterline || catalogExit)) level=y-1;
     // What hangs, falls or blows over the beach has its shadow too, on the sand under it and away from the light.
     const overSand=level===null && sprite.k && sprite.g!=='water' && !sprite.lum && !scene.leftover && !sceneEffects.has(figure) && !farOff.has(figure) && !swimmers.has(figure) && dy<-14;
-    if(overSand) level=y-1;
+    if(overSand) {
+      level=y-1;
+      // What stands on something farther up the beach has its shadow there, and not in front of it.
+      const under=sprite.on && keyframedBeats.get(kind).find(({p,k,g})=>k && g==='ground' && p===sprite.on);
+      if(under) {const [ux,uy,size,turn]=sampleBeatKeys(under.k,t,under.flow);if(uy>-20 && Math.abs(x+ux-px)<40) level=Math.min(level,y+uy+propFoot(under.p,size,turn)-1);}
+    }
     // Held, worn, or between his hand and the sand and still in his fingers: part of him, with no shadow of its own.
     const sand=grounded ? sandUnder(sprite,sampleTime,y) : y;
     const key=sprite.his ? sprite.k.findLastIndex(([at])=>at<=sampleTime) : -1;

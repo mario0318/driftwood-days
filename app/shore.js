@@ -50,25 +50,19 @@ const palmStash={x:196,y:333};
 const lowerStash={x:195,y:339,route:2};
 const stashPause=.65;
 const palmRoutes = new Map([
-  ['Crab gambit',{prop:'chess',packAt:11.55,scale:.95,angle:-.18}],
   ['Something on the line',{prop:'rod',packAt:11.4,scale:1.06,angle:.48}],
   ['The boot of the sea',{prop:'rod',packAt:11.4,scale:1.06,angle:.48}],
   ['Crab on the line',{prop:'rod',packAt:11.4,scale:1.06,angle:.48}],
   ['Shade break',{prop:'straw-hat',packAt:10.7,scale:1.02,angle:.08,wear:true}],
-  ['Bucket spill',{prop:'bucket',packAt:9.1,scale:.95,angle:0}],
   ['Beach library',{prop:'book',packAt:10.0,scale:.90,angle:0}],
   ['Supper for one',{prop:'pan',packAt:10.2,scale:.89,angle:.14}],
   ['Antenna adjustment',{prop:'radio',packAt:10.35,scale:.92,angle:0}],
-  ['Flag wrap',{prop:'flag',packAt:10.6,scale:.86,angle:.18}],
   ['Driftwood prize',{prop:'plank',packAt:9.2,scale:.94,angle:-.30,gather:true}],
-  ['Tangled line',{prop:'rod',packAt:11,scale:1.06,angle:.48}],
-  ['The crooked mast',{prop:'plank',packAt:10.1,scale:.92,angle:-.22}],
-  ['One more coconut',{prop:'coconut',packAt:9.7,scale:.87,angle:0}],
-  ['Sandcastle inspector',{prop:'bucket',packAt:10.1,scale:.92,angle:0}],
-  ['A brief reign',{prop:'flag',packAt:9.7,scale:.86,angle:.18}],
+  ['The crooked mast',{prop:'plank',packAt:34,scale:.92,angle:-.22}],
+  ['Sandcastle inspector',{prop:'bucket',packAt:17.2,scale:.92,angle:0}],
   ['The evening broadcast',{prop:'radio',packAt:10.1,scale:.87,angle:0}],
   ['Crab marching band',{prop:'baton',packAt:9.4,scale:.94,angle:.30}],
-  ['Lost kite',{prop:'spool',packAt:10.1,scale:.83,angle:0}],
+  ['Lost kite',{prop:'spool',packAt:17.2,scale:.83,angle:0}],
 ]);
 let pastime=null, saveWorld, keptWorld, keptAt=0;
 // What is still lying on the beach, the scene to pick up again, and whether he has had his rest.
@@ -81,7 +75,11 @@ function diceFrom(seed) {
 }
 
 // What the director asks before it chooses a scene.
+let choosingAt=0;
 function mayPlay(title,darkness) {
+  // The short scenes in which he sleeps on the open sand wait for dry weather.
+  if(!pastimes.has(title) && eventNamed(title)?.[2]==='nap' && [0,15,30].some(ahead=>weatherAt(choosingAt+weatherStart+ahead).rain>wet)) return false;
+  if(rainsOnTheFire(title,choosingAt+weatherStart)) return false;
   return !lightInTheWay(islandWorld,title) && (pastimes.get(title)?.when?.(islandWorld,darkness) ?? true);
 }
 
@@ -127,6 +125,7 @@ const today=()=>params.has('date') ? new Date(params.get('date')+'T12:00') : new
 
 function begin(time) {
   dozing=null;
+  choosingAt=time;
   holiday=holidayAt(today());
   if(current && !pastime && catalogStaging) leftovers=catalogLeftovers(stories.get(current[0])[0],catalogStaging,current[1],ground);
   const again=resuming, him=locomotion.controller;
@@ -156,7 +155,7 @@ function begin(time) {
       title:current[0],seed:sceneSeed,pace:{24:1,19.8:.765,20:.6}[paceDuration] ?? .35,
       darkness:islandClock(time,startHour,lunarStart).darkness,skyHour:islandClock(time,startHour,lunarStart).hour,
       // The rain and the moon at the start decide what he lights tonight, the same way when picked up again.
-      rain:weatherAt(time+weatherStart).rain,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
+      rain:weatherAt(time+weatherStart).rain,skyTime:time+weatherStart,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
       palmRoute:2,
       startedAt:Date.now(),
       from:sceneFrom,before:sceneBefore,startingLeftovers:leftovers,
@@ -165,7 +164,7 @@ function begin(time) {
     const {pace,darkness,startedAt,startingLeftovers}=sceneStart;
     const scenePalm=sceneStart.palmRoute===2 ? lowerStash : palmStash;
     pastime=createPastime(current[0],{rig,world:islandWorld,pace,mark:current[1],palm:scenePalm,
-      darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,moon:sceneStart.moon,
+      darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,skyTime:sceneStart.skyTime,moon:sceneStart.moon,
       startedAt,wear:wearOutfit,random:diceFrom(sceneStart.seed),leftovers:startingLeftovers.slice()});
     leftovers=[];
     pastime.face=rig.controller.facing;
@@ -213,6 +212,9 @@ function begin(time) {
     catalogStaging={end,keeps,added:expansion.added,pickup:collect ? pickup : null,turn:carryRoute?.angle ?? 0,returnProp:collect ? prop : null};
     if(collect || carryRoute) carryRoute={...carryRoute,basePackAt:end,worn,returnWear,alongside,
       returnProp:collect ? prop : null,packAt:collect ? Math.max(end,oldPack)+expansion.added+1.3 : Infinity};
+  } else if(staging?.takes) {
+    // What the story gave him goes home with him: takes:{prop,scale,angle} with pack:t.
+    carryRoute={...carryRoute,...(carryRoute ? {} : staging.takes),angle:staging.takes.angle ?? 0,returnProp:staging.takes.prop,basePackAt:staging.pack,packAt:staging.pack};
   }
   returnLeg = false;
   carryingProp = false;
@@ -417,12 +419,14 @@ function drawSky(ctx,light,weather,phases,clock) {
   ctx.restore();
 }
 
-function coast(time,weatherTime,weather,phases,clock) {
+// "far" paints what is out at sea: ships and whales. The raft, the palm and all that stands on the island come after it.
+function coast(time,weatherTime,weather,phases,clock,far) {
   const light=lightNow(clock,weather,islandWorld,time);
   drawPainting(ctx);
   drawSky(ctx,light,weather,phases,clock);
   const liveSea=Boolean(drawSea?.(ctx,weather,phases,light));
   if(!liveSea) drawOcean(ctx,background,weatherTime,weather,phases,light);
+  far?.(ctx);
   poseRaft(phases,weather,pastime?.raft);
   drawRaftReflection(ctx);
   drawShadows(ctx,light,weather);
@@ -782,9 +786,11 @@ function cutOut(ctx,outline,[book,frame]) {
   ctx.restore();
 }
 
-// On his back with something over his eyes. He is painted once, then copied in thin slices that
+// On his back, with his eyes shut as soon as he sleeps. He is painted once, then copied in thin slices that
 // stand taller over his ribs, so his chest rises and the rest of him stays put.
-function drawLying(ctx,{lying,face,lungs=0,riders=[]}) {
+const lyingEyes={belly:[-41.7,-14.9],pillow:[-42.3,-13.9]};
+function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
+  const lungs=breathing ?? 0;
   const {frame,cut}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
   const fine=Math.abs(ctx.getTransform().a), w=Math.ceil(wide*fine), h=Math.ceil(high*fine);
   lyingFlat??=document.createElement('canvas');
@@ -802,6 +808,16 @@ function drawLying(ctx,{lying,face,lungs=0,riders=[]}) {
   flat.scale(.84,.95);
   flat.translate(0,42);
   cutOut(flat,cut,frame);
+  if(breathing!==undefined) {
+    // A lid in the color of his skin over the white of his eye, and the lashes along its edge.
+    const stone=outfits[wearing]?.stone;
+    flat.setTransform(fine,0,0,fine,-left*fine,-top*fine);
+    flat.translate(...lyingEyes[lying.pose]);
+    flat.fillStyle=stone ? '#93938f' : '#e07a45';
+    flat.beginPath();flat.ellipse(0,0,1.9,1.75,-.2,0,7);flat.fill();
+    flat.strokeStyle=stone ? '#2c2c2b' : '#33140f';flat.lineWidth=.6;flat.lineCap='round';
+    flat.beginPath();flat.moveTo(-1.5,-1);flat.quadraticCurveTo(1.5,-.5,1.5,1.4);flat.stroke();
+  }
   full.clearRect(0,0,w,h);
   const floor=(7-top)*fine, slice=2;
   for(let at=0;at<w;at+=slice) {
@@ -819,10 +835,6 @@ function drawLying(ctx,{lying,face,lungs=0,riders=[]}) {
   ctx.save();
   ctx.scale(face,1);
   ctx.drawImage(lyingFull,left,top,w/fine,h/fine);
-  const cover=lying.cover ?? (lying.hat ? 'straw-hat' : null);
-  if(cover==='straw-hat') drawProp(ctx,'straw-hat',-42,-11-.8*lungs,.98,-1.42+.05*lungs);
-  else if(cover==='book') drawProp(ctx,'book',-41,-14-.8*lungs,.8,-.08+.04*lungs);
-  else if(cover==='cloth') drawProp(ctx,'cloth',-40,-12-.6*lungs,.85,-.25+.04*lungs);
   ctx.restore();
 }
 
@@ -839,6 +851,8 @@ function paintHim(ctx, walking, acting, cue, prop, settle, guest, motion, effect
   ctx.save();
   ctx.translate(x+(story?.lean ?? 0)+(story && !story.walking ? story.dx : 0),locomotion.controller.y);
   if(story?.lying) {
+    // Now and then he is lifted off the sand in his sleep.
+    if(story.pastime) ctx.translate(0,story.dy);
     drawLying(ctx,story);
     ctx.restore();
     return;
@@ -1043,17 +1057,15 @@ function draw(now) {
     };
     const armed=story.hasRod || keyframedBeats.get(story.kind)?.some(({p,hold})=>p==='rod' && hold && story.time>=hold[0] && story.time<hold[1]);
     const fishingPause=isFishingStory(story.kind) && story.extra?.pose;
-    const tangled=story.kind==='tangled_line';
     const atStash=pastime?.palmPassing && x<245 && rig.y<370;
-    if(!strolling && !story.turning && !atStash && (armed || fishingPause || tangled)) {
-      story.rodFrame=tangled && story.time>2.5 && story.time<4.5 ? 1 : rodFrames[story.pose.join('')];
+    if(!strolling && !story.turning && !atStash && (armed || fishingPause)) {
+      story.rodFrame=rodFrames[story.pose.join('')];
       if(story.rodFrame!==undefined) {
         const [tipX,tipY]=rodTips[story.rodFrame];
         // With the rod back over his shoulder the line runs out past the far side of him, never across his face.
         story.lineBehind=story.rodFrame===1;
         story.rodTip={x:x+story.lean+story.dx+tipX*story.face,y:rig.y+story.dy+tipY};
-        story.lineOut=pastime ? pastime.lineOut : keyframedBeats.get(story.kind)?.some(({line})=>line && story.time>=line[2] && story.time<line[3]) ||
-          tangled && story.time>.95 && story.time<7.12;
+        story.lineOut=pastime ? pastime.lineOut : keyframedBeats.get(story.kind)?.some(({line})=>line && story.time>=line[2] && story.time<line[3]);
       }
     }
     story.faceAt=faceNow(story,strolling,acting);
@@ -1083,6 +1095,8 @@ function draw(now) {
     soakTrace.frames++;
     soakTrace.states[weather.rain>.05?'rain':weather.passing>.15?'cloudy':'calm']++;
   }
+  // A short scene knows nothing of his fire, so there the rain gets at it from here. A long one does it by its own clock.
+  if(!pastime && rainedOut(islandWorld,weather.rain)) soundscape?.play('fizz');
   weatherPhases = advanceWeatherPhases(weatherPhases, previousWeatherTime, weatherTime, weather);
   previousWeatherTime = weatherTime;
   if (soundscape) {
@@ -1135,7 +1149,14 @@ function draw(now) {
   ctx.setTransform(stageScale,0,0,stageScale,offsetX,offsetY);
   ctx.save();
   ctx.beginPath(); ctx.rect(0,0,width,height); ctx.clip();
-  coast(time,weatherTime,weather,weatherPhases,clock);
+  const leavingStory=()=>({kind:stories.get(current[0])?.[0],time:elapsed-actStartedAt-(catalogStaging?.added ?? 0),
+    grip:[0,0],face:1,anchorX:destination,leftover:true,catalog:catalogStaging});
+  const outAtSea=pen=>{
+    if(!story && !returnLeg) return;
+    pastime?.drawFar(pen);
+    storyFarAway(pen,story ?? leavingStory(),story ? x : destination,ground);
+  };
+  coast(time,weatherTime,weather,weatherPhases,clock,outAtSea);
   // Anything standing nearer than he is gets drawn after him instead.
   const nearer=y=>y>locomotion.controller.y+4;
   const [,hutY]=hutAt, hutNearer=nearer(hutY) && !underHisRoof(x,locomotion.controller.y);
@@ -1169,18 +1190,8 @@ function draw(now) {
   if(!story && !returnLeg) stagePropsBeforeArrival(ctx,current[0],destination,ground,elapsed);
   if(returnLeg) {
     const kind=stories.get(current[0])?.[0], since=elapsed-legStartedAt;
-    if(kind==='gambit' && since<catalogExitTime) {
-      // The crab makes off with the stolen piece.
-      const thief=catalogPropExit({p:'crab'},[destination+192,ground-1,.92,0],since,'under',destination,ground);
-      ctx.save();
-      if(thief.waterline) {ctx.beginPath();ctx.rect(0,0,width,thief.waterline);ctx.clip();}
-      drawProp(ctx,'crab',thief.x,thief.y,.92,0,1,elapsed*11);
-      drawPawn(ctx,thief.x+pawnInClaw[0],thief.y+1+pawnInClaw[1],'#fff1bd');
-      ctx.restore();
-    }
     if(catalogStaging && keyframedBeats.has(kind)) {
-      const leftovers={kind,time:elapsed-actStartedAt-catalogStaging.added,
-        grip:[0,0],face:1,anchorX:destination,leftover:true,catalog:catalogStaging};
+      const leftovers=leavingStory();
       storyBehind(ctx,leftovers,destination,ground,1);
       storyEvent(ctx,leftovers,destination,ground,1,false);
       storyEvent(ctx,leftovers,destination,ground,1,true);
@@ -1228,8 +1239,10 @@ function draw(now) {
       const from=seated(doffed.as ?? burden,doffed.wear[2],doffed.wear[3] ?? 0);
       point.x=mix(point.x,from.x,part);point.y=mix(point.y,from.y,part);
     }
+    // A pumpkin he brings has no face yet.
+    const uncut=returnLeg ? 0 : carryRoute.uncut;
     const carry=(p,px,py,size,angle)=>{
-      drawProp(ctx,p,px,py,size*direction,angle*direction);
+      drawProp(ctx,p,px,py,size*direction,angle*direction,1,0,uncut);
       joinHim(ctx,p,px,py,pen=>drawProp(pen,p,px,py,size*direction,angle*direction));
     };
     const worn=take?.as ?? burden;
@@ -1262,6 +1275,7 @@ function draw(now) {
     drawClouds(sky,driftingClouds,weather,weatherPhases,clock);
     drawClouds(sky,driftingClouds,weather,weatherPhases,clock);
     sky.globalAlpha=1;
+    brush=sky;outAtSea(sky);brush=ctx;
     drawPalm(sky);
     drawRaft(sky,'shape');
     drawCamp(sky,islandWorld,y=>y===0);
@@ -1275,6 +1289,9 @@ function draw(now) {
       storyEvent(sky,story,x,ground,settle,false);
       brush=ctx;
     }
+    // Up at the palm his head is in front of the water, and what he owns may be as well.
+    drawKeepsakes(sky,islandWorld,pastime?.hiddenKeepsakes);
+    paintOutline(sky);
   },lights);
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
@@ -1294,7 +1311,8 @@ function draw(now) {
     const grip=handFor(cue,acting,duration-elapsed);
     glow(x+grip.offsetX*direction,ground+grip.offsetY,33,'rgba(255,201,121,'+(.52*settle)+')');
   }
-  if(story && typeof drawThoughtBubble==='function') drawThoughtBubble(ctx,pastime,story);
+  if(pastime) drawDream(ctx,pastime);
+  if(story && typeof drawThoughtBubble==='function') drawThoughtBubble(ctx,pastime ?? thoughtOf(story,x),story);
   drawWeather(ctx,weatherTime,weather,'foreground',weatherPhases,light);
   ctx.restore();
   if(inspect!==null) {
@@ -1310,8 +1328,8 @@ const walkBook = loadFlipbook(frameStandard.sheets.walk.file,Array.from({length:
   peel:frameStandard.sheets.walk.peel,outline:frameStandard.outline,
 });
 // Sizes, feet and colors of all his other pictures are in frame-standard.js.
-const [frontBook,fishBook,moveDownBook,moveArmsBook,moveWorkBook,moveRestBook]=
-  ['front','fishing','moveDown','moveArms','moveWork','moveRest'].map(loadStandardBook);
+const [frontBook,fishBook,moveDownBook,moveArmsBook,moveWorkBook,movePullBook,moveRestBook]=
+  ['front','fishing','moveDown','moveArms','moveWork','movePull','moveRest'].map(loadStandardBook);
 const actionSheets = Object.fromEntries(['hands','ground','play'].map(name=>[name,loadStandardBook(name)]));
 fitTails(tailAt);
 // Where his open collar cannot be seen, so a bib never lands on the hole in his shoulder or on his elbow.
@@ -1325,24 +1343,24 @@ const sameIsland=params.has('continue') && Boolean(window.dd?.history);
 const episodeHistory=sameIsland ? window.dd.history().then(raw => islandRecord.history(raw)).catch(() => ({})) : Promise.resolve({});
 const seaReady = background.decode().then(()=>loadSea(background));
 Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBook,
-  ...Object.values(actionSheets),moveDownBook,moveArmsBook,moveWorkBook,moveRestBook,frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
-  driftingClouds.decode(),loadAddedPoses(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, moveDown, moveArms, moveWork, moveRest, front, ...rest]) => {
+  ...Object.values(actionSheets),moveDownBook,moveArmsBook,moveWorkBook,movePullBook,moveRestBook,frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
+  driftingClouds.decode(),loadAddedPoses(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, moveDown, moveArms, moveWork, movePull, moveRest, front, ...rest]) => {
   drawSea=rest.at(-1);
   const addedBooks=rest.at(-2);
   rigRaft(raftArt);
   cutFronds(palmArt);
   turnFront=front;
   // Where he sits or crouches, trunks are round his hips and not across his knees. Kneeling he is upright from the knees.
-  const dressed={hands,ground:groundBook,play,moveDown,moveArms,moveWork,moveRest,...Object.fromEntries(addedBooks)};
+  const dressed={hands,ground:groundBook,play,moveDown,moveArms,moveWork,movePull,moveRest,...Object.fromEntries(addedBooks)};
   for(const [pose,hips] of Object.entries(tailAt)) {
     const [book,frame]=storyPoses[pose], painted=dressed[book]?.frames[frame];
     if(painted && hips[1]>-27 && !['raise','strike'].includes(pose)) painted.hips={crouch:[-9,-14],'grip-close':[-24,-24]}[pose] ?? hips;
   }
-  measureForClothes(...[walk,hands,front,groundBook,play,fish,moveDown,moveArms,moveWork,moveRest,...addedBooks.map(([,book])=>book)].map(({sheet,frames})=>({sheet,frames})));
+  measureForClothes(...[walk,hands,front,groundBook,play,fish,moveDown,moveArms,moveWork,movePull,moveRest,...addedBooks.map(([,book])=>book)].map(({sheet,frames})=>({sheet,frames})));
   makeLocomotion=()=>createLocomotion(walk,hands,front,ground);
   locomotion=makeLocomotion();
   fishingPose = fish;
-  actingBooks = {...Object.fromEntries(addedBooks),hands,play,moveDown,moveArms,moveWork,moveRest,ground(target,frame) {
+  actingBooks = {...Object.fromEntries(addedBooks),hands,play,moveDown,moveArms,moveWork,movePull,moveRest,ground(target,frame) {
     if(restingLooks[frame]) drawResting(target,frame,groundBook.painted ?? groundBook);
     else groundBook(target,frame);
   }};

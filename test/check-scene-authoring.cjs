@@ -9,9 +9,12 @@ const source = name => fs.readFileSync(path.join(__dirname,`../app/${name}.js`),
 const switchCases = name => new Set([...source(name).matchAll(/case '([^']+)':/g)].map(match=>match[1]));
 const sounds=switchCases('soundscape');
 const sprites=switchCases('props');
+// props.js draws these too: what keepsake-art.js and quiet-time.js add to keepsakeArt under a name of its own.
+for(const file of ['keepsake-art','quiet-time']) for(const [,quoted,plain] of source(file).matchAll(/^keepsakeArt(?:\['([^']+)'\]|\.(\w+))=/gm)) sprites.add(quoted ?? plain);
+for(const [,plain] of source('keepsake-art').matchAll(/^  (\w+)\(ctx\b[^)]*\) \{$/gm)) sprites.add(plain);
 const context=vm.createContext({});
 const {episodes,stories,storyPoses,storySounds,keyframedBeats,addedSceneAction,catalogEffectTime,catalogPolish}=vm.runInContext(
-  ['episodes','acting','stories','moves','story-beats','interactions','scene-polish'].map(source).join('\n')+
+  ['episodes','acting','stories','story-beats','interactions','scene-polish'].map(source).join('\n')+
   '\n({episodes,stories,storyPoses,storySounds,keyframedBeats,addedSceneAction,catalogEffectTime,catalogPolish})',context,
 );
 const allTitles=new Set(episodes.map(([title])=>title));
@@ -19,7 +22,14 @@ const ordered=keys=>keys.every(([at],i)=>Number.isFinite(at) && (i===0 || keys[i
 assert.equal(episodes.length,111);
 assert.equal(episodes.filter(event=>event[6]==='long').length,9);
 assert.equal(allTitles.size,episodes.length);
-assert.equal(catalogPolish.size,93);
+// These say everything themselves, so nothing is put in between.
+const whole=['antenna','bucket_gull','crooked_mast','pumpkin_watch','sail_tug','stubborn_kite','kite_retrieve','tiny_catch','courier_turtle',
+  'sand_castle_work','crab_antenna','radio_percussion','coconut_pillow','midnight_tea','shark_chess',
+  'gambit','tangled_line','coconut_roll','bucket_spill','no_wind','raft_repairs','crab_king','fourth_july','thanksgiving','piano_drop',
+  'spirit_level','flag_repair','coconut_delivery','coconut_toss','dear_mainland','return_sender','whistling_shell','drying_day','sand_reign','crab_mimic',
+  'first_contact','coconut_liftoff','belt_orion','holiday_lantern','midnight_sandbar','crab_toll','wish_coconut','shell_count','hermit_house','coconut_post'];
+assert.equal(catalogPolish.size,95-whole.length);
+assert(whole.every(kind=>!catalogPolish.has(kind)));
 for(const [title,[kind,poses]] of stories) {
   assert(allTitles.has(title),`Unknown authored scene ${title}`);
   assert(poses.length>1 && poses[0][0]===0 && ordered(poses),`Invalid pose order in ${title}`);
@@ -43,7 +53,7 @@ for(const [title,[kind,poses]] of stories) {
         assert(storyPoses[extra.pose] && extra.storyTime===span.at,`Invalid inserted pose or story time in ${title}`);
       }
     }
-  } else assert(['antenna','bucket_gull'].includes(kind),`Missing expansion for ${title}`);
+  } else assert(whole.includes(kind),`Missing expansion for ${title}`);
   for(const sprite of keyframedBeats.get(kind) ?? []) {
     if(sprite.line) continue;
     assert(sprites.has(sprite.p),`Unknown sprite ${sprite.p} in ${title}`);
@@ -58,9 +68,12 @@ for(const [title,[kind,poses]] of stories) {
     }
   }
 }
-const midnight=catalogPolish.get('midnight_sandbar').spans[1];
-const firework=keyframedBeats.get('midnight_sandbar').find(sprite=>sprite.p==='burst' &&
-  sprite.k[0][0]<=midnight.at && sprite.until>midnight.at);
-assert(firework && catalogEffectTime(firework,{kind:'midnight_sandbar',time:midnight.at,
-  elapsed:midnight.start+2})>=firework.until,'The firework should finish during the inserted action');
+// A splash that has begun goes on by its own clock while he does something in between, whichever scene that is.
+let running=0;
+for(const [kind,{spans}] of catalogPolish) for(const span of spans) for(const sprite of keyframedBeats.get(kind) ?? []) {
+  if(!['burst','splash','puff','drop'].includes(sprite.p) || !(sprite.k?.[0][0]<=span.at) || !(sprite.until>span.at) || !Number.isFinite(sprite.until) || sprite.until-span.at>span.duration) continue;
+  running++;
+  assert(catalogEffectTime(sprite,{kind,time:span.at,elapsed:span.start+span.duration})>=sprite.until,`The ${sprite.p} in ${kind} should finish during the inserted action`);
+}
+assert(running>0,'No scene has an effect that runs on through an inserted action');
 console.log(`${episodes.length} episodes, ${catalogPolish.size} expanded timelines, and all authored poses, cues and props validated.`);

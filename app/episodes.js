@@ -7,8 +7,8 @@ const episodes = [
   ['The boot of the sea', 706, 'cast', 'rod', 'boot', 'land'],
   ['Beach library', 315, 'sit', 'book', 'bird', 'perch'],
   ['The page that got away', 398, 'sit', 'book', 'paper', 'fly'],
-  ['Raft repairs', 690, 'work', 'hammer', 'plank', 'flip'],
-  ['The crooked mast', 769, 'push', 'plank', 'sail', 'fly'],
+  ['Raft repairs', 640, 'work', 'hammer', 'plank', 'flip'],
+  ['The crooked mast', 648, 'push', 'plank', 'sail', 'fly'],
   ['Coconut delivery', 291, 'reach', '', 'coconut', 'fall'],
   ['One more coconut', 390, 'juggle', 'coconut', 'coconut', 'drop'],
   ['Dear mainland', 658, 'throw', 'bottle', 'bottle', 'drift'],
@@ -56,7 +56,7 @@ const episodes = [
   ['Coconut post', 676, 'throw', 'coconut', 'bottle', 'drift'], // jc093.shore.post
   ['Flag wrap', 488, 'reach', 'flag', 'cloth', 'fly'], // jc093.wind.wrap
   ['Crab gambit', 466, 'sit', 'chess', 'crab', 'approach'], // jc093.visitor.gambit
-  ['Tangled line', 720, 'cast', 'rod', 'cloth', 'drop'],
+  ['Tangled line', 560, 'cast', 'rod', 'cloth', 'drop'],
   ['Driftwood prize', 548, 'crouch', 'shell', 'plank', 'wash'],
   ['Antenna adjustment', 408, 'work', 'radio', 'baton', 'flip'],
   ['Bucket spill', 502, 'reach', 'bucket', 'shell', 'fall'],

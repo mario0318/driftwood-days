@@ -41,6 +41,7 @@ const frameStandard={
       frames:[[.95,.95,3],[.915,.915,2.5],[.91,.91,5],[.98,.98,5],[1,1,4],[1.045,1.045,3]]},
     moveArms:{file:'assets/move-arms.png',pivots:[256,741,1233,257,738,1249],height:.45,frames:[[1,1,0],[1.01,1.01,0],[1.01,1.01,0],[1,1,0],[.985,.985,0],[.99,.99,0]]},
     moveWork:{file:'assets/move-work.png',pivots:[250,717,1245,240,712,1219],height:.45,frames:[[.95,.95,0],[.985,.985,0],[.97,.97,0],[.97,.97,0],[.97,.97,0],[.99,.99,0]]},
+    movePull:{file:'assets/move-pull.png',pivots:[281,793],sheetWidth:1024,height:.9,columns:[0,.5,1],rows:[0,1],frames:[[.97,.97,0],[.97,.97,0]]},
     moveRest:{file:'assets/move-rest.png',pivots:[230,740,1254,275,742,1260],height:.52,painted:[1,1,1,1.15,1,1],
       frames:[[.925,.925,-3],[.92,.92,-1],[.91,.91,2],[.925,.925,1],[.935,.935,0],[1.035,1.035,-3]]},
     fishing:{file:'assets/fishing.png',pivots:[262,740,1230,1800],sheetWidth:2160,height:.85,

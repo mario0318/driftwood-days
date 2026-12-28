@@ -49,12 +49,25 @@ function pole(ctx,x1,y1,x2,y2,thick=4.2) {
   ctx.drawImage(p.image,p.left,p.top,p.width,p.height,-thick/2,-long,thick,long);
   ctx.restore();
 }
+// A firework somebody lost at sea: a paper tube on a stick, wound with string, with a twist of paper for a nose.
+keepsakeArt.rocket=ctx=>{
+  pole(ctx,0,25,0,-14,1.9);
+  const tube=ctx.createLinearGradient(-5,0,5,0);
+  for(const [at,color] of [[0,'#7d2a22'],[.35,'#cf5a43'],[.55,'#dc7458'],[1,'#8a2f27']]) tube.addColorStop(at,color);
+  ctx.lineJoin='round';ctx.strokeStyle='#41201b';ctx.lineWidth=1;
+  ctx.fillStyle='#cbb489';ctx.beginPath();ctx.moveTo(-6.4,-25);ctx.quadraticCurveTo(-1.5,-31,-.6,-39);ctx.quadraticCurveTo(2.2,-31,6.2,-25.4);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle=tube;ctx.beginPath();ctx.moveTo(-5,-25.5);ctx.lineTo(5,-25.8);ctx.lineTo(4.7,.4);ctx.lineTo(-4.7,0);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#e2cd9c';ctx.lineWidth=1.3;ctx.beginPath();
+  for(const at of [-20,-18,-6,-4]) {ctx.moveTo(-4.7,at);ctx.lineTo(4.6,at-1.2);}
+  ctx.stroke();
+  ctx.strokeStyle='#5d4a35';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(1.5,0);ctx.quadraticCurveTo(6,3,4.4,8);ctx.stroke();
+};
 keepsakeArt.stick=ctx=>pole(ctx,0,14,0,-30,2.5);
 keepsakeArt['drift-pole']=ctx=>pole(ctx,-27,0,27,0,4.6);
 keepsakeArt.board=ctx=>board(ctx,-20,-4,40,8);
 keepsakeArt.frond=ctx=>pole(ctx,0,0,0,40,1.4);
 keepsakeArt['dry-frond']=keepsakeArt.frond;
-Object.assign(propGrips,{stick:{at:[0,-2],feet:[[0,13.9]],slide:[0,10],hip:1.85},'drift-pole':{at:[-6,0]},board:{at:[-6,0]},frond:{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},'dry-frond':{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},handful:{base:1,top:-5}});
+Object.assign(propGrips,{rocket:{at:[0,13],feet:[[0,25]],slide:[0,8]},stick:{at:[0,-2],feet:[[0,13.9]],slide:[0,10],hip:1.85},'drift-pole':{at:[-6,0]},board:{at:[-6,0]},frond:{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},'dry-frond':{at:[-2.5,5],feet:[[-.5,49],[-11,29]],tips:true},handful:{base:1,top:-5}});
 // Sand he has scooped up, running out between his fingers.
 keepsakeArt.handful=ctx=>{
   ctx.fillStyle='#e3b878';
@@ -108,32 +121,304 @@ function* fingerDoodle(s) {
   yield* s.act(['sit',2]);
 }
 
-// Something a long way off. He follows it until it is gone.
+// Something a long way off, and he does not leave it at a wave. Once in a sitting: nobody can take two of these.
 function* farAway(s) {
-  if(s.chance(.5)) {
-    const px=s.between(620,820), spout=s.add('splash',px,262,{s:.1,o:0,layer:'back'});
-    const whale=s.add('whale',px,276,{s:.2,layer:'back',clip:262});
-    s.to(whale,{y:261},3);
-    yield* s.act(['rest',2.2]);
-    if(typeof showThought==='function') showThought(s,'sky-whale',5.8);
-    yield* s.act(['point',1.6,'huh']);
-    s.play('whale-spout');
-    s.to(spout,{s:.3,o:.9,y:246},.5);
-    yield .6;
-    s.to(spout,{o:0,s:.45},1.2);
-    yield* s.act(['rest',3.5,'laugh']);
-    yield s.to(whale,{y:277},4);
-    s.remove(whale);s.remove(spout);
-    yield* s.act(['rest',3],['gaze',2.5,'sigh']);
-  } else {
-    const west=s.chance(.5), ship=s.add('ship',west ? -30 : 990,259,{s:.2,flip:west ? 1 : -1,layer:'back',bob:.5});
-    s.run(function*() {yield s.to(ship,{x:west ? 1000 : -40},95,{smooth:false});s.remove(ship);}());
-    yield* s.act(['rest',5],['ponder',3],['rest',1,'huh']);
-    if(typeof showThought==='function') showThought(s,'shore');
-    yield* s.act(['point',2.2],['ready',1],['scan',4.5]);
-    yield* s.act(['wave',2,'hey'],['high',1.2],['wave',1.6],['scan',5],['ready',3,'sigh']);
-    yield* s.act(['crouch',.8],['rest',4]);
+  if(s.sawFar) {yield* bigIdea(s);return;}
+  s.sawFar=true;
+  if(s.chance(.5)) yield* theWhaleAnswers(s);
+  // No fireworks in the rain.
+  else if(s.rainWithin(110)>.15) yield* bigIdea(s);
+  else yield* rescueMe(s);
+}
+
+// A firework: a flash, and then streaks that fly out, slow down, droop and go out. "grown" runs from 0 to 1.
+const burstColors=[['#fff6cf','#ffcf3f','#ff8a1e'],['#fff0e6','#ff6a4d','#e5262f'],['#f4ffe0','#b8f04a','#2fae4a'],['#fff','#ff9ad6','#e0379b'],['#fffbe0','#ffe26a','#ff5a36']];
+function drawFirework(ctx,{x:px,y:py,s:size,grown,tint}) {
+  const colors=burstColors[tint%burstColors.length], out=1-(1-grown)**3, left=1-Math.max(0,(grown-.5)/.5)**1.6;
+  ctx.save();ctx.translate(px,py);ctx.lineCap='round';
+  if(grown<.35) {
+    const r=size*(.35+grown*1.6), flash=ctx.createRadialGradient(0,0,0,0,0,r);
+    flash.addColorStop(0,`rgba(255,253,232,${.95*(1-grown/.35)})`);flash.addColorStop(1,'rgba(255,226,140,0)');
+    ctx.fillStyle=flash;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
   }
+  for(let i=0;i<54;i++) {
+    const inner=i%3===0, turn=i*2.39996+tint, reach=size*(inner ? .5 : .82+.18*Math.sin(i*7.3)), drop=size*.42*grown*grown;
+    const at=along=>[Math.cos(turn)*reach*along,Math.sin(turn)*reach*along+drop*along*along];
+    const [ax,ay]=at(out*Math.max(0,1-.5*left)), [bx,by]=at(out);
+    ctx.globalAlpha=Math.max(0,left)*(i%5 || grown<.6 ? 1 : .5+.5*Math.sin(grown*90+i));
+    ctx.strokeStyle=colors[inner ? 1 : 2];ctx.lineWidth=size*.024;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+    ctx.fillStyle=colors[inner ? 0 : 1];ctx.beginPath();ctx.arc(bx,by,size*.026,0,7);ctx.fill();
+  }
+  ctx.restore();
+}
+// Against the dark it shines. By day it is color in the sky, behind the palm if it is the ship's.
+function* skyBurst(s,px,py,size,far=false) {
+  const look=s.darkness>.5 ? {layer:'glow',of:{layer:'back',x:px,y:py}} : far ? {far:true,layer:'back'} : {};
+  s.play('boom');
+  const burst=s.add('burst',px,py,{s:size,grown:0,tint:Math.floor(s.random()*burstColors.length),draw:drawFirework,...look});
+  yield s.to(burst,{grown:1},2.1,{smooth:false});
+  s.remove(burst);
+}
+// A trail behind whatever flies.
+const smokeTrail=(s,at,every=.09)=>s.run(function*() {
+  while(true) {
+    const [px,py]=at();
+    s.run(function*() {
+      const cloud=s.add('dust',px+s.between(-2,2),py,{s:.4,o:.85});
+      yield s.to(cloud,{s:1.3,o:0,y:py+10},1.6);
+      s.remove(cloud);
+    }());
+    s.run(function*() {const spark=s.add('spark',px,py,{s:.9,...s.darkness>.5 && {layer:'glow'}});yield s.to(spark,{y:py+16,s:.2,o:0},.4);s.remove(spark);}());
+    yield every;
+  }
+}());
+// Both arms and both feet in the air.
+function* jumpForJoy(s,times,high=26,sound='hey') {
+  for(let i=0;i<times;i++) {
+    s.strike('crouch');
+    yield .16;
+    s.strike(i%2 ? 'wide' : 'high');
+    if(i%2===0) s.play(sound);
+    const began=s.t;
+    while(s.t<began+.56) {s.dy=-high*Math.sin((s.t-began)/.56*Math.PI);yield;}
+    s.dy=0;
+    s.run(puff(s,s.x,s.y,.7));
+  }
+}
+// Flat on his back in the sand, with a cloud of it round him.
+function* flatOut(s,seconds) {
+  s.dx=s.dy=0;
+  s.lying={pose:'belly'};
+  for(const dx of [-34,-14,8,30]) s.run(puff(s,s.x+dx,s.y+1,1.7));
+  yield seconds;
+  s.lying=null;
+}
+
+// A ship! He waves, he runs, he signals, and in the end he is the signal. The ship thinks it is a party and gives one back.
+function* rescueMe(s) {
+  const lamp=s.world.nightLight, spot=lamp && !lamp.held && Math.abs(lamp.x-450)<70 ? 520 : 450;
+  const ship=s.add('ship',1006,253,{s:.62,flip:-1,layer:'back',bob:.6});
+  const coming=s.run(function*() {yield s.to(ship,{x:640,s:.82,y:250},26,{smooth:false});yield s.to(ship,{x:400,s:1.02,y:247},30,{smooth:false});}());
+  yield 2.4;
+  s.play('ship');
+  yield* s.act(['rest',1.1,'huh']);
+  s.face=1;
+  yield* s.act(['point',.9,'gasp'],['ready',.3]);
+  yield* jumpForJoy(s,4);
+  // Down to the water, yelling all the way.
+  const yell=s.run(function*() {while(true) {s.play('hey');yield 1.5;}}());
+  yield* s.go(700,388,1,2);
+  s.stop(yell);
+  yield* jumpForJoy(s,5,32);
+  yield* s.act(['scan',1.1,'huh'],['ready',.4,'grumble']);
+  // Nobody has seen him. Politeness is over. There are two of these left from somebody's holiday.
+  yield* s.go(280,372,-1,2.2);
+  yield* s.stash(['rocket',1],['rocket',1,.35,[14,3]]);
+  yield* s.go(spot-24,386,1,1.7);
+  yield* s.act(['crouch',.7,'pole-plant']);
+  s.hold(['rocket',1]);
+  // One for later stands in the sand. The other he holds up by its stick, because that worked in the harbor once.
+  const later=s.add('rocket',spot+14,370,{s:1,shadow:388});
+  yield* s.act(['crouch',.4],['ready',.4]);
+  yield* s.go(spot-56,387,1,1.3);
+  yield* s.act(['offer',.8,'fire'],['offer',.5,'fizz'],['high',.7]);
+  const up=placeHeld('rocket',...storyPoses.high,1,0);
+  s.hold();
+  const first=s.add('rocket',s.x+up.x,s.y+up.y,{s:1,thrown:true,shadow:388});
+  s.play('whoosh');
+  const trail=smokeTrail(s,()=>[first.x,first.y+18],.05);
+  s.strike('scan');
+  yield s.to(first,{x:spot+44,y:74,a:.12},1.15);
+  s.stop(trail);s.remove(first);
+  s.run(skyBurst(s,spot+44,84,120));
+  yield* jumpForJoy(s,3,24,'laugh');
+  yield* s.act(['scan',1.5],['ready',.6,'huh']);
+  // The other one does not want to.
+  yield* s.go(spot-10,386,1,1.3);
+  yield* s.act(['crouch',.7,'pole-plant']);
+  s.remove(later);
+  s.hold(['rocket',1]);
+  yield* s.act(['offer',.7,'fire'],['offer',1,'fizz'],['offer',1.1],['listen',1.5,'huh']);
+  s.play('grumble');
+  for(let i=0;i<3;i++) {s.strike(i%2 ? 'offer' : 'windup');s.play('wood-thump');yield s.to(s.held[0],{a:i%2 ? 0 : .5},.2);}
+  s.strike('high');
+  yield s.to(s.held[0],{a:0},.2);
+  s.play('fizz');
+  yield .7;
+  // Now it does.
+  s.play('whoosh');s.play('gasp');
+  s.haste=3.2;
+  const tail=smokeTrail(s,()=>[s.x+s.dx+6*s.face,s.y+s.dy-66],.06);
+  const screams=s.run(function*() {while(true) {yield 1.5;s.play(s.choose(['gasp','hey','whoosh']));}}());
+  const began=s.t, trip=8.2, top=212;
+  while(s.t<began+trip) {
+    const p=(s.t-began)/trip, round=p*Math.PI*2;
+    s.dx=230*Math.sin(round)*Math.min(1,p*3);
+    s.dy=-top*ease(Math.min(1,p*3))-20*Math.sin(p*Math.PI)*Math.sin(p*26);
+    s.face=Math.cos(round)>=0 ? 1 : -1;
+    yield;
+  }
+  s.stop(tail);s.stop(screams);
+  s.hold();
+  s.dx=0;s.dy=-top;s.face=1;
+  s.run(skyBurst(s,s.x+6,s.y-top-92,150,true));
+  // There is a moment in which nothing is under him, and he knows it.
+  yield* s.act(['wide',.75],['scan',.6],['ready',.75,'huh']);
+  s.strike('wide');
+  s.play('falling');
+  s.haste=9;
+  const drop=s.t;
+  while(s.t<drop+.62) {s.dy=-top*(1-((s.t-drop)/.62)**2);yield;}
+  s.play('crash');
+  const smoke=s.run(function*() {while(true) {s.run(puff(s,s.x+s.between(-30,20),s.y-14,.8));yield .5;}}());
+  s.run(function*() {yield 2;s.play('cough');}());
+  yield* flatOut(s,2.7);
+  s.haste=null;
+  // That they have seen.
+  s.play('ship');
+  yield* s.act(['crouch',.8,'huh']);
+  s.stop(smoke);
+  yield* s.act(['ready',.4],['scan',1.4,'gasp']);
+  s.stop(coming);
+  s.to(ship,{x:ship.x-14},4);
+  s.play('ship');
+  yield* jumpForJoy(s,2,24,'laugh');
+  // The whole crew comes on deck and answers in kind.
+  let over=false;
+  s.run(function*() {
+    for(let i=0;i<15;i++) {
+      const px=ship.x+s.between(-150,170), py=s.between(52,150), shell=s.add('spark',ship.x+s.between(-14,14),226,{s:.6,...(s.darkness>.5 ? {layer:'glow'} : {far:true,layer:'back'})});
+      s.play('whoosh');
+      yield s.to(shell,{x:px,y:py},.6);
+      s.remove(shell);
+      s.run(skyBurst(s,px,py,s.between(62,135),true));
+      yield i>8 ? .05 : s.between(.25,.8);
+    }
+    s.play('applause');
+    yield 1.6;
+    over=true;
+  }());
+  yield* s.act(['wide',1.5,'gasp'],['high',.8,'laugh']);
+  yield* jumpForJoy(s,7,20,'laugh');
+  yield ()=>over;
+  yield* s.act(['wave',1.4,'hey'],['ready',.8]);
+  // And off they go. It was a lovely party.
+  s.play('ship');
+  s.run(function*() {yield s.to(ship,{x:-60,s:.7,y:252},22);s.remove(ship);}());
+  yield* s.act(['wave',1.5],['ready',.9],['listen',1.1,'huh'],['scan',.9,'gasp']);
+  yield* s.go(330,389,-1,2);
+  yield* jumpForJoy(s,4,30);
+  yield* s.act(['ready',1.2,'sigh']);
+  s.play('wood-thump');
+  yield* flatOut(s,2.4);
+  yield* s.act(['crouch',.8,'grumble'],['rest',1.4]);
+  // They did leave him something, though.
+  const cake=s.add('cake',1000,430,{s:propSize.cake,ripple:true,bob:1.4});
+  s.run(function*() {yield s.to(cake,{x:752,y:412},11);}());
+  yield 5;
+  s.face=1;
+  s.play('bell');
+  yield* s.act(['rest',1,'huh'],['point',1.1,'gasp'],['ready',.4]);
+  yield* s.go(712,389,1,1.8);
+  yield ()=>cake.x<753;
+  cake.ripple=false;cake.bob=0;
+  yield* s.act(['bend-deep',.5,'boot-water']);
+  s.remove(cake);
+  s.hold(['cake',propSize.cake]);
+  yield* s.act(['offer',1.3,'laugh']);
+  yield* s.go(580,384,-1,.9);
+  yield* s.act(['ready',.6],['crouch',.7],['sit',1.6]);
+  for(let i=1;i<=5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.held[0].eaten=i/5;yield 1.8;}
+  s.hold();
+  s.run(skyBurst(s,s.between(200,400),120,70,true));
+  yield* s.act(['rest',1.6,'laugh'],['rest',3,'hum']);
+}
+
+// A spout on the horizon. He calls. Something calls back, and it is a good deal nearer.
+function* theWhaleAnswers(s) {
+  const far={far:true,layer:'back'}, px=s.between(700,800);
+  const whale=s.add('whale',px,280,{s:.26,clip:262,...far});
+  s.to(whale,{y:259},2);
+  yield 2.2;
+  for(let i=0;i<2;i++) {
+    s.play('whale-spout');
+    const spout=s.add('splash',px,250,{s:.12,...far});
+    s.run(function*() {yield s.to(spout,{s:.5,y:238},.5);yield s.to(spout,{o:0},.8);s.remove(spout);}());
+    if(!i) {s.face=1;yield* s.act(['rest',.9,'huh'],['point',1.1,'gasp']);}
+  }
+  yield* s.act(['ready',.4]);
+  yield* s.go(690,386,1,1.7);
+  // He does his best whale.
+  for(let i=0;i<2;i++) {
+    yield* s.act(['crouch',.6],['wide',.5]);
+    s.play('whale-song');
+    s.strike('high');
+    for(let k=0;k<5;k++) {s.dy=-7;yield .16;s.dy=0;yield .16;}
+  }
+  yield* s.act(['listen',2]);
+  s.play('whale-low');
+  yield s.to(whale,{y:282},1.6);
+  s.remove(whale);
+  yield* s.act(['scan',1.6],['listen',1.2],['ready',1.2,'sigh']);
+  yield* s.go(676,386,-1,.8);
+  yield* s.act(['ready',.9]);
+  // The water behind him goes dark and heaves.
+  for(let i=0;i<4;i++) {s.run(splashAt(s,s.between(815,895),430,.6));s.play('drip');yield .4;}
+  s.strike('listen');
+  yield .7;
+  s.face=1;
+  const beast=s.add('whale',830,520,{s:2.3,a:-.9,flip:-1,clip:432});
+  s.play('splash-big');s.play('whale-song');
+  for(let i=0;i<9;i++) s.run(splashAt(s,s.between(770,900),428-s.between(0,26),s.between(1.2,2.6)));
+  s.strike('wide');
+  s.play('gasp');
+  yield s.to(beast,{x:838,y:262,a:-.45},1.05);
+  yield s.to(beast,{x:846,y:250,a:.05},.35);
+  yield s.to(beast,{x:858,y:540,a:.75},.85);
+  s.remove(beast);
+  s.play('splash-big');s.play('crash');
+  // It weighs forty tons. He gets most of the water.
+  for(let i=0;i<22;i++) {
+    s.run(function*() {
+      const drop=s.add('splash',s.between(780,900),420,{s:s.between(.8,2.4)});
+      yield s.to(drop,{x:s.x+s.between(-90,60),y:s.y-s.between(-4,40),s:s.between(1.2,2.6)},s.between(.45,.8),{arc:s.between(60,170)});
+      yield s.to(drop,{o:0},.35);
+      s.remove(drop);
+    }());
+  }
+  yield .5;
+  s.play('ouch');
+  yield* flatOut(s,2.6);
+  s.play('boot-drip');
+  yield* s.act(['crouch',.9,'cough'],['ready',.7]);
+  for(let i=0;i<3;i++) {s.run(splashAt(s,s.x+s.between(-14,14),s.y-s.between(20,60),.35));s.play('drip');yield .35;}
+  // And here is the change.
+  const fish=s.add('fish',s.x+60,-60,{s:.95,shadow:s.y});
+  s.play('falling');
+  s.strike('high');
+  yield s.to(fish,{x:s.x+10,y:s.y-92,a:5},.8,{smooth:false});
+  s.remove(fish);
+  s.hold(['fish',.95]);
+  s.play('fish');
+  yield* s.act(['offer',.5,'gasp']);
+  for(let i=0;i<4;i++) {s.play('fish-wriggle');yield s.to(s.held[0],{a:i%2 ? -.6 : .6},.22);}
+  yield* s.act(['offer',1.2,'laugh'],['windup',.5]);
+  s.hold();
+  s.strike('release');
+  const back=s.add('fish',s.x+34,s.y-58,{s:.95,thrown:true});
+  yield s.to(back,{x:838,y:428,a:6},.8,{arc:70,smooth:false});
+  s.remove(back);
+  s.run(splashAt(s,838,426,.8));s.play('bobber');
+  // A tail comes up and waves. So does he.
+  const tail=s.add('whale',px,283,{s:.34,a:.9,clip:262,...far});
+  s.to(tail,{y:262},1.4);
+  s.play('whale-song');
+  yield* jumpForJoy(s,4,22,'laugh');
+  yield* s.act(['wave',2.2]);
+  yield s.to(tail,{y:290},1.6);
+  s.remove(tail);
+  yield* s.go(580,384,-1,.9);
+  yield* s.act(['ready',.6],['crouch',.8,'boot-drip'],['rest',4,'laugh']);
 }
 
 // He has it. No, he doesn't.
@@ -660,81 +945,120 @@ pastimes.set('A clear head',{
 // The middle of the front edge. Parts are measured from there, and everything in "rear" stands behind
 // him when he sits in the doorway. One job is one trip from the heap.
 const hutAt=[604,346];
-const bothWays=[-1,1];
+// Nothing on it is straight. The roof goes from ridge (0) to eaves (1) and from its left end (0) to its right (1), leans to
+// the left, sags in the middle and hangs lower on one side. All that lies on it is measured along it.
+const onRoof=(t,down)=>[mix(-35+53*t,-66+133*t,down),mix(-107+25*t+7*Math.sin(Math.PI*t),-60+17*t+4*Math.sin(t*7),down)];
+const eavesAt=px=>onRoof((px+66)/133,1)[1];
+const thatchJob=(t,down,long,seed,...more)=>{const [px,py]=onRoof(t,Math.min(1,down+.3));return {at:[Math.round(px),Math.round(py)],front:[['thatch',t,down,long,seed],...more]};};
 const hutStages=[
   {name:'posts',from:'sea',bring:'drift-pole',jobs:[
-    {at:[-42,-8],rear:[['pole',-42,-8,-39,-68]]},{at:[42,-8],rear:[['pole',42,-8,39,-68]]},
-    {at:[-50,0],front:[['pole',-50,1,-49,-61]]},{at:[50,0],front:[['pole',50,1,49,-61]]}]},
+    {at:[-42,-8],rear:[['pole',-42,-8,-34,-66]]},{at:[42,-8],rear:[['pole',44,-8,38,-52,3.6]]},
+    {at:[-50,0],front:[['pole',-50,1,-42,-66,4.6]]},{at:[50,0],front:[['pole',50,1,59,-45,3.8]]}]},
   {name:'beams',from:'sea',bring:'drift-pole',jobs:[
-    {at:[0,-64],rear:[['pole',-47,-65,47,-65]]},{at:[0,-58],front:[['pole',-58,-58,58,-58]]},
-    {at:[-46,-72],front:[['pole',-57,-55,-36,-96]]},{at:[46,-72],front:[['pole',57,-55,36,-96]]},
-    {at:[0,-80],front:[['pole',0,-57,0,-95]]},{at:[0,-92],front:[['pole',-45,-93,45,-93]]}]},
-  {name:'low wall',from:'palm',bring:'dry-frond',jobs:[0,1,2].flatMap(row=>bothWays.map(side=>
-    ({at:[side*20,-9-row*9],rear:[['weave',side<0 ? -42 : -1+row%2,-17-row*9.4,42,9]]})))},
-  {name:'high wall',from:'palm',bring:'dry-frond',jobs:[3,4].flatMap(row=>bothWays.map(side=>
-    ({at:[side*20,-9-row*9],rear:[['weave',side<0 ? -41 : 1-row%2*2,-17-row*9.4,41,9]]})))},
-  {name:'low thatch',from:'palm',bring:'dry-frond',jobs:[0,1,2,3,4].map(i=>
-    ({at:[-44+i*22,-62],front:[['thatch',-53+i*22,-76,32],['thatch',-42+i*22,-76,32]]}))},
-  {name:'high thatch',from:'palm',bring:'dry-frond',jobs:[...[0,1,2,3].map(i=>
-    ({at:[-36+i*24,-82],front:[['thatch',-43+i*24,-97,34],['thatch',-31+i*24,-97,34]]})),
-    {at:[0,-95],front:[['ridge',0,-97,100]]}]},
+    {at:[0,-64],rear:[['pole',-46,-69,50,-49,3.6]]},{at:[0,-58],front:[['pole',-67,-66,70,-42]]},
+    {at:[-46,-72],front:[['pole',-62,-61,-24,-117]]},{at:[46,-72],front:[['pole',67,-40,8,-96,3.6]]},
+    {at:[0,-80],front:[['pole',5,-52,-6,-95,3.4]]},{at:[0,-92],front:[['pole',-46,-111,31,-79,3.8]]}]},
+  // Fronds stood on end along the back, no two as long, and later some more hung over the holes.
+  {name:'low wall',from:'palm',bring:'dry-frond',jobs:[[-35,54,.1,1],[34,47,-.16,2],[-21,48,-.09,3],[19,55,.12,4],[-8,51,.14,5],[5,44,-.05,6]].map(([px,high,lean,seed])=>
+    ({at:[px,-14],rear:[['stood',px,-6,high,lean,seed],['stood',px+7,-7,high*.86,lean-.17,seed+20],['stood',px+3,-6,high*.6,lean+.12,seed+40]]}))},
+  {name:'high wall',from:'palm',bring:'dry-frond',jobs:[[-29,42,.07,7],[30,34,-.12,8],[-9,35,-.1,9],[11,45,.09,10]].map(([px,long,lean,seed])=>
+    ({at:[px,-40],rear:[['hung',px,-59+px*.21,long,lean,seed],['hung',px+8,-58+px*.21,long*.8,lean-.14,seed+20]]}))},
+  {name:'low thatch',from:'palm',bring:'dry-frond',jobs:[[.04,.42,43,11],[.27,.47,36,12],[.5,.4,30,13],[.73,.48,42,14],[.95,.42,29,15]].map(([t,down,long,seed])=>thatchJob(t,down,long,seed))},
+  {name:'high thatch',from:'palm',bring:'dry-frond',jobs:[...[[.08,.02,37,16],[.36,.05,42,17],[.64,.01,36,18],[.93,.04,41,19]].map(([t,down,long,seed])=>thatchJob(t,down,long,seed)),
+    {at:[0,-95],front:[['ridge']]}]},
   {name:'ropes',from:'chest',bring:'spool',jobs:[
-    {at:[-49,-57],front:[['rope',-49,-57]]},{at:[49,-57],front:[['rope',49,-57]]},
-    {at:[-40,-92],front:[['rope',-40,-95]]},{at:[40,-92],front:[['rope',40,-95]]},
-    {at:[4,-4],bring:'mat-roll',rear:[['mat',2,1.5]]}]},
-  {name:'side walls',from:'palm',bring:'dry-frond',jobs:bothWays.flatMap(side=>[0,1].map(i=>
-    ({at:[side*49,-30],rear:[['side',side*(43+i*5),-62+i*2,60],['side',side*(46+i*5),-61+i*2,60]]})))},
+    {at:[-49,-57],front:[['rope',-43,-63,.2]]},{at:[49,-57],front:[['rope',58,-43,-.3]]},
+    {at:[-40,-92],front:[['rope',-30,-105,-.25]]},{at:[40,-92],front:[['rope',19,-85,.4]]},
+    {at:[4,-4],bring:'mat-roll',rear:[['mat',5,2]]}]},
+  {name:'side walls',from:'palm',bring:'dry-frond',jobs:[[-46,-61,56,.05,21],[-54,-58,49,.13,22],[51,-43,42,-.1,23],[61,-39,25,-.34,24]].map(([px,py,long,lean,seed])=>
+    ({at:[px<0 ? -49 : 49,-30],rear:[['hung',px,py,long,lean,seed],['hung',px+(px<0 ? 4 : -5),py+2,long*.88,lean*.3,seed+20]]}))},
   {name:'braces',from:'sea',bring:'drift-pole',jobs:[
-    {at:[-56,-16],front:[['pole',-66,3,-49,-38]]},{at:[56,-16],front:[['pole',66,3,49,-38]]},
-    {at:[-50,0],bring:'pebble',front:[['thing','pebble',-54,3,.6],['thing','pebble',-45,4,.6]]},
-    {at:[50,0],bring:'pebble',front:[['thing','pebble',45,4,.6],['thing','pebble',54,3,.6]]}]},
+    {at:[-56,-16],front:[['pole',-69,3,-46,-41,3.6]]},{at:[56,-16],front:[['pole',72,3,55,-30,4.4]]},
+    {at:[-50,0],bring:'pebble',front:[['thing','pebble',-55,3,.62],['thing','pebble',-44,4,.57]]},
+    {at:[50,0],bring:'pebble',front:[['thing','pebble',46,4,.57],['thing','pebble',56,2,.63]]}]},
   // The one further from where he stands goes up first, so that no shell has to pass through another.
-  {name:'shells',from:'chest',bring:'shell',jobs:[[-31,12],[-39,7],[21,7],[30,12],[39,7]].map(([px,down])=>
-    ({at:[px,-52],front:[['charm',px,-57,down]]}))},
+  {name:'shells',from:'chest',bring:'shell',jobs:[[-23,17],[-34,9],[17,6],[27,14],[41,8]].map(([px,down])=>
+    ({at:[px,Math.round(eavesAt(px))+down+3],front:[['charm',px,Math.round(eavesAt(px)),down]]}))},
 ];
 // While the sea chest stands where he comes ashore with the wood, he leaves the building for another day.
 const hutIsDue=world=>Date.now()>=(world.nextHut ?? 0) && !(world.chest?.x>640);
 
+// Old fronds as they come down from the palm: a bent rib with torn, uneven leaves. Each is drawn once and used from then on.
+const frondSorts=9, frondLong=100, frondSheets=[];
+const frondColors=[['#7a5529','#b08544','#c9a059','#dcb871'],['#5f4424','#946d39','#ad854a','#c49c5e'],['#5e5630','#8c8248','#a3955a','#b9a86c']];
+function frondSheet(sort) {
+  if(frondSheets[sort] || !document.createElement) return frondSheets[sort];
+  const by=4, half=30, sheet=document.createElement('canvas'), pen=(sheet.width=half*2*by,sheet.height=(frondLong+16)*by,sheet.getContext('2d'));
+  let seed=sort*7919+17;
+  const dice=()=>(seed=(seed*48271)%2147483647)/2147483647;
+  const [dark,...lights]=frondColors[sort===4 ? 2 : sort%3===1 ? 1 : 0], bend=(dice()-.5)*20;
+  const rib=t=>[bend*t*t,4+t*(frondLong-14)];
+  pen.scale(by,by);pen.translate(half,0);pen.lineCap='round';
+  const leaves=[];
+  for(let i=0;i<30;i++) for(const side of [-1,1]) {
+    // Here and there one has been torn off, or only a stump is left.
+    const t=.05+i/30*.95, luck=dice(), long=(10+17*Math.sin(Math.PI*Math.min(1,.2+t*.72)))*(luck<.1 ? .3 : .72+dice()*.5);
+    if(luck<.04) continue;
+    const out=(.62-.34*t+(dice()-.5)*.36)*side, [px,py]=rib(t);
+    leaves.push([px,py,px+Math.sin(out)*long,py+Math.cos(out)*long,side*(1.5+dice()*2.5),2.7+dice()*1.5,lights[Math.floor(dice()*3)]]);
+  }
+  const leaf=([ax,ay,bx,by2,bow,wide],color,grow,shift)=>{
+    const long=Math.hypot(bx-ax,by2-ay) || 1, nx=(by2-ay)/long, ny=-(bx-ax)/long, mx=(ax+bx)/2+nx*bow, my=(ay+by2)/2+ny*bow, w=wide/2+grow;
+    pen.fillStyle=color;pen.beginPath();pen.moveTo(ax+shift,ay+shift);
+    pen.quadraticCurveTo(mx+nx*w+shift,my+ny*w+shift,bx+shift,by2+shift+grow);
+    pen.quadraticCurveTo(mx-nx*w+shift,my-ny*w+shift,ax+shift,ay+shift);pen.fill();
+  };
+  // The lower leaves go first, so that each lies over the one below it.
+  for(const one of leaves.reverse()) {leaf(one,dark,.42,.3);leaf(one,one[6],0,0);}
+  for(const [color,wide] of [[dark,2.3],[lights[1],1.5]]) {
+    pen.strokeStyle=color;pen.lineWidth=wide;pen.beginPath();pen.moveTo(0,1);pen.quadraticCurveTo(0,frondLong*.45,...rib(.96));pen.stroke();
+  }
+  return frondSheets[sort]={sheet,half,by};
+}
+// One frond from its stem at px,py. At angle 0 it hangs straight down.
+function hutFrond(ctx,px,py,long,angle,seed,wide=1) {
+  const art=frondSheet(seed%frondSorts);
+  if(!art) return;
+  const size=long/frondLong;
+  ctx.save();ctx.translate(px,py);ctx.rotate(angle);ctx.scale(size*wide*(seed%2 ? -1 : 1),size);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(art.sheet,-art.half,0,art.half*2,frondLong+16);
+  ctx.restore();
+}
+// The same number between -1 and 1 for the same part, every time.
+const askew=(seed,n)=>{const v=Math.sin(seed*12.9898+n*78.233)*43758.5453;return (v-Math.floor(v))*2-1;};
+
 function drawHutPart(ctx,[kind,...v]) {
   if(kind==='pole') pole(ctx,...v);
   else if(kind==='board') board(ctx,...v);
-  else if(kind==='weave') {
-    const [px,py,wide,high]=v,mat=paintedObjects.get('palm-mat'),frond=paintedObjects.get('dry-frond');
-    ctx.fillStyle='#766b43';ctx.fillRect(px,py,wide,high+1);
-    if(mat)ctx.drawImage(mat.image,mat.left+mat.width*.04,mat.top+mat.height*.16,mat.width*.92,mat.height*.68,px,py,wide,high);
-    if(frond)for(let i=0;i<7;i++)ctx.drawImage(frond.image,0,frond.height*.2,frond.width,frond.height*.8,
-      px-2+i*(wide-3)/6,py+high-4,9,12+(i%3)*.8);
+  else if(kind==='stood' || kind==='hung') {
+    const [px,py,long,lean,seed]=v;
+    if(kind==='hung') hutFrond(ctx,px,py,long,lean,seed,1.3);
+    else hutFrond(ctx,px,py,long,Math.PI+lean,seed,1.5);
   } else if(kind==='ridge') {
-    const [px,py,wide]=v,frond=paintedObjects.get('dry-frond');if(!frond)return;
-    for(const side of [-1,1])for(const offset of [-2,2]) {
-      // One half mirrors the other, so the ridge is as thick on the left as on the right. They overlap in the middle.
-      ctx.save();ctx.translate(px,py+offset);ctx.scale(side,1);ctx.rotate(-Math.PI/2);
-      ctx.drawImage(frond.image,0,0,frond.width,frond.height,-6,-8,12,wide*.52+8);ctx.restore();
+    // Whole fronds thrown over the top, across both ends. One of them never stayed down.
+    for(const [t,long,turn,seed] of [[.98,54,1.75,31],[.03,57,-1.2,32],[.82,45,1.2,33],[.3,52,-1.75,34],[.45,34,.9,35],[.62,33,-.7,36],[.24,36,2.35,37],[1,40,.75,38]]) {
+      const [px,py]=onRoof(t,0);
+      hutFrond(ctx,px,py-1,long,turn,seed,.72);
     }
-  }
-  else if(kind==='thatch' || kind==='side') {
-    const [px,py,long]=v, p=paintedObjects.get('dry-frond');
-    if(!p) return;
-    // Three fronds to a bundle, spread a little, with the outer bundles leaning out.
-    const lean=kind==='side' ? 0 : -px/54*.2;
-    for(const [dx,turn,wide,flip] of [[-3,.12,15,-1],[3.4,-.1,15,1],[0,0,17,Math.round(px)%2 ? 1 : -1]]) {
-      ctx.save();
-      ctx.translate(px*(kind==='side' ? 1 : .9)+dx,py);
-      ctx.rotate(lean+turn);
-      ctx.scale(flip,1);
-      ctx.drawImage(p.image,0,0,p.width,p.height,-wide*.55,0,wide,long);
-      ctx.restore();
+  } else if(kind==='thatch') {
+    const [t,down,long,seed]=v;
+    for(let i=0;i<5;i++) {
+      const at=Math.max(-.03,Math.min(1.03,t+[-.13,.13,-.06,.07,0][i]+askew(seed,i)*.025)), [px,py]=onRoof(at,down), [ex,ey]=onRoof(at,1);
+      hutFrond(ctx,px,py+askew(seed,i+9)*2.5,long*(1+askew(seed,i+20)*.34),Math.atan2(px-ex,ey-py)+askew(seed,i+30)*.3,seed*3+i);
     }
   } else if(kind==='rope') {
-    const [px,py]=v;
-    ctx.lineCap='round';
-    for(const [color,wide] of [['#4b3220',2.6],['#dcc08a',1.5]]) {
+    const [px,py,turn]=v;
+    ctx.save();ctx.translate(px,py);ctx.rotate(turn);ctx.lineCap='round';
+    for(const [color,wide] of [['#4b3220',2],['#d0b078',1.1]]) {
       ctx.strokeStyle=color;ctx.lineWidth=wide;
       ctx.beginPath();
-      for(const shift of [-1.6,1.6]) {ctx.moveTo(px-4,py-3.4+shift);ctx.lineTo(px+4,py+3.4+shift);ctx.moveTo(px+4,py-3.4+shift);ctx.lineTo(px-4,py+3.4+shift);}
-      ctx.moveTo(px+2,py+4);ctx.lineTo(px+3.4,py+9);
+      for(const shift of [-1.5,0,1.4]) {ctx.moveTo(-3.2,-2.4+shift);ctx.lineTo(3,2.2+shift*.7);}
+      ctx.moveTo(2.8,-2.8);ctx.lineTo(-2.9,2.6);
+      ctx.moveTo(1.5,3);ctx.quadraticCurveTo(3.8,6,2.4,9+turn*5);
       ctx.stroke();
     }
+    ctx.restore();
   } else if(kind==='mat') drawProp(ctx,'palm-mat',...v,.56);
   else if(kind==='thing') {const [p,px,py,size]=v;drawStanding(ctx,{p,x:px,y:py,s:size});}
   else if(kind==='charm') {
@@ -785,7 +1109,12 @@ function paintHut(ctx,level,layer,site,charms) {
   // Only a roof makes the floor dark.
   if(layer==='rear' && level>=5) {
     ctx.fillStyle=`rgba(49,46,75,${level>=6 ? .26 : .15})`;
-    ctx.beginPath();polygon(ctx,[[-42,-9],[42,-9],[50,0],[-50,0]]);ctx.fill();
+    ctx.beginPath();polygon(ctx,[[-40,-7],[43,-7],[50,1],[-49,1]]);ctx.fill();
+  }
+  // Old, dark leaves behind the fronds along the back. The top of that wall never got finished.
+  if(layer==='rear' && level>=4) {
+    ctx.fillStyle='#4d3724';
+    ctx.beginPath();polygon(ctx,[[-37,-63],[-20,-56],[-8,-47],[3,-50],[17,-41],[30,-45],[38,-44],[43,-7],[-40,-7]]);ctx.fill();
   }
   // Older, darker straw underneath, so the sea never shows between the fronds.
   const under=stage=>layer!=='front' ? 0 : stage<level ? 1 : stage===level && site ? Math.min(1,site.placed/hutStages[stage].jobs.filter(({front})=>front[0][0]==='thatch').length) : 0;
@@ -796,11 +1125,11 @@ function paintHut(ctx,level,layer,site,charms) {
     if(slides(job)) ctx.translate(Math.sign(px)*site.sag*7,0);
     else {ctx.translate(px,py-14+site.sag*9);ctx.rotate(site.sag*.75);ctx.translate(-px,-py+14);}
   };
-  ctx.fillStyle='#8a6737';
-  for(const [stage,top,foot,high,low] of [[4,48,55,-76,-53],[5,40,48,-95,-70]]) {
+  ctx.fillStyle='#5a4023';
+  for(const [stage,high,low] of [[4,.42,.9],[5,.03,.6]]) {
     const done=under(stage), {jobs}=hutStages[stage], bundles=jobs.filter(({front})=>front[0][0]==='thatch').length;
     const piece=(from,to)=>{
-      if(to>from) {ctx.beginPath();polygon(ctx,[[-top+2*top*from,high],[-top+2*top*to,high],[-foot+2*foot*to,low],[-foot+2*foot*from,low]]);ctx.fill();}
+      if(to>from) {ctx.beginPath();polygon(ctx,[onRoof(from,high),onRoof((from+to)/2,high),onRoof(to,high),onRoof(to,low),onRoof((from+to)/2,low),onRoof(from,low)]);ctx.fill();}
     };
     const i=site?.loose?.[0]===stage && site.loose[1]<bundles ? site.loose[1] : -1;
     if(i<0) {piece(0,done);continue;}
@@ -826,7 +1155,7 @@ function paintHut(ctx,level,layer,site,charms) {
     // It is dim in there once it has a roof.
     if(layer==='rear' && stage===3 && i===jobs.length-1 && level>=5) {
       ctx.fillStyle=`rgba(44,24,30,${level>=6 ? .34 : .18})`;
-      ctx.fillRect(-42,-66,84,60);
+      ctx.beginPath();polygon(ctx,[[-37,-66],[41,-49],[46,-7],[-44,-7]]);ctx.fill();
     }
   }));
 }
@@ -842,11 +1171,14 @@ function* gatherPalmFrond(s,count=1) {
     {s:.95,a:-.08-i*.13,layer:'back',behind:'palm'}));
   const lower=(x,y,a,seconds)=>leaves.map((leaf,i)=>s.to(leaf,{x:x+i*6,y,a:a-i*.08},seconds,{smooth:false}))[0];
   yield* s.go(255,385,-1,.75);
-  yield* s.act(['scan',1.8,'huh'],['reach',.8]);
-  leaves.forEach((leaf,i)=>s.to(leaf,{a:.12-i*.13},.8));
-  yield* s.act(['offer',.8,'palm-rustle','pull'],['reach',.6]);
-  leaves.forEach((leaf,i)=>s.to(leaf,{a:-.1-i*.13},.6));
-  yield* s.act(['offer',.6,'palm-rustle','pull'],['scan',.5]);
+  yield* s.act(['scan',1.8,'huh'],['push-brace',.8]);
+  // They hang far above his hands. He puts his weight against the trunk, and they shake loose.
+  leaves.forEach((leaf,i)=>s.to(leaf,{a:.12-i*.13},.5));
+  yield* s.act(['push-lean',.5,'palm-rustle'],['push-brace',.3]);
+  leaves.forEach((leaf,i)=>s.to(leaf,{a:-.1-i*.13},.5));
+  yield* s.act(['push-lean',.5,'palm-rustle'],['push-brace',.3]);
+  leaves.forEach((leaf,i)=>s.to(leaf,{a:.1-i*.13},.4));
+  yield* s.act(['push-lean',.4,'palm-rustle'],['scan',.5]);
   leaves.forEach(leaf=>{leaf.shadow=379;});
   yield lower(303,190,.4,.9);
   yield lower(322,270,.9,.8);
@@ -1030,6 +1362,26 @@ function* intoTheHut(s) {
 }
 function* outOfTheHut(s) {
   yield* s.go(hutAt[0]-4,hutAt[1]+30,1,.6);
+}
+
+// Where he lies in it: his head and his feet stay between the posts.
+const hutBed=hutAt[0]+16;
+// Rain alone does not send him home. Wanting to sleep while it rains does, once the thatch is on.
+const underRoof=(s,seconds)=>(s.world.hut ?? 0)>=6 && !s.hut && s.rainWithin(seconds)>wet;
+function* thinksOfHome(s) {
+  if(s.held.length) return;
+  // Out from behind the palm first, or nobody sees it.
+  if(s.x<345) yield* s.go(345,386,1,.75);
+  if(typeof showThought==='function') showThought(s,{y:20,draw:pen=>{
+    pen.scale(.35,.35);
+    for(const layer of ['rear','front']) paintHut(pen,s.world.hut,layer,null,false);
+  }},3.4);
+  // Up at the sky, and a hand held out for the first drops.
+  yield* s.act(['scan',1.8,'huh'],['offer',1.8,'grumble']);
+}
+function* intoBed(s) {
+  yield* s.go(hutAt[0]-4,hutAt[1]+30,1,.75);
+  yield* s.go(hutBed,hutAt[1]+2,1,.6);
 }
 
 function* tryTheRoof(s) {
