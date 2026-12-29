@@ -729,6 +729,8 @@ function drawRodPose(ctx,story) {
 
 // Paints his fingers again on top of whatever they are closed around.
 function drawFingers(ctx,story,acting,outline) {
+  // Lying down he has his hands somewhere else (drawLying).
+  if(story.lying) return;
   const rig=locomotion.controller;
   ctx.save();
   if(story.walking) {
@@ -770,8 +772,10 @@ const restingBody={
   // Hands on his belly.
   belly:{frame:['hands',0],cut:[[-30,-95],[30,-95],[30,-37],[4,-37],[3,-40.4],[-3,-40.4],[-2.4,-30],[-5,-26],[-7.5,-21.3],
     [-9.5,-25.6],[-11.5,-25.6],[-14.2,-28],[-13.2,-31],[-10,-38],[-12,-36],[-30,-36]]},
-  // One hand behind his head, the other on his knee.
-  pillow:{frame:['play',5],cut:[[-30,-95],[30,-95],[24,-26],[12.5,-26],[13.2,-35],[11.3,-39.5],[9.5,-42],[-1.5,-41.6],[-1.5,-32],
+  // One hand under his head, the other on his knee. The arm is from the picture in which he listens with a hand at his ear,
+  // so his head is painted again on top of that hand, from the standing picture. Asleep, no hand is ever seen at his ear.
+  pillow:{frame:['play',5],head:{frame:['hands',0],by:[-.2,-.4],cut:[[-20,-95],[-20,-65.2],[-10.4,-65.1],[-6.1,-65.2],[-4.8,-64.2],
+    [-2.1,-64.2],[-1.3,-63.6],[1.3,-63.1],[4.8,-62.9],[7.5,-61.8],[9.8,-62.6],[30,-62.6],[30,-95]]},cut:[[-30,-66.5],[30,-66.5],[24,-26],[12.5,-26],[13.2,-35],[11.3,-39.5],[9.5,-42],[-1.5,-41.6],[-1.5,-32],
     [-4,-28],[-5.5,-23.3],[-8,-27.6],[-10,-27.6],[-13,-30],[-12,-33],[-8.8,-41],[-30,-42]]},
 };
 let lyingFlat, lyingFull;
@@ -788,10 +792,10 @@ function cutOut(ctx,outline,[book,frame]) {
 
 // On his back, with his eyes shut as soon as he sleeps. He is painted once, then copied in thin slices that
 // stand taller over his ribs, so his chest rises and the rest of him stays put.
-const lyingEyes={belly:[-41.7,-14.9],pillow:[-42.3,-13.9]};
+const lyingEyes={belly:[-41.7,-14.9],pillow:[-42.1,-14.8]};
 function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
   const lungs=breathing ?? 0;
-  const {frame,cut}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
+  const {frame,cut,head}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
   const fine=Math.abs(ctx.getTransform().a), w=Math.ceil(wide*fine), h=Math.ceil(high*fine);
   lyingFlat??=document.createElement('canvas');
   lyingFull??=document.createElement('canvas');
@@ -808,6 +812,7 @@ function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
   flat.scale(.84,.95);
   flat.translate(0,42);
   cutOut(flat,cut,frame);
+  if(head) {flat.translate(...head.by);cutOut(flat,head.cut,head.frame);}
   if(breathing!==undefined) {
     // A lid in the color of his skin over the white of his eye, and the lashes along its edge.
     const stone=outfits[wearing]?.stone;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.26
+
+- He no longer sleeps with a hand cupped to his ear, as if he's listening to something. He either lies with his head on his hand or folds both hands on his belly.
+- When he copies the crab in "Hold that pose" he doesn't grow a second pair of hands, and the shell drops when he falls over.
+- The coconut in "Coconut shade" lies behind his head, where it used to cover his face.
+
 ## 0.9.25
 
 - He dreams now. A cloud opens over him while he sleeps, and he flies, eats a cake as tall as he is or gets carried around as king of the crabs. Some of it has a way of turning up on the beach.
