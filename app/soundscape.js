@@ -151,6 +151,13 @@ function soundWorkshop(rate) {
     grains(t,seconds,1300,level*1.5,2100,7600,{fade:.0011,heavy:3.6,shape:x=>Math.sin(Math.PI*x)});
     noise(t,seconds,level*.2,620,460,.8,{attack:seconds*.4,curve:2,flutter:.8,pace:12});
   }
+  // One frond bent aside and let go: a dry slap, its blades clicking by, and a short scrape.
+  function frond(t,level) {
+    noise(t,.030,level*.8,1050,620,.7,{attack:.003});
+    noise(t+.006,.075,level*.30,1900,1300,.8,{attack:.01,curve:4.5});
+    const blades=5+Math.floor(rnd(0,5));
+    for(let i=0,at=t+.008;i<blades;i++,at+=rnd(.006,.017)) grains(at,.005,1400,level*rnd(.4,1.2)*(1-i*.08),1100,3900,{fade:.0012,heavy:1.6,shape:()=>1});
+  }
   // Rope and wood under load stick and slip, over and over, and what they are tied to answers.
   function creak(t,seconds,from,to,level,body=[[310,.02],[540,.016],[910,.012],[1480,.008],[2300,.005]]) {
     const [a,b]=room(t,seconds+.06), n=b-a, live=Math.round(seconds*rate);
@@ -223,47 +230,64 @@ function soundWorkshop(rate) {
     for(const [ratio,power,fade] of [[1,.62,1],[2.76,.22,.42],[5.4,.09,.18]]) ring(t,f*ratio,seconds*.3*fade,level*power);
   }
 
-  // He never says a word, but he mutters. The folds in his throat open and close, never quite evenly, some breath gets
-  // past them, and his mouth moves from one vowel into the next instead of switching.
-  const vowels={a:[730,1120,2500,1],o:[470,840,2400,.9],u:[330,780,2250,.85],e:[520,1680,2500,.9],i:[320,2050,2800,.8],m:[250,900,2150,.62]};
+  // He never says a word, but he mutters. The folds in his throat never open and close quite alike, breath runs past
+  // them all the time, the pitch wanders, and his mouth and his voice both slide from one syllable into the next.
+  // A vowel with an h before it begins as breath alone. The last two numbers are the mouth's own ring, the same for all.
+  const vowels={a:[690,1180,2480,1],o:[480,860,2380,.9],u:[350,800,2250,.85],e:[520,1620,2480,.9],i:[330,1980,2750,.8],m:[240,980,2150,.55]};
   function voice(t,syllables,level,breathy=.16) {
-    const speaker=rnd(.94,1.05), bands=[0,1,2].map(()=>({one:0,two:0,a1:0,a2:0,a3:0,k:0}));
+    // It is always the same man, a little hoarser on some days.
+    const speaker=rnd(.985,1.015), worn=rnd(.8,1.25), bands=[0,1,2,3,4].map(()=>({one:0,two:0,a1:0,a2:0,a3:0,k:0}));
     let total=0;
     for(const [,,seconds,,gap=.03] of syllables) total+=seconds+gap;
-    const [a]=room(t,total+.05), mouth=vowels[syllables[0][3]].slice(), slow=1-Math.exp(-32/(.034*rate)), late=rnd(0,6);
-    let at=a, phase=0, step=0, jitter=1, strength=1, dull=0, nose=syllables[0][3]==='m' ? 1 : 0, loud=0;
-    syllables.forEach(([from,to,seconds,vowel,gap=.03],index)=>{
-      const live=Math.round(seconds*rate), n=live+Math.round(gap*rate), last=index===syllables.length-1;
+    const first=syllables[0][3].at(-1), [a]=room(t,total+.09), mouth=[...vowels[first],0].slice(0,4), slow=1-Math.exp(-32/(.042*rate));
+    let at=a, phase=0, step=0, jitter=1, strength=1, dull=0, duller=0, nose=first==='m' ? 1 : 0, loud=0, air=0, f0=syllables[0][0], wander=0, drift=0, aimed=0, still=0;
+    syllables.forEach(([from,to,seconds,sound,gap=.03],index)=>{
+      const vowel=sound.at(-1), blown=sound.length>1 ? Math.min(.07,seconds*.45) : .012;
+      const live=Math.round(seconds*rate), last=index===syllables.length-1, n=live+Math.round((last ? .08 : gap)*rate);
       // Between syllables that run together the voice only dips.
-      const rest=!last && gap<=.055 ? .16 : 0, aim=vowels[vowel];
+      const rest=!last && gap<=.055 ? .22 : 0, aim=vowels[vowel], press=rnd(.82,1.12);
       for(let i=0;i<n;i++,at++) {
         if(i%32===0) {
-          const x=Math.min(1,i/live);
+          const x=Math.min(1,i/live), age=i/rate;
           for(let f=0;f<4;f++) mouth[f]+=(aim[f]-mouth[f])*slow;
           nose+=((vowel==='m' ? 1 : 0)-nose)*slow;
           bands.forEach((band,f)=>{
-            const g=Math.tan(Math.PI*Math.min(top,mouth[f]*speaker*(1+.05*(f===0 ? Math.sin(Math.PI*x) : 0)))/rate);
-            band.k=[.17,.12,.13][f]*(1+nose);
+            const g=Math.tan(Math.PI*Math.min(top,f>2 ? [3350,4150][f-3] : mouth[f]*speaker*(1+.04*(f===0 ? Math.sin(Math.PI*x) : 0)))/rate);
+            band.k=[.20,.13,.12,.11,.13][f]*(1+nose);
             band.a1=1/(1+g*(g+band.k));band.a2=g*band.a1;band.a3=g*band.a2;
           });
-          // The pitch of a word bows a little on its way.
-          const f0=from*(to/from)**x*speaker*(1+.012*Math.sin(2*Math.PI*5.1*(at-a)/rate+late)+.018*Math.sin(Math.PI*x));
-          step=f0/rate;
-          const shape=x<1 ? Math.min(1,.08+i/(rate*Math.min(.055,seconds*.35)))*(1-(1-rest)*Math.max(0,(x-.5)/.5)**1.7) : rest*(1-(i-live)/Math.max(1,n-live)*(last ? 1 : 0));
-          loud+=(shape*mouth[3]-loud)*.22;
+          // No one holds a pitch. It bows on its way, it drifts, and it is late for the next syllable.
+          if(at>=still) {aimed=white()*.035;still=at+rate*rnd(.05,.16);}
+          drift+=(aimed-drift)*.03;wander=drift;
+          const wanted=from*(to/from)**(x*x*(3-2*x))*(1+.035*Math.sin(Math.PI*x));
+          f0+=(wanted-f0)*(index || i ? .05 : 1);
+          step=f0*(1+wander)/rate;
+          const rise=Math.min(.09,seconds*.42), begun=Math.max(0,Math.min(1,(age-blown*.6)/rise)), falls=1-(1-rest)*Math.max(0,(x-.38)/.62)**1.4;
+          const shape=x<1 ? begun*begun*(3-2*begun)*falls : rest*(1-(i-live)/Math.max(1,n-live)*(last ? 1 : 0));
+          loud+=(shape*mouth[3]*press-loud)*.16;
+          // The breath is there before the voice and goes on after it.
+          const breathing=x<1 ? Math.min(1,age/.03)*(age<blown ? 1 : .34+.4*x)*(sound.length>1 || age>.03 ? 1 : 0) : .55*Math.max(0,1-(i-live)/Math.max(1,n-live));
+          air+=(breathing*press-air)*.12;
         }
         phase+=step*jitter;
-        if(phase>=1) {phase-=1;jitter=1+.011*white();strength=1+.07*white();}
-        const x=phase/.62, open=x<1 ? x*x*(1-x)*6.75 : 0;
-        dull+=((x<1 ? (2*x-3*x*x)*2.2*strength : 0)-dull)*.42;
-        const source=dull+white()*breathy*(.25+open);
-        let sum=dull*.10*(1+nose*2);
-        for(let f=0;f<3;f++) {
+        if(phase>=1) {
+          phase-=1;
+          // Low and at the end of its breath the voice creaks: every other beat comes late and weak.
+          const creaks=f0<92 ? .5 : f0<104 ? .22 : 0;
+          jitter=1+(.022+creaks*.10)*white();strength=Math.max(.3,1+(.11+creaks*.5)*white());
+        }
+        // Spoken softly the folds hardly shut, and little is left but the lowest tone and the air.
+        const x=phase/(.74-.14*loud), open=x<1 ? x*x*(1-x)*6.75 : 0;
+        dull+=((x<1 ? (2*x-3*x*x)*2.2*strength : 0)-dull)*.34;
+        duller+=(dull-duller)*(.30+.45*loud);
+        const hiss=white(), source=duller*loud+hiss*(breathy*worn*.62+.03)*air*(.35+open);
+        let sum=duller*loud*.10*(1+nose*2);
+        for(let f=0;f<5;f++) {
           const band=bands[f], v=source-band.two, mid=band.a1*band.one+band.a2*v, low=band.two+band.a2*band.one+band.a3*v;
           band.one=2*mid-band.one;band.two=2*low-band.two;
-          sum+=mid*band.k*(f===0 ? 1.25 : f===1 ? .85*(1-.7*nose) : .42*(1-.8*nose));
+          sum+=mid*band.k*[1.25,.8*(1-.7*nose),.42*(1-.8*nose),.24*(1-.9*nose),.13*(1-.9*nose)][f];
         }
-        data[at]+=sum*level*loud;
+        data[at]+=sum*level;
       }
     });
   }
@@ -346,7 +370,7 @@ function soundWorkshop(rate) {
     const longest=Math.max(...sides.map(side=>side.length));
     return sides.map(side=>{const out=new Float32Array(longest);out.set(side);return out;});
   }
-  return {open,finish,loop,wide,loudness,rnd,pitch,noise,ring,strike,thud,grains,bubble,drop,bubbles,plunge,sand,cloth,paper,leaves,
+  return {open,finish,loop,wide,loudness,rnd,pitch,noise,ring,strike,thud,grains,bubble,drop,bubbles,plunge,sand,cloth,paper,leaves,frond,
     creak,sweep,whistled,piano,pluck,chime,voice,breath,gullCall,tune};
 }
 
@@ -359,20 +383,20 @@ function soundStudio(rate) {
   // How loud each cue is where it is loudest, so that a small dry click is heard over the surf and nothing jumps out.
   // Every take is brought to it, whatever it is made of.
   const cueLevel={
-    hey:.0305, huh:.0218, gasp:.0196, ouch:.0458, laugh:.0206, grumble:.0277, sigh:.0057, strain:.0283, hum:.0150,
-    om:.0094, yawn:.0282, snore:.0134, cough:.0156, mutter:.0141, run:.0052, bonk:.0316, 'bonk-far':.0077,
+    hey:.0235, huh:.0135, gasp:.0125, ouch:.0320, laugh:.0150, grumble:.0150, sigh:.0057, strain:.0175, hum:.0080,
+    om:.0094, yawn:.0165, snore:.0105, cough:.0140, mutter:.0092, run:.0052, bonk:.0316, 'bonk-far':.0077,
     'splash-big':.0280, drip:.0133, pour:.0133, falling:.0193, 'piano-jangle':.0458, 'piano-key':.0311,
-    'piano-run':.0294, 'cork-pop':.0111, coin:.0272, 'crab-castanet':.0106, 'page-turn':.0081, fish:.0155, fin:.0125,
-    bottle:.0215, hammer:.0321, coconut:.0458, boot:.0317, shell:.0154, 'chess-wood':.0196, 'chess-shell':.0192,
-    bucket:.0256, skip:.0104, 'cast-line':.0103, bobber:.0087, 'boot-water':.0137, 'boot-drip':.0097,
-    'rod-sand':.0100, 'fish-wriggle':.0060, 'hat-flutter':.0056, 'hat-sand':.0068, 'palm-rustle':.0065,
+    'piano-run':.0294, 'cork-pop':.0111, coin:.0125, cup:.0125, 'crab-castanet':.0106, 'page-turn':.0081, fish:.0155, fin:.0125,
+    bottle:.0160, hammer:.0321, coconut:.0458, boot:.0317, shell:.0154, 'chess-wood':.0196, 'chess-shell':.0192,
+    bucket:.0185, skip:.0104, 'cast-line':.0103, bobber:.0087, 'boot-water':.0137, 'boot-drip':.0097,
+    'rod-sand':.0100, 'fish-wriggle':.0060, 'hat-flutter':.0056, 'hat-sand':.0068, 'palm-rustle':.0060,
     'coconut-roll':.0122, 'coconut-lift':.0052, 'cloth-snap':.0060, 'cloth-catch':.0053, 'bucket-sand':.0258,
     'bucket-tip':.0271, 'shell-rattle':.0159, 'book-open':.0069, 'book-close':.0106, 'gull-land':.0052,
     'bottle-cap':.0158, 'pan-sizzle':.0108, 'pan-flip':.0164, 'reel-line':.0069, 'pin-click':.0133, 'cake-sand':.0107,
-    'crab-walk':.0057, 'crab-pinch':.0158, 'antenna-click':.0129, 'pole-plant':.0229, 'line-twang':.0266,
+    'crab-walk':.0057, 'crab-pinch':.0158, 'antenna-click':.0129, 'pole-plant':.0229, 'line-twang':.0150,
     'rope-creak':.0071, 'baton-tap':.0133, 'tablet-tap':.0056, crab:.0108, 'wood-water':.0101, 'wood-drag':.0066,
     'wood-thump':.0181, 'sand-scratch':.0062, 'sand-crumble':.0102, fire:.0058, paper:.0090, cloth:.0088, bird:.0406,
-    'gull-alarm':.0431, blow:.0087, slurp:.0060, whistle:.0320, whoosh:.0084, fizz:.0052, boom:.0458, crash:.0385,
+    'gull-alarm':.0431, blow:.0087, slurp:.0060, whistle:.0125, whoosh:.0084, fizz:.0052, boom:.0458, crash:.0385,
     magic:.0260, 'rain-patter':.0052, 'wind-gust':.0151, 'ufo-beam':.0252, ghost:.0458, bell:.0388, applause:.0068,
     'shell-whistle':.0277, 'shell-honk':.0342, 'jelly-low':.0304, 'jelly-high':.0325, 'jelly-chord':.0415,
     'whale-song':.0400, 'whale-low':.0352, 'whale-spout':.0115, whale:.0272, 'radio-static':.0093, 'radio-tune':.0210,
@@ -385,26 +409,27 @@ function soundStudio(rate) {
     const several=(from,to)=>from+Math.floor(Math.random()*(to-from+1));
     switch(cue) {
       // The castaway
-      case 'hey': say(choose([[[150,228,.20,'e',.02],[222,146,.30,'i']],[[165,232,.17,'o',.02],[236,158,.34,'a']],[[138,215,.13,'e',.01],[215,150,.30,'a']]])); break;
-      case 'huh': say(choose([[[125,200,.28,'u']],[[118,112,.12,'m',.01],[122,208,.25,'a']],[[156,130,.12,'o',.02],[130,188,.21,'m']]]),.3); break;
-      case 'gasp': b.breath(0,700,2300,.24,.5); say([[205,300,.13,'a']],.8); break;
-      case 'ouch': say(choose([[[285,175,.24,'a',.01],[170,128,.20,'u']],[[300,215,.12,'a',.03],[275,150,.32,'o']]]),.25); break;
+      case 'hey': say(choose([[[140,205,.17,'he',.015],[204,132,.27,'i']],[[152,212,.15,'ho',.015],[214,138,.30,'a']],[[176,128,.34,'he']]]),.22); break;
+      case 'huh': say(choose([[[112,164,.27,'hu']],[[108,104,.13,'m',.01],[112,170,.24,'hu']],[[118,102,.24,'hm']]]),.45); break;
+      case 'gasp': b.breath(0,900,2100,.30,.8); b.breath(.02,1500,2900,.22,.3); say([[168,205,.10,'ha']],1.2); break;
+      case 'ouch': say(choose([[[248,150,.26,'a',.012],[150,108,.22,'u']],[[238,168,.12,'a',.05],[196,118,.34,'ho']],[[210,122,.40,'ha']]]),.4); break;
       case 'laugh': {
-        const base=r(145,182), vowel=choose(['a','e','o']);
-        say(Array.from({length:several(3,5)},(_,i)=>[base*(1.22-i*.055),base*(.98-i*.05),r(.09,.115),vowel,r(.06,.085)]),.55); break;
-      }
-      case 'grumble': say(Array.from({length:several(4,6)},()=>[r(95,128),r(84,112),r(.10,.19),choose(['m','u','o','e']),r(.015,.04)]),.2); break;
-      case 'sigh': b.breath(0,1300,480,.85,.42); b.voice(.05,[[148,92,.6,'a']],.35,.7); break;
-      case 'strain': say([[128,182,.44,'m',.01],[180,148,.24,'e']],.35); b.cloth(.1,.35,.12,700); break;
-      case 'hum': say(Array.from({length:several(4,6)},()=>{const note=choose([131,147,165,196,220]);return [note*.985,note,r(.19,.32),'m',.03];}),.1); break;
+        // Chuckled through the nose or the open mouth: mostly breath, slower and lower as it runs out.
+        const base=r(118,146), vowel=choose(['ha','he','hu']), count=several(2,4);
+        say(Array.from({length:count},(_,i)=>[base*(1.16-i*.07)*r(.97,1.04),base*(.92-i*.05),r(.085,.12)+i*.008,vowel,r(.055,.085)+i*.018]),.95);
+      } break;
+      case 'grumble': say(Array.from({length:several(2,4)},(_,i)=>{const f=r(98,122)-i*4;return [f,f*r(.8,.93),r(.12,.26),choose(['m','u','o','m']),r(.02,.07)];}),.5); break;
+      case 'sigh': b.breath(0,620,1500,.34,.22); b.breath(.36,1250,460,.95,.75); b.voice(.42,[[122,84,.5,'ha']],.22,1.2); break;
+      case 'strain': say([[112,138,.34,'m',.015],[136,102,.30,'he']],.75); b.cloth(.1,.35,.10,700); break;
+      case 'hum': say(choose([[[122,98,.42,'m']],[[106,112,.15,'m',.05],[126,96,.36,'m']],[[104,128,.24,'m',.012],[126,94,.34,'m']]]),.4); break;
       case 'om': say([[98,98,1.7,'o',0],[98,94,2.1,'m']],.1); break;
-      case 'yawn': say([[128,215,.5,'a',0],[215,104,.8,'o']],.55); b.breath(.8,1000,420,.7,.25); break;
-      case 'snore': b.breath(0,300,560,.68,.35); b.creak(.04,.6,34,46,.30,[[240,.012],[480,.010],[820,.007],[1500,.004]]); b.breath(.9,1300,650,.55,.11); break;
-      case 'cough': b.noise(0,.08,1,900,650,.7,{attack:.003}); b.voice(.01,[[175,118,.09,'a',.11],[165,102,.11,'a']],.8,.7); b.noise(.2,.1,.8,800,560,.7,{attack:.003}); break;
+      case 'yawn': b.breath(0,500,1300,.6,.4); say([[104,142,.42,'ha',0],[142,82,.85,'ho']],.95); b.breath(1.15,900,380,.7,.4); break;
+      case 'snore': b.breath(0,300,560,.72,.45); b.creak(.05,.6,27,38,.24,[[210,.010],[430,.008],[760,.005],[1400,.003]]); b.breath(.98,1200,600,.6,.16); break;
+      case 'cough': b.noise(0,.07,1,820,600,.7,{attack:.003}); b.voice(.012,[[150,104,.08,'ha',.13],[138,92,.10,'ha']],.55,1.3); b.noise(.21,.09,.75,740,520,.7,{attack:.003}); break;
       case 'blow': b.breath(0,800,1450,.65,.6); break;
       case 'slurp': b.breath(0,900,2600,.42,.3); b.bubbles(.05,.4,14,.35,500,1700,x=>.4+x); b.drop(.45,.35,620); break;
-      case 'mutter': say(Array.from({length:several(3,5)},()=>[r(108,140),r(94,125),r(.09,.17),choose(['m','u','o','a']),.02]),.3); break;
-      case 'whistle': b.whistled(0,.20,.8,1180,1720); b.whistled(.21,.36,.8,1700,1170); break;
+      case 'mutter': say(Array.from({length:several(2,4)},(_,i)=>{const f=r(104,128)-i*3;return [f,f*r(.86,1.02),r(.08,.21),choose(['m','u','o','hu','e']),r(.015,.09)];}),.65); break;
+      case 'whistle': b.breath(0,1500,1900,.5,.34); b.sweep(.02,.22,.34,1040,1310,{shiver:.016,air:1.1,attack:.06,curve:1.8}); b.sweep(.25,.30,.30,1300,980,{shiver:.02,air:1.2,attack:.06,curve:2}); break;
       case 'run': for(let i=0;i<5;i++) {const t=i*.12+r(0,.012);b.thud(t,.5,96);b.sand(t+.008,.085,.42);} break;
       // Things happening to him
       case 'whoosh': b.noise(0,.36,.8,420,1500,1.1,{attack:.16,curve:3}); b.noise(.03,.3,.25,1500,3600,.8,{attack:.15,curve:3}); break;
@@ -432,7 +457,8 @@ function soundStudio(rate) {
       case 'bell': for(const [ratio,power,fade] of [[.5,.35,.75],[1,.9,.55],[1.19,.4,.42],[1.56,.3,.32],[2,.5,.32],[2.66,.22,.18],[3.76,.12,.1]]) b.ring(0,860*ratio,fade,power*.6); b.strike('metal',.2,0); break;
       case 'applause': for(let i=0;i<34;i++) {const t=r(0,1.25);b.noise(t,.03,r(.3,1)*(1-t*.5),b.pitch(850,2100),700,1.3,{attack:.0012});} break;
       case 'page-turn': b.paper(0,.26,.7); b.noise(.03,.2,.35,900,2100,.9,{attack:.1}); b.noise(.23,.04,.5,1300,700,.7,{attack:.002}); break;
-      case 'coin': b.ring(0,2380,.10,.5); b.ring(0,3910,.07,.35); b.ring(0,5870,.045,.22); b.strike('glass',.35,.085,{size:.75}); b.noise(0,.004,.4,4500,4000,.8,{attack:.0006}); break;
+      case 'coin': b.strike('claw',.5,0,{size:.75}); b.ring(0,2380*r(.96,1.04),.018,.28); b.ring(0,3710*r(.96,1.04),.012,.2); b.strike('claw',.22,r(.05,.08),{size:.8}); break;
+      case 'cup': b.strike('glass',.7,0,{size:2.3,damped:.16,soft:.6}); b.strike('claw',.3,.002,{size:1.4}); b.thud(0,.2,190); break;
       // The neighbours
       case 'crab-castanet': [0,.09,.18,.36,.43].forEach(t=>{b.strike('claw',r(.7,1),t+r(0,.008),{size:1.5});b.strike('shell',.22,t,{size:.6,damped:.6});}); break;
       case 'shell-whistle': b.whistled(0,.32,.7,880,1310); b.whistled(.30,.46,.65,1310,985); b.breath(0,1100,1500,.6,.10); break;
@@ -445,7 +471,7 @@ function soundStudio(rate) {
       case 'whale-spout': b.noise(0,1.1,.9,700,2400,.6,{attack:.09,curve:2.6,flutter:.3}); b.noise(0,.5,.4,260,420,.8,{attack:.05}); b.noise(.6,1.1,.3,2800,1700,.6,{attack:.3,curve:3,flutter:.7}); b.bubbles(.8,.9,14,.18,700,2200); break;
       case 'fish': [0,.075,.17].forEach((t,i)=>{b.noise(t,.035,.8-.2*i,900,500,.8,{attack:.002});b.thud(t,.22,170);}); b.bubbles(.05,.35,8,.35,600,1700); break;
       case 'fin': b.noise(0,.6,.6,700,1500,.6,{attack:.2,curve:3,flutter:.6}); b.bubbles(.1,.6,11,.28,480,1400); break;
-      case 'bottle': b.sand(0,.17,.4); b.strike('glass',.9,.035,{size:1.15,damped:.7}); b.sweep(.035,.12,.18,196,188,{attack:.01}); break;
+      case 'bottle': b.sand(0,.17,.5); b.strike('glass',.8,.035,{size:1.25,damped:.3,soft:.7}); b.thud(.035,.2,150); break;
       case 'whale': b.plunge(0,.9,2.6); b.sweep(.05,1.0,.5,86,50,{color:'soft',attack:.12,curve:2}); break;
       case 'hammer': b.strike('wood',1,0,{size:1.1}); b.strike('metal',.24,.001,{size:.55,damped:.3}); b.thud(0,.35,100); break;
       case 'coconut': b.strike('shell',1,0,{size:1.25}); b.thud(.001,.35,130); b.sand(.012,.10,.22); b.bubble(.03,410,.07); break;
@@ -453,7 +479,7 @@ function soundStudio(rate) {
       case 'shell': b.strike('shell',.8,0,{size:.62}); b.strike('claw',.45,.012); break;
       case 'chess-wood': b.strike('wood',1,0,{size:.62,damped:.7}); b.strike('wood',.35,.055,{size:.6,damped:.6}); break;
       case 'chess-shell': b.strike('shell',.8,0,{size:.55,damped:.8}); b.strike('claw',.5,.004); b.strike('claw',.2,.05); break;
-      case 'bucket': b.strike('metal',1,0,{size:1.1}); b.strike('metal',.3,.09,{size:1.05,damped:.5}); break;
+      case 'bucket': b.strike('metal',1,0,{size:1.1,damped:.42}); b.strike('metal',.25,.09,{size:1.05,damped:.25}); b.thud(0,.2,120); break;
       case 'radio-static': b.noise(0,.42,.6,2300,2700,.5,{attack:.02,curve:1.2,flutter:.9,pace:60}); b.noise(.44,.26,.5,1700,2300,.6,{attack:.02,curve:2,flutter:.9,pace:60}); b.grains(0,.7,170,2,900,4200,{heavy:4}); b.sweep(.1,.5,.05,900,1700); break;
       case 'skip': b.noise(0,.035,.8,2200,1200,.7,{attack:.0015}); b.bubble(.012,980,.45); b.bubbles(.03,.2,5,.2,900,2200); break;
       case 'cast-line': b.noise(0,.24,.8,900,2900,1.4,{attack:.11,curve:3}); for(let i=0;i<14;i++) b.strike('claw',.09,.06+i*.014+i*i*.0007,{size:.8}); break;
@@ -465,7 +491,7 @@ function soundStudio(rate) {
       case 'fish-wriggle': for(let i=0,t=0;i<4;i++) {b.noise(t,.03,r(.4,.9),1000,560,.8,{attack:.002});b.bubble(t+.01,r(500,1100),.3);t+=r(.05,.09);} break;
       case 'hat-flutter': b.cloth(0,.34,.7,1050); for(let i=0;i<4;i++) b.noise(i*.07+r(0,.02),.035,.4,800,520,.8,{attack:.006}); break;
       case 'hat-sand': b.thud(0,.28,150); b.grains(0,.05,1500,.6,1500,4200); b.sand(.008,.13,.45); break;
-      case 'palm-rustle': b.leaves(0,.42,.8); b.leaves(.2,.5,.55); b.strike('wood',.05,.1,{soft:.4}); break;
+      case 'palm-rustle': for(let i=0,t=0,n=several(4,6);i<n;i++) {const p=r(.45,1)*(1-i*.09); b.frond(t,p); t+=r(.09,.21);} b.strike('wood',.05,.12,{soft:.4}); break;
       case 'coconut-roll': b.sand(0,.42,.7); [0,.12,.23,.32].forEach((t,i)=>b.strike('shell',.32-.06*i,t+r(0,.02),{size:1.3,soft:.4,damped:.7})); break;
       case 'coconut-lift': b.sand(0,.13,.5); b.grains(.06,.2,260,.5,1500,5200); break;
       case 'cloth-snap': b.cloth(0,.26,.6,820,1); b.cloth(.1,.2,.25,700); break;
@@ -493,7 +519,7 @@ function soundStudio(rate) {
       case 'wood-drag': b.sand(0,.42,.7); b.creak(.02,.36,48,85,.10,[[220,.022],[390,.018],[660,.012],[1090,.008]]); b.strike('wood',.2,.3,{size:1.3,damped:.5}); break;
       case 'wood-thump': b.strike('wood',1,0,{size:1.7}); b.thud(0,.6,88); break;
       case 'sand-scratch': b.grains(0,.30,3600,1.1,1300,5600,{shape:x=>Math.sin(Math.PI*x)}); b.noise(0,.3,.42,1200,1700,.8,{attack:.14,curve:2,flutter:.4,pace:60}); break;
-      case 'line-twang': b.pluck(0,233,.9,.8); b.sweep(0,.25,.2,486,462,{color:'soft',attack:.003,shiver:.02,shiverPace:13}); break;
+      case 'line-twang': b.creak(0,.10,120,70,.35); b.noise(0,.05,.5,900,500,.8,{attack:.002}); b.ring(.004,141*r(.95,1.05),.07,.55); b.ring(.004,297*r(.95,1.05),.035,.3); b.ring(.004,466,.02,.16); b.noise(.02,.25,.10,700,380,1.2,{flutter:.8,pace:24}); break;
       case 'rope-creak': b.creak(0,.34,44,70,.5); b.creak(.36,.2,62,48,.32); b.noise(0,.5,.09,700,900,.8,{attack:.2,flutter:.8}); break;
       case 'sand-crumble': b.sand(0,.2,.7); b.grains(.1,.4,500,1,900,4200,{fade:.0014}); b.thud(.02,.15,120); break;
       case 'radio-announce': b.voice(0,Array.from({length:several(4,6)},()=>[r(150,205),r(125,170),r(.08,.15),choose(['a','e','o','i','u']),r(.015,.05)]),.9,.12); b.noise(0,.8,.07,2400,2400,.5,{curve:.8,flutter:.7,pace:50}); break;
@@ -578,6 +604,16 @@ function soundStudio(rate) {
       for(let i=0;i<strokes;i++) fine.sweep(i*.034,.026,.6+.4*i/strokes,f*.99,f*1.006,{attack:.008,curve:1.1,rough:.5});
       return fine.finish(.35);
     },
+    // The little frog of Puerto Rico says its own name: a level "co" and then a "qui" that climbs by a third of an
+    // octave. Each has its own size and so its own pitch. It is heard from the leaves, over the water and the sand.
+    coqui:which=>{
+      fine.open();
+      const f=(which ? 1310 : 1210)*fine.rnd(.995,1.005), up=f*1.68;
+      fine.sweep(0,.105,.62,f*.985,x=>f*(.985+.015*Math.min(1,x*6)),{attack:.014,curve:.5});
+      fine.sweep(.148,.19,1,up,x=>up*2**(x/3),{attack:.022,curve:.5});
+      fine.sweep(.150,.18,.05,up*2,x=>up*2*2**(x/3),{attack:.03,curve:.8});
+      return fine.finish(.05/Math.max(.001,fine.loudness().loud),1.8);
+    },
     gull:()=>{
       fine.open();fine.gullCall(0,.5,'call');
       // Far off over the water most of the edge is gone and the answer comes from everywhere.
@@ -611,7 +647,7 @@ function soundStudio(rate) {
   function make(name) {
     if(name[0]==='@') {
       const [kind,...more]=name.slice(1).split(' ');
-      return {rate:Math.min(wideOnes.has(kind) ? 24000 : 32000,rate),sides:kind==='step' ? around.step(+more[0],more[1]==='left') : around[kind]()};
+      return {rate:Math.min(wideOnes.has(kind) ? 24000 : 32000,rate),sides:kind==='step' ? around.step(+more[0],more[1]==='left') : around[kind](+more[0])};
     }
     fine.open();
     compose(name);
@@ -839,8 +875,10 @@ async function startSoundscape(volume, ambience) {
   const waveBreaks=1.5;
   // Two or three crickets, each with its own voice, place and pace.
   const singers=Array.from({length:3},(_,i)=>({name:'@cricket '+i,pan:between(-.8,.8),pace:between(.42,.75),level:between(.35,1),next:0,until:0}));
+  // Two frogs at most, one nearer than the other. How often they start says how special the night is.
+  const frogs=[0,1].map(i=>({name:'@coqui '+i,pan:i ? .5 : -.42,level:i ? .5 : 1,next:null,until:0,at:0}));
   let nextSwell=0, nextThunder=6, lastWeather=-1, nearSwell=-9;
-  function weather({wind:blowing,rain,gust=0,darkness=0}) {
+  function weather({wind:blowing,rain,gust=0,darkness=0,coqui=0}) {
     const now=audio.currentTime;
     if(!(ambience>0) || now-lastWeather<.25) return;
     if(lastWeather<0) nextSwell=now+between(1,4);
@@ -863,6 +901,18 @@ async function startSoundscape(volume, ambience) {
         const at=one.at;
         if(at>=now) withTake(one.name,1,take=>start(take,environment,{gain:.10*one.level,pan:one.pan,delay:Math.max(0,at-audio.currentTime)}));
         one.at+=one.pace*between(.97,1.04);
+      }
+    }
+    // "coqui" is 2 on a Puerto Rican night, 1 on the odd other night on which one is about, and otherwise 0.
+    if(coqui && darkness>.6 && rain<.5) for(const [i,one] of frogs.entries()) {
+      if(i>=coqui) continue;
+      const pause=()=>coqui>1 ? between(50,150) : between(240,600);
+      one.next??=now+between(8,25)+i*between(20,60);
+      if(now>one.next) {one.at=now+.1;one.until=now+between(18,45);one.next=one.until+pause();}
+      while(one.at && one.at<Math.min(one.until,now+.3)) {
+        const at=one.at;
+        if(at>=now) withTake(one.name,2,take=>start(take,environment,{gain:one.level*between(.85,1),pan:one.pan,delay:Math.max(0,at-audio.currentTime)}));
+        one.at+=between(2.1,3.1);
       }
     }
     if(now>nextThunder) {

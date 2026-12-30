@@ -1126,7 +1126,7 @@ function draw(now) {
     if(preparedFor!==current) {preparedFor=current;soundscape.prepare(sceneCues());}
     // What he does is heard from where he is.
     soundscape.at(locomotion.controller.x);
-    soundscape.weather({...weather,darkness:clock.darkness});
+    soundscape.weather({...weather,darkness:clock.darkness,coqui:clock.darkness>.6 ? coquiAt(today()) : 0});
     const fire=islandWorld.nightLight;
     soundscape.fire(Boolean(fire?.lit && !fire.held && fireKinds.includes(fire.kind)));
     const breaker=Math.floor((weatherPhases.breaker-4.75)/6.6);

@@ -368,7 +368,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     const id=Math.floor(scene.poseAt*10)*1000+slot;
     if(id!==lastGlance) {
       lastGlance=id;
-      if(scene.t-lastSound>5.5) scene.play(['hum','sigh','huh','whistle','mutter'][Math.floor(roll(2)*5)]);
+      // A man alone is quiet most of the time.
+      if(scene.t-lastSound>9 && roll(3)<.4) scene.play(['hum','sigh','huh','whistle','mutter'][Math.floor(roll(2)*5)]);
     }
   }
 
@@ -963,7 +964,6 @@ const catches={
     s.hold();
     yield* s.act(['ready',.8,'huh'],['crouch',1.4],['crouch',.4,'coin']);
     s.hold(['coin',1.1]);
-    s.play('star');
     yield* s.act(['offer',1.6,'gasp'],['high',1.6,'laugh']);
     s.run(function*() {
       for(let i=0;i<7;i++) {
@@ -2168,7 +2168,7 @@ pastimes.set('Special delivery',{
       const beside=landing-128;
       yield* s.go(beside-roomBeside({p:what,s:keepsakeSize[what]}),ground,1,1.2);
       const item=s.add(what,landing,372,{s:.5});
-      s.play('star');
+      s.play('wood-water');
       yield s.to(item,{x:beside,y:396,s:keepsakeSize[what]},1,{arc:26});
       item.shadow=true;
       yield* s.act(['wide',1.5,'gasp'],['ready',.8],['scan',1.2,'huh']);
@@ -2178,7 +2178,6 @@ pastimes.set('Special delivery',{
         s.play('antenna-click');
         yield* s.act(['reach',.7]);
         s.to(s.vanityLights,{o:1},.5);
-        s.play('star');
         yield* s.act(['ready',1.1,'gasp'],['wide',1.2,'laugh'],['listen',1.1],['high',1.2],['scan',1.4,'huh'],['ready',1,'whistle']);
       } else {
         yield* s.go(item.x-roomBeside(item));

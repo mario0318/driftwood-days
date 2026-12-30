@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.28
+
+- His voice sounds like a person now. It used to sound like a synthesizer.
+- Sitting down, picking something up or putting it away no longer sets off a little tune or a chime.
+- Going behind the palm sounds like leaves, where it used to sound like somebody pouring water.
+- A coquí sings on Puerto Rican nights such as Three Kings and San Juan, and now and then on another one.
+
 ## 0.9.27
 
 - The palm sways when the wind picks up.

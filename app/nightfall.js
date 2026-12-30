@@ -491,7 +491,7 @@ const lighting={
     const radio=s.add('radio',382,384,{s:propSize.radio,shadow:true});
     yield* s.act(['reach',1.4,'radio-tune'],['listen',1.8,'radio-static'],['reach',1.2,'radio-tune']);
     lamp.lit=true;
-    s.play('magic');
+    s.play('antenna-click');
     const tune=s.run(function*() {while(true) {s.play('radio-melody');yield 7;}}());
     yield* s.act(['wide',1.6,'laugh']);
     const crab=addCrab(s,1000,434,.9);

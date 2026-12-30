@@ -317,7 +317,7 @@ function* rescueMe(s) {
   s.run(function*() {yield s.to(cake,{x:752,y:412},11);}());
   yield 5;
   s.face=1;
-  s.play('bell');
+  s.play('bobber');
   yield* s.act(['rest',1,'huh'],['point',1.1,'gasp'],['ready',.4]);
   yield* s.go(712,389,1,1.8);
   yield ()=>cake.x<753;

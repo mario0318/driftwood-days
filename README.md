@@ -53,7 +53,7 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
 
 There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win. The weather has a say too, and a good shower will put his fire out.
 
-The big surprises are hours apart on purpose, and the same one stays away for days. Holidays get their own scenes and decorations.
+The big surprises are hours apart on purpose, and the same one stays away for days. Holidays get their own scenes and decorations. On Puerto Rican holidays, and on a rare other night, a coquí sings after dark.
 
 ### He's building something
 
@@ -133,6 +133,6 @@ There's more about how the scenes work in [docs/how-it-works.md](docs/how-it-wor
 
 ## Credits
 
-Inspired by the desert island screen savers people left running in the early 90s. The code, art and stories here are made for this project, with no files taken from any of them, and it isn't connected to any other screen saver or its owners. The artwork was painted with an AI image generator and then cut, matched and animated for the island. The sound is generated in code.
+Inspired by the desert island screen savers people left running in the early 90s. The code, art and stories here are made for this project, with no files taken from any of them, and it isn't connected to any other screen saver or its owners. The artwork was painted with an AI image generator and then cut, matched and animated for the island. The sound, his voice included, is generated in code.
 
 Released under the [MIT license](LICENSE).

@@ -153,6 +153,18 @@ function holidayAt(date) {
   return null;
 }
 
+// Nights on which the coquí sings, the little tree frog of Puerto Rico. The hours after midnight belong to the evening
+// before. 2 on the island's own days: Three Kings, the end of slavery, the eve of San Juan, the constitution, and the
+// day it was put on the maps of Europe. 1 on about one other night in thirty, and otherwise 0.
+const boricuaDays = new Set(['1-5','1-6','3-22','6-23','7-25','11-19']);
+function coquiAt(date) {
+  const evening=new Date(date.getTime()-6*36e5);
+  if(boricuaDays.has((evening.getMonth()+1)+'-'+evening.getDate())) return 2;
+  const night=Math.round(Date.UTC(evening.getFullYear(),evening.getMonth(),evening.getDate())/864e5);
+  const mixed=Math.imul(night^night>>>7,0x9E3779B1);
+  return ((mixed^mixed>>>15)>>>0)%30===0 ? 1 : 0;
+}
+
 const surpriseScenes = new Set(['Engine trouble','Signal lost','Grand delivery','Up periscope']);
 
 function episodeFamily(event) {
@@ -287,4 +299,4 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { episodes, makeDirector, holidayAt, episodeFamily, ease, mix, historyLimit };
+if (typeof module !== 'undefined') module.exports = { episodes, makeDirector, holidayAt, coquiAt, episodeFamily, ease, mix, historyLimit };
