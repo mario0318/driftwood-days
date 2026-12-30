@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.29
+
+- He sleeps less, and most of the time he sleeps without a dream. When he does dream, it's a different one from last time.
+- The hand by his ear is gone for good. He sleeps with his hands on his belly, or one on his chest, and his closed eyes are painted now.
+- He's the same size in every picture, also while he sits down, gets up or dances. A few of them used to be off by enough to notice.
+- The pie tin in "Table for three" sits on his head with his head in it.
+- Volume, mute and brightness keys don't close the screen saver anymore.
+- It has a new license, [PolyForm Noncommercial](LICENSE). You can still use it, share it and change it for free, but you can't sell it. Versions up to 0.9.28 stay under MIT.
+
 ## 0.9.28
 
 - His voice sounds like a person now. It used to sound like a synthesizer.

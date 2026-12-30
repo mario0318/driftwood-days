@@ -25,7 +25,9 @@ const emptyWorld = () => ({fish:0,treasure:null,tablet:0,vanity:false,trunk:fals
   // What he was in the middle of when the screensaver closed, and what was lying about.
   scene:null,left:[],
   // How far his hut has got and when he works on it next, and the last thing he drew in the sand.
-  hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,lastNightSpot:0,nextDisco:0});
+  hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,lastNightSpot:0,nextDisco:0,
+  // When he is sleepy again, and what he dreamt of last (sleepy and dreamFrom).
+  nextNap:0,dreamt:[]});
 let islandWorld = emptyWorld();
 
 // Standing places at the back of the beach, behind everything he does.
@@ -1078,7 +1080,7 @@ const catches={
     yield 1;
     s.to(float,{x:float.x+26,y:floatSpot[1]},.6);
     yield 1.2;
-    if(z) s.stop(z);
+    if(z) {s.stop(z);hasSlept(s);}
     s.play('gasp');
     s.strike('ready');
     yield .5;
@@ -1116,15 +1118,30 @@ function* snore(s) {
 const wet=.15;
 // Nods off where he is for a while.
 function* asleepFor(s,seconds) {
-  const z=s.run(snore(s));
-  if(seconds>=14) {
-    // Even a nap has room for a dream. It takes no dice.
-    const [name,long]=napDreams[Math.floor(s.t)%napDreams.length];
-    yield 3;
-    yield* dreamOf(s,name,Math.min(long,seconds-4));
-    yield seconds-3-Math.min(long,seconds-4);
+  const z=s.run(snore(s)), dream=seconds>=24 ? dreamFrom(s,napDreams,dreamsIn.nap) : null;
+  if(dream) {
+    const [name,long]=dream, last=Math.min(long,seconds-10), before=s.between(5,seconds-last-4);
+    yield before;
+    yield* dreamOf(s,name,last);
+    yield seconds-before-last;
   } else yield seconds;
   s.stop(z);
+  hasSlept(s);
+}
+// He is not sleepy again for hours, or for about one after dark, also across restarts.
+const sleepy=s=>s.now()>=(s.world.nextNap ?? 0);
+function hasSlept(s) {
+  const hour=36e5*Math.max(.2,s.pace);
+  s.world.nextNap=s.now()+Math.round(hour*(s.darkness>.55 ? s.between(1,1.8) : s.between(3.5,6)));
+}
+// Most of his sleep has no dream in it. When there is one, it is none of the last three.
+const dreamsIn={nap:.25,long:.4};
+function dreamFrom(s,dreams,share) {
+  if(!s.chance(share)) return null;
+  const lately=s.world.dreamt ?? [], fresh=dreams.filter(([name])=>!lately.includes(name));
+  const dream=s.choose(fresh.length ? fresh : dreams.filter(([name])=>name!==lately.at(-1)));
+  s.world.dreamt=[...lately.filter(name=>name!==dream[0]),dream[0]].slice(-3);
+  return dream;
 }
 
 // Gulls want the fish. He has a fishing rod. It goes either way, but he wins more than he loses.
@@ -1309,8 +1326,8 @@ pastimes.set('The long cast',{
     const plan=Array(count).fill('fish');
     const put=(share,name)=>{plan[Math.min(count-1,Math.round(count*share))]=name;};
     put(.24,'gulls');
-    put(.4,s.choose(['tangle','doze','boot']));
-    put(.52,s.world.tablet===0 ? 'tablet' : s.choose(['boot','doze','tangle']));
+    put(.4,s.choose(sleepy(s) ? ['tangle','doze','boot'] : ['tangle','boot']));
+    put(.52,s.world.tablet===0 ? 'tablet' : s.choose(['boot','tangle']));
     put(.66,'gulls');
     put(.78,s.world.treasure===null && s.world.tablet!==0 && s.chance(.5) ? 'treasure' : 'big');
     s.raids=0;
@@ -1537,7 +1554,7 @@ const awayFromLight=s=>{const lamp=s.world.nightLight, at=lamp && !lamp.held && 
 
 const sleepDreams=[
   // He flies. So does the rest of him, until a gull finds out what a dream is made of.
-  function*(s,{home}) {
+  ['flying',function*(s,{home}) {
     const show=s.run(dreamOf(s,'flying',26));
     yield 4;
     if(home) {yield 22;return;}
@@ -1570,9 +1587,9 @@ const sleepDreams=[
     s.play('mutter');
     yield 1.6;
     s.remove(gull);
-  },
+  }],
   // A cake as tall as he is. One of the guests takes it home.
-  function*(s,{up}) {
+  ['feast',function*(s,{up}) {
     const show=s.run(dreamOf(s,'feast',24));
     const crab=addCrab(s,1000,430,.9), at=s.x+dreamCloud.x+50, foot=393-up;
     yield* crabWalk(s,crab,at,9.5,foot);
@@ -1594,9 +1611,9 @@ const sleepDreams=[
     yield ()=>show.done;
     s.play('sigh');
     yield 1;
-  },
+  }],
   // King of the crabs, carried through his kingdom. They mean it.
-  function*(s,{home}) {
+  ['king',function*(s,{home}) {
     const show=s.run(dreamOf(s,'king',34));
     if(home) {yield 35;return;}
     const way=awayFromLight(s), x0=s.x;
@@ -1626,9 +1643,9 @@ const sleepDreams=[
     yield Math.max(...bearers.map((crab,i)=>s.to(crab,{x:1010+i*24,y:430},9.7-i*.4,{smooth:false})));
     for(const crab of bearers) s.remove(crab);
     yield ()=>show.done;
-  },
+  }],
   // In there a ship comes for him at last. Out here one does, waits, toots, and leaves.
-  function*(s) {
+  ['rescue',function*(s) {
     const show=s.run(dreamOf(s,'rescue',44)), waits=Math.min(860,s.x+dreamCloud.x+dreamCloud.wide+86);
     const ship=s.add('ship',1040,258,{s:.62,flip:-1,layer:'back',bob:.6});
     yield s.to(ship,{x:waits},20,{smooth:false});
@@ -1643,9 +1660,9 @@ const sleepDreams=[
     yield ()=>show.done;
     s.play('laugh');
     yield 1.5;
-  },
+  }],
   // He rides a whale through the sky. The one in the sea has heard about it.
-  function*(s,{home}) {
+  ['whale',function*(s,{home}) {
     const show=s.run(dreamOf(s,'whale',25)), at=s.x+dreamCloud.x+dreamCloud.wide+64;
     yield 7;
     s.play('whale-low');
@@ -1672,7 +1689,7 @@ const sleepDreams=[
     yield s.to(whale,{y:374},3.4);
     s.remove(whale);
     yield ()=>show.done;
-  },
+  }],
 ];
 
 function* ghostTakesTheTreasure(s) {
@@ -1705,7 +1722,7 @@ function* ghostTakesTheTreasure(s) {
 }
 
 pastimes.set('Dead to the world',{
-  length:{relaxed:13,lively:8,wild:4.5},
+  length:{relaxed:7,lively:5,wild:3.5},
   *play(s) {
     const total=minutesFor(s.title,s.pace)*60;
     const began=s.t;
@@ -1722,6 +1739,16 @@ pastimes.set('Dead to the world',{
 
     // All of this happens on tiptoe. None of it wakes him.
     const quiet=[];
+    // Whether what just happened was only a sound or a turn, so the next thing is not far off.
+    let still=false;
+    // A crab comes to see whether he is awake, and is on tiptoe on the way back.
+    const passerBy=function*() {
+      const crab=addCrab(s,s.mark+230,424,.76);
+      yield* crabWalk(s,crab,s.mark+76,7,393-up);
+      yield 2.4;
+      yield* crabWalk(s,crab,s.mark+240,9,428);
+      s.remove(crab);
+    };
     const night=s.darkness>.5;
     if(Number.isFinite(s.world.treasure) && (s.world.round ?? 0)-s.world.treasure>=10) quiet.push(ghostTakesTheTreasure);
     quiet.push(
@@ -1778,15 +1805,17 @@ pastimes.set('Dead to the world',{
         yield s.to(gull,{x:1020,y:90},4.5);
         s.remove(gull);
       }],
+      passerBy,
       // He turns over.
       function*() {
         s.stop(z);
         s.play('grumble');
-        s.lying={...s.lying,pose:s.lying.pose==='belly' ? 'pillow' : 'belly'};
+        s.lying={...s.lying,pose:s.lying.pose==='belly' ? 'chest' : 'belly'};
         yield 2;
         z=s.run(snore(s));
+        still=true;
       },
-      function*() {s.play('laugh');yield 1;s.play('mutter');yield 2;},
+      function*() {s.play('laugh');yield 1;s.play('mutter');yield 2;still=true;},
     );
     if(night) quiet.push(function*() {
       // They come up past his light on either side, not through it.
@@ -1806,25 +1835,28 @@ pastimes.set('Dead to the world',{
       for(let i=list.length-1;i>0;i--) {const j=Math.floor(s.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}
       return list;
     };
-    // A dream, then a visitor, then the next dream, and never long between them. All of it again if he sleeps on.
-    const left=()=>total-26-(s.t-began);
-    let next=[];
+    // One visitor after another. On some nights he dreams once, somewhere among them, and on most he just sleeps.
+    const left=()=>total-26-(s.t-began), dream=dreamFrom(s,sleepDreams,dreamsIn.long);
+    let next=[], toDream=Boolean(dream);
     yield 5;
     while(left()>60) {
-      if(!next.length) {
-        const visits=shuffled(quiet);
-        for(const dream of shuffled(sleepDreams)) next.push(dream,...visits.splice(0,2));
-        next.splice(2,0,...ghostly.splice(0));
-      }
+      if(!next.length) next=shuffled(quiet);
+      next.splice(1,0,...ghostly.splice(0));
+      if(toDream) {next.splice(1+Math.floor(s.random()*2),0,dream[1]);toDream=false;}
       yield* next.shift()(s,{home,up});
-      yield s.between(4,9);
+      yield still ? s.between(2,5) : s.between(6,12);
+      still=false;
     }
-    // And one last thing before he wakes.
-    if(left()>12) yield* dreamOf(s,left()>24 ? s.choose(napDreams)[0] : 'flying',left()-4);
+    // And something small until he wakes.
+    while(left()>19) {
+      yield* passerBy();
+      yield s.between(5,9);
+    }
     yield ()=>s.t-began>total-26;
 
     // For once nobody wakes him. He just wakes up.
     s.stop(z);
+    hasSlept(s);
     s.quietly=true;
     yield* s.act(['sit',.2,'yawn']);
     s.lying=null;
@@ -1976,8 +2008,8 @@ pastimes.set('Catch of the day',{
     }
     for(let i=0;i<3;i++) {note(s);yield .4;}
     const nap=9.5*Math.max(.6,fires());
-    // Nobody dozes off in the rain.
-    if(s.rainWithin(nap+10)>wet) yield* s.act(['sit',8*fires(),'sigh'],['gaze',nap,'grumble']);
+    // Nobody dozes off in the rain, or twice in one afternoon.
+    if(!sleepy(s) || s.rainWithin(nap+10)>wet) yield* s.act(['sit',8*fires(),'sigh'],['gaze',nap,'grumble']);
     else {
       yield* s.act(['sit',8*fires(),'sigh'],['sleep',.5]);
       yield* asleepFor(s,nap);

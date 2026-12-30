@@ -1,4 +1,4 @@
-<h1 align="center">Driftwood Days</h1>
+<h1 align="center">Driftwood Days™</h1>
 
 <p align="center">A slow little island that lives on your screen while you're away.</p>
 
@@ -6,7 +6,7 @@
   <a href="https://github.com/mario0318/driftwood-days/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mario0318/driftwood-days?color=1e665d"></a>
   <img alt="Windows, Linux and Mac" src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20Mac-1e665d">
   <a href="https://github.com/mario0318/driftwood-days/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/mario0318/driftwood-days/actions/workflows/checks.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1e665d"></a>
+  <a href="LICENSE"><img alt="PolyForm Noncommercial license" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-1e665d"></a>
 </p>
 
 <p align="center">
@@ -104,7 +104,7 @@ open -a "Driftwood Days" --args --settings
 | Shadows | Turn them off to make it lighter still. |
 | Show episode title | Puts the name of the current scene in the corner. |
 
-Move the mouse or press any key to leave.
+Move the mouse or press any key to leave. The volume, mute and brightness keys are the exception, so you can turn it down without ending it.
 
 ## Good to know
 
@@ -135,4 +135,10 @@ There's more about how the scenes work in [docs/how-it-works.md](docs/how-it-wor
 
 Inspired by the desert island screen savers people left running in the early 90s. The code, art and stories here are made for this project, with no files taken from any of them, and it isn't connected to any other screen saver or its owners. The artwork was painted with an AI image generator and then cut, matched and animated for the island. The sound, his voice included, is generated in code.
 
-Released under the [MIT license](LICENSE).
+## Copyright and license
+
+Driftwood Days™, copyright © 2026 mario0318.
+
+It's under the [PolyForm Noncommercial License 1.0.0](LICENSE). You're free to use it, share it and change it for anything that isn't commercial, as long as the license and the copyright notice go along with it. If you'd like to use it commercially, [open an issue](https://github.com/mario0318/driftwood-days/issues/new/choose) and ask.
+
+Versions up to 0.9.28 came out under the MIT license, and those copies stay that way. The license doesn't cover the name, so please call your own version something else.

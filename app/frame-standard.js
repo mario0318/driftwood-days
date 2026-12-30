@@ -11,13 +11,16 @@
 //   wide, tall  how much the painting is stretched about his feet. Keep them equal unless he really is slimmer or taller
 //               than the standard on that painting, and never more than .05 apart.
 //   shift       stage units he moves forward so that his feet land where the pictures around it have them.
+//   heads       [x,y,turn,grow] for a frame whose head was painted too large or too small for his body: the middle of his face in
+//               painted units, how far it tips, and what it takes to make it the standard size. It grows out of his neck, once, at
+//               load, and hands and hats that are near it go along (headWarp).
 // "painted" is the size the hands and heads of a frame were measured at, next to the rest of its sheet. It only differs
 // from 1 on four old frames. A new frame is measured at 1.
 //
 // The result is measured on the finished pictures.
 const frameStandard={
   // Measured on the standing picture, hands 0, which is the standard and stays at [1,1,0].
-  head:1, headTolerance:.045, bend:.05, eyeHeight:69, eyeTolerance:1.5,
+  head:1, headTolerance:.01, walkTolerance:.017, bend:.05, eyeHeight:69, eyeTolerance:1.5,
   // Pictures in which he stands up straight and looks ahead, so his eyes are level.
   upright:['hands0','moveArms0','play1'],
   // How far his soles may be from the sand, how much haze a cut-out may leave round him in square units, and how far the
@@ -32,20 +35,29 @@ const frameStandard={
   // brought to this line at load, so his outline is equally dark and thick in all of them.
   outline:{scale:.17872,light:[43,33,55,88,100]}, lineTolerance:12, looseTolerance:20,
   sheets:{
-    hands:{file:'assets/hands.png',pivots:[263,725,1263,275,728,1267],height:.45,frames:[[1,1,0],[1,1,0],[1,1,0],[1,1,0],[1,1,0],[1,1,0]]},
-    play:{file:'assets/play.png',pivots:[263,770,1279,225,767,1279],height:.45,frames:[[1,1,0],[1,1,0],[1.015,1.015,0],[1.01,1.01,0],[1.01,1.01,0],[1,1,0]]},
+    hands:{file:'assets/hands.png',pivots:[263,725,1263,275,728,1267],height:.45,frames:[[1,1,0],[1,1,0],[1,1,0],[1,1,0],[1,1,0],[1,1,0]],
+      heads:{1:[17.9,-57.1,0.14,0.991],2:[-1.3,-67.1,-0.14,1.006],5:[0.4,-69.2,-0.21,0.986]}},
+    play:{file:'assets/play.png',pivots:[263,770,1279,225,767,1279],height:.45,frames:[[1,1,0],[1,1,0],[1,1,0],[0.99,0.99,0],[0.99,0.99,0],[1,1,0]],
+      heads:{0:[0.1,-69.7,0.01,1.019],1:[-0.1,-69.9,-0.02,1.031],2:[0.4,-69.3,0,1.057],3:[5.9,-70.5,0,1.034],4:[-1.5,-70.4,-0.03,1.057],5:[1.8,-69.4,-0.04,1.005]}},
     // The raised fist in the lower left starts a few rows above the middle of the sheet.
     ground:{file:'assets/ground.png',pivots:[234,731,1202,235,744,1269],height:.60,rows:[0,504/1024,1],
-      frames:[[.955,.955,0],[.96,.96,0],[.95,.95,0],[.975,.975,0],[.985,.985,0],[.96,.96,0]]},
+      frames:[[0.955,0.955,0],[0.985,0.985,0],[0.945,0.945,0],[0.975,0.975,0],[0.985,0.985,0],[0.985,0.985,0]],
+      heads:{1:[-2,-44.2,0.24,0.978],2:[5.4,-45.5,0.12,0.971]}},
     moveDown:{file:'assets/move-down-v3.png',pivots:[260,735,1284,260,772,1284],height:.45,painted:[1,1,1,.94,.9,.86],
-      frames:[[.95,.95,3],[.915,.915,2.5],[.91,.91,5],[.98,.98,5],[1,1,4],[1.045,1.045,3]]},
-    moveArms:{file:'assets/move-arms.png',pivots:[256,741,1233,257,738,1249],height:.45,frames:[[1,1,0],[1.01,1.01,0],[1.01,1.01,0],[1,1,0],[.985,.985,0],[.99,.99,0]]},
-    moveWork:{file:'assets/move-work.png',pivots:[250,717,1245,240,712,1219],height:.45,frames:[[.95,.95,0],[.985,.985,0],[.97,.97,0],[.97,.97,0],[.97,.97,0],[.99,.99,0]]},
-    movePull:{file:'assets/move-pull.png',pivots:[281,793],sheetWidth:1024,height:.9,columns:[0,.5,1],rows:[0,1],frames:[[.97,.97,0],[.97,.97,0]]},
+      frames:[[0.915,0.915,3],[0.88,0.88,2.5],[0.875,0.875,5],[0.945,0.945,5],[0.965,0.965,4],[0.985,0.985,3]],
+      heads:{0:[11.2,-69.6,0.12,1.017],1:[15,-59.6,0.26,1.013],2:[6.5,-48.8,0.36,1.011],3:[10.2,-56.8,0.21,1.017],4:[3.8,-51.3,0.18,1.018],5:[-5.6,-45.8,0.1,1.045]}},
+    moveArms:{file:'assets/move-arms.png',pivots:[256,741,1233,257,738,1249],height:.45,frames:[[0.985,0.985,0],[0.985,0.985,0],[0.99,0.99,0],[0.985,0.985,0],[0.985,0.985,0],[0.98,0.98,0]],
+      heads:{0:[0.5,-70.4,-0.02,1.016],1:[-0.3,-70.5,-0.04,1.035],2:[5.1,-69.6,-0.06,1.026],3:[-0.4,-70.3,-0.05,1.015],5:[0,-70.7,-0.1,1.011]}},
+    moveWork:{file:'assets/move-work.png',pivots:[250,717,1245,240,712,1219],height:.45,frames:[[0.95,0.95,0],[0.985,0.985,0],[0.97,0.97,0],[0.97,0.97,0],[0.97,0.97,0],[0.99,0.99,0]],
+      heads:{1:[17.1,-64.6,0.07,1.022],2:[7.2,-65.7,0.19,0.995],5:[18,-63,0.12,1.01]}},
+    movePull:{file:'assets/move-pull.png',pivots:[281,793],sheetWidth:1024,height:.9,columns:[0,.5,1],rows:[0,1],frames:[[0.97,0.97,0],[0.97,0.97,0]],
+      heads:{0:[0.8,-67.7,0.05,0.995],1:[-11.2,-70,-0.19,0.995]}},
     moveRest:{file:'assets/move-rest.png',pivots:[230,740,1254,275,742,1260],height:.52,painted:[1,1,1,1.15,1,1],
-      frames:[[.925,.925,-3],[.92,.92,-1],[.91,.91,2],[.925,.925,1],[.935,.935,0],[1.035,1.035,-3]]},
+      frames:[[0.921,0.921,-3],[0.92,0.92,-1],[0.91,0.91,2],[0.924,0.924,1],[0.92,0.92,0],[1.035,1.035,-3]],
+      heads:{2:[4.3,-46.6,0.22,0.992],5:[4.4,-61.7,-0.05,1.004]}},
     fishing:{file:'assets/fishing.png',pivots:[262,740,1230,1800],sheetWidth:2160,height:.85,
       columns:[0,455/2160,980/2160,1665/2160,1],rows:[0,1],frames:[[1.02,1.01,0],[1.015,1.015,0],[1.06,1.055,0],[1.055,1.03,0]],
+      heads:{0:[5.9,-67.3,0.04,1.012],2:[5.4,-64.7,-0.13,1.036],3:[1.9,-68.1,0.04,1.022]},
       // The cast tip extends over the next cell. Keep it with the casting pose,
       // then omit the painted dangling bobber where the live line takes over.
       fragments:{2:[[980,0,717,72],[980,72,685,640]],3:[[1665,77,495,351],[1665,428,440,284]]}},
@@ -75,9 +87,15 @@ const creatureArt=name=>{const {wide,stands:[along,down]}=creatureStandard[name]
 function frameFit(sheet,frame) {
   return frameStandard.sheets[sheet]?.frames?.[frame] ?? [1,1,0];
 }
+// Where a spot of a painting goes when his head is brought to size. All of the head goes, and it runs out over his shoulders.
+function headWarp([hx,hy,turn,grow],[px,py]) {
+  const c=Math.cos(turn), n=Math.sin(turn), nx=hx-4*c-13*n, ny=hy-4*n+13*c;
+  const from=Math.hypot(px-(hx-4*c+2*n),py-(hy-4*n-2*c)), p=Math.max(0,Math.min(1,(from-13)/11)), by=(grow-1)*(1-p*p*(3-2*p));
+  return [px+(px-nx)*by,py+(py-ny)*by];
+}
 // A spot measured on a painting, where it is on the stage.
-function fitPoint(sheet,frame,[px,py]) {
-  const [wide,tall,shift]=frameFit(sheet,frame);
+function fitPoint(sheet,frame,spot) {
+  const [wide,tall,shift]=frameFit(sheet,frame), head=frameStandard.sheets[sheet]?.heads?.[frame], [px,py]=head ? headWarp(head,spot) : spot;
   return [px*wide+shift,py*tall];
 }
 // Draws in painted units from here on.
@@ -116,7 +134,7 @@ function fitTails(tails) {
 
 // Every painting of him except the walk, which brings its own landmarks.
 function loadStandardBook(name) {
-  const {file,pivots,sheetWidth=1536,height=null,rows=[0,.5,1],columns=[0,1/3,2/3,1],fragments,peel,painted,frames}=frameStandard.sheets[name];
+  const {file,pivots,sheetWidth=1536,height=null,rows=[0,.5,1],columns=[0,1/3,2/3,1],fragments,peel,painted,frames,heads}=frameStandard.sheets[name];
   const landmarks=name==='hands' ? {landmarks:castawayLandmarks.idle,referenceBodyHeight:castawayLandmarks.standingHeight} : {};
-  return loadFlipbook(file,columns,pivots?.map(x=>x/sheetWidth) ?? null,height,rows,{fragments,painted,outline:frameStandard.outline,peel,fits:frames,palette:frameStandard.palette,...landmarks});
+  return loadFlipbook(file,columns,pivots?.map(x=>x/sheetWidth) ?? null,height,rows,{fragments,painted,outline:frameStandard.outline,peel,fits:frames,heads,palette:frameStandard.palette,...landmarks});
 }

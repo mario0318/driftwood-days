@@ -284,7 +284,7 @@ const idling={
     if(home) yield* intoBed(s);
     else yield* s.go(...spot,1,.75);
     yield* bedtimeStretch(s,['ready',.8],['high',1.6,'yawn'],['crouch',.6],['sit',.8]);
-    s.lying={pose:s.choose(['belly','pillow'])};
+    s.lying={pose:s.choose(['belly','chest'])};
     yield 1.2;
     yield* asleepFor(s,seconds);
     s.lying=null;
@@ -305,7 +305,7 @@ const idling={
     yield* s.go(s.between(262,292),368,1,.75);
     yield* s.act(['ready',1.5],['crouch',.8],['rest',3],['gaze',2.5,'sigh']);
     yield* passTime(s,seconds*.5);
-    if(s.chance(.5) && s.rainWithin(seconds*.5)<=wet) {
+    if(sleepy(s) && s.chance(.5) && s.rainWithin(seconds*.5)<=wet) {
       yield* s.act(['sleep',1.5,'yawn']);
       yield* asleepFor(s,seconds*.5);
       yield* s.act(['sit',2,'huh']);
@@ -399,11 +399,12 @@ pastimes.set('A quiet while',{
     let before=null;
     do {
       if(typeof eveningChore==='function') yield* eveningChore(s,360);
-      const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','lieDown','walkTheBeach','shade','visitThings','visitThings',
+      const ways=['watchTheSea','watchTheSea','studySomething','skipStones','weave','aFewPages','meditate','walkTheBeach','shade','visitThings','visitThings',
+        ...(sleepy(s) ? ['lieDown'] : []),
         ...(s.world.chest ? ['visitChest','visitChest'] : []),
         ...(s.world.hut>=6 ? ['atHome','atHome'] : []),
         ...(typeof addedWays==='function' ? addedWays(s) : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave','shade','atHome'].includes(way)));
-      before=s.darkness>.55 && before!=='lieDown' && s.chance(.65) ? 'lieDown' : s.choose(ways);
+      before=s.darkness>.55 && sleepy(s) && s.chance(.4) ? 'lieDown' : s.choose(ways);
       yield* idling[before](s,s.between(70,150)*slow);
       yield s.between(2,5)*slow;
     } while(s.t<until);

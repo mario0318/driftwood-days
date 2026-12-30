@@ -101,6 +101,8 @@ const islandRecord = (() => {
       nextChest: moment(world.nextChest, 5),
       hut: count(world.hut, 10),
       nextHut: moment(world.nextHut, 2),
+      nextNap: moment(world.nextNap, 1),
+      dreamt: names(world.dreamt, 3),
       nightLight: world.nightLight && nightLightKinds.includes(world.nightLight.kind) &&
         Number.isSafeInteger(world.nightLight.at) && world.nightLight.at > 0
         ? {

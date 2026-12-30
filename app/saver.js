@@ -21,6 +21,9 @@ const file = () => path.join(app.getPath('userData'), 'settings.json');
 const historyFile = path.join(profilePath,'episode-history.json');
 let primarySaver;
 const fullScreenContents = new Set();
+// Turning the sound or the screen up or down is not coming back to the computer. Some laptops send a key without a name for it.
+const quietKeys = new Set(['AudioVolumeUp', 'AudioVolumeDown', 'AudioVolumeMute', 'BrightnessUp', 'BrightnessDown']);
+const staysOpen = ({ key, code }) => quietKeys.has(key) || quietKeys.has(code) || (key === 'Unidentified' && !code);
 
 const readText = target => {
   try { return fs.readFileSync(target, 'utf8'); }
@@ -104,7 +107,7 @@ app.whenReady().then(async () => {
       win.webContents.once('destroyed', () => fullScreenContents.delete(contentsId));
     }
     win.webContents.on('before-input-event', (_, input) => {
-      if (input.type === 'keyDown' && (!small || input.key === 'Escape')) app.quit();
+      if (input.type === 'keyDown' && (small ? input.key === 'Escape' : !staysOpen(input))) app.quit();
     });
     const inspect = capture && process.env.DRIFTWOOD_EPISODE;
     const motionTest = mode === 'p' && process.env.DRIFTWOOD_MOTION_TEST;

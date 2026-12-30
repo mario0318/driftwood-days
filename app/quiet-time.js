@@ -668,7 +668,7 @@ Object.assign(idling,{
   *atHome(s,seconds) {
     yield* intoTheHut(s);
     yield* s.act(['ready',1.4],['crouch',.8],['rest',3],['gaze',3,s.chance(.5) ? 'sigh' : 'hum']);
-    if(s.chance(.5)) yield* turnItOver(s,seconds*.7);
+    if(!sleepy(s) || s.chance(.5)) yield* turnItOver(s,seconds*.7);
     else {
       yield* siftSand(s);
       yield* s.act(['rest',4],['sleep',1.6,'yawn']);

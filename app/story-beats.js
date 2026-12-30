@@ -62,12 +62,12 @@ function stagePropsBeforeArrival(ctx,title,x,y,elapsed) {
 // ---- Everything has its own piece of sand ----
 // How far his feet and seat reach behind and in front of his mark on the lowest rows of each painting.
 // Nothing on the sand may stand in between.
-const footSpans={ready:[-19,20],bend:[-21,20],'bend-deep':[-20,24],'half-reach':[-20,20],'brow-rise':[-20,21],'grip-close':[-30,25],rising:[-20,18],
-  'lower-seat':[-31,33],'hand-to-sand':[-36,34],'throw-pull':[-30,31],'throw-through':[-29,32],'hammer-down':[-27,31],'hammer-rebound':[-30,30],
-  'push-brace':[-29,30],'push-lean':[-33,32],'pull-reach':[-27,31],'pull-heave':[-27,31],'nod-off':[-26,32],'head-down':[-24,31],'wake-seat':[-23,32],'stretch-seat':[-24,32],'yawn-seat':[-24,32],
-  'scratch-head':[-21,23],'wave-out':[-21,23],'wave-in':[-20,20],'arms-rise':[-20,20],'shrug-rise':[-20,21],reach:[-30,27],wave:[-21,21],windup:[-33,32],
-  release:[-30,28],scan:[-23,25],crouch:[-24,24],sit:[-23,31],point:[-21,34],raise:[-28,29],strike:[-30,21],sleep:[-28,32],offer:[-20,20],listen:[-19,21],
-  wide:[-20,20],high:[-19,21],rest:[-28,34],gaze:[-28,34],ponder:[-28,34],meditate:[-28,34],cupped:[-23,31]};
+const footSpans={ready:[-19,20],bend:[-20,20],'bend-deep':[-20,24],'half-reach':[-20,20],'brow-rise':[-20,21],'grip-close':[-29,24],rising:[-20,17],
+  'lower-seat':[-30,32],'hand-to-sand':[-34,33],'throw-pull':[-31,31],'throw-through':[-29,32],'hammer-down':[-27,31],'hammer-rebound':[-30,31],
+  'push-brace':[-29,30],'push-lean':[-34,32],'pull-reach':[-27,31],'pull-heave':[-27,31],'nod-off':[-26,31],'head-down':[-24,31],'wake-seat':[-23,32],'stretch-seat':[-24,32],'yawn-seat':[-25,32],
+  'scratch-head':[-22,23],'wave-out':[-21,23],'wave-in':[-20,20],'arms-rise':[-20,21],'shrug-rise':[-20,21],reach:[-30,27],wave:[-22,21],windup:[-33,32],
+  release:[-30,28],scan:[-23,25],crouch:[-24,24],sit:[-24,33],point:[-21,33],raise:[-29,29],strike:[-31,21],sleep:[-29,33],offer:[-20,20],listen:[-19,21],
+  wide:[-20,20],high:[-19,21],rest:[-29,33],gaze:[-29,33],ponder:[-29,33],meditate:[-29,33],cupped:[-24,33]};
 // The outline of every painting that lies or stands on the sand, as corners round its anchor at size 1. Measured from the
 // pictures themselves.
 const paintedOutlines={
@@ -777,7 +777,7 @@ function handedOver(scene,sprite,sprites,active,[x,y,scale,angle]) {
   if(from) {
     const left=1-ease((now-from.at)/changingHands);
     x+=from.dx*left;y+=from.dy*left;scale*=mix(1,from.size,left)*(from.mirrored ? -1 : 1);angle+=from.turn*left;
-    landing=Boolean(from.flew) && Math.hypot(from.dx,from.dy)*left>1.5;
+    landing=Boolean(from.flew) && Math.hypot(from.dx,from.dy)*left>1.2;
   }
   trails.set(sprite,{x,y,scale,angle,seen:now,from});
   return [x,y,scale,angle,landing];

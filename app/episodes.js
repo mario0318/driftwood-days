@@ -196,7 +196,7 @@ const nightScenes = new Set(['Midnight on the sandbar','Rockets red glare','Moon
 // Long scenes in which something happens to him. Each has to wait its own turn. The other long
 // ones are just how he passes the day.
 const happenings = {'Special delivery':3*day,'The raft has plans':2*day,'No service':1.5*day};
-const calmGaps = {'Lines in the sand':10*hour,'A clear head':5*hour,'Dead to the world':6*hour};
+const calmGaps = {'Lines in the sand':10*hour,'A clear head':5*hour,'Dead to the world':11*hour};
 
 function makeDirector(random = Math.random, date = () => new Date(), frequency = 'easy', catalog = episodes,
   history = {}, onHistory, possible = () => true, now = Date.now) {
@@ -279,7 +279,7 @@ function makeDirector(random = Math.random, date = () => new Date(), frequency =
     }
     // How he passes the time. He sleeps at night, and the rest comes round when he last did it longest ago.
     const pastime = calm.filter(event => possible(event[0],darkness) &&
-      age(event) > scale*(night && event[0] === 'Dead to the world' ? 2.5*hour : calmGaps[event[0]] ?? 5*hour));
+      age(event) > scale*(night && event[0] === 'Dead to the world' ? 4*hour : calmGaps[event[0]] ?? 5*hour));
     if (pastime.length && due(newest(calm),since-30*minute*scale,25*minute,50*minute)) {
       const bed = night && pastime.find(event => event[0] === 'Dead to the world');
       return bed || oldestOf(pastime);

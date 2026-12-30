@@ -21,7 +21,7 @@ VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" ""
+VIAddVersionKey "LegalCopyright" "Copyright ${U+00A9} 2026 mario0318"
 VIAddVersionKey "CompanyName" "${PRODUCT}"
 
 !define MUI_WELCOMEPAGE_TEXT "This installs Driftwood Days for your Windows account and selects it as your screen saver. Setup uses your current wait time, or five minutes if no wait time is configured.$\r$\n$\r$\nUninstall restores the previous selection if Driftwood Days is still selected."

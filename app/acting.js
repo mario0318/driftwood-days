@@ -121,7 +121,7 @@ const propGrips = {
   'radio-body':{base:7.5,top:-12,ear:true}, boat:{base:6.5,top:-9}, star:{base:11.3,top:-11.5}, 'card-heart':{base:8,top:-10,down:[-8.5,-4]},
   coin:{base:4.2,top:-5.5}, egg:{base:5.7,top:-7}, pie:{base:7,top:-11,wide:4}, gift:{base:6.8,top:-14}, cake:{base:7.2,top:-12,wide:4},
   pancake:{base:6,top:-4}, pumpkin:{base:3,top:-21}, peg:{base:6,top:-7}, 'straw-hat':{base:3,top:-14}, pebble:{base:5.2,top:-8.3},
-  tablet:{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-on':{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-nosim':{at:[-4,9.6],ear:[7,2],hip:.9},
+  tablet:{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-on':{at:[-4,9.6],ear:[7,2],hip:.9}, 'tablet-nosim':{at:[-4,9.6],ear:[7,2],hip:.9,aside:.45},
   crown:{base:3.5,top:-14}, 'wizard-hat':{base:2.8,top:-17}, 'space-helmet':{at:[-12.5,28]}, stool:{base:0,top:-32,down:[-10,-28]}, yuzu:{base:4.3,top:-7.5}, 'pawn-dark':{base:.6,top:-6.8}, 'pie-slice':{base:2.4,top:-7.4}, 'pie-tin':{base:7,top:-4,wide:4}, bobber:{at:[0,0]},
   'grilled-fish':{at:[-16.5,0]}, grill:{base:0,top:-24}, 'mat-roll':{base:6.2,top:-6.4,end:-10},
 };
@@ -168,6 +168,8 @@ function placeGrip(prop,book,frame,scale,angle,tipped) {
     return {x:6.5-(ex*c-ey*s)*scale,y:-74.5-(ex*s+ey*c)*scale,angle:tilt,cover:pose.eye.cover};
   }
   if(object.low!==undefined && (lapHands.has(book+frame) || book+frame==='play5')) angle=Math.max(angle,object.low);
+  // While he points with the other hand it leans away from his beard.
+  if(object.aside && book+frame==='ground2') angle=Math.max(angle,object.aside);
   if(object.hip!==undefined && hipHands.has(book+frame)) angle=Math.max(angle,object.hip);
   const cocked=object.cocked && cockedHands.has(book+frame);
   if(cocked) angle+=object.cocked;

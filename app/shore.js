@@ -645,7 +645,7 @@ function drawSleep(ctx,now,darkness) {
 // Settle into each new pose, then breathe, rather than snapping to a still.
 // His sleeping body, awake. The head is cut from his sitting picture along the beard and hair, and
 // tips about the neck, so he can look up at the sky or down at the sand without changing his seat.
-const restingBodyCut=[[-40,6],[-40,-47],[-11.5,-48.4],[-9.4,-46.9],[-6.2,-45.6],[-4.6,-44.2],[-4.6,-38],[-1,-33.6],[3.4,-33.6],
+const restingBodyCut=[[-40,6],[-40,-47],[-11.5,-48.4],[-9.4,-46.9],[-6.4,-45.6],[-5.2,-44.2],[-5.1,-38.4],[-1.4,-33.6],[3.4,-33.6],
   [5.6,-36.4],[6.2,-38.8],[7.4,-40.6],[9.6,-39.4],[40,-39.4],[40,6]];
 const restingHeadCut=[[-22,-66],[-22,-42.4],[-11.6,-41.9],[-9.4,-42.6],[-8.2,-44.2],[-6.7,-43.7],[-6.5,-41.6],[-5.6,-40.1],[-3.4,-38.3],
   [-1.6,-37.4],[1,-36.6],[4.4,-35.8],[7.6,-38],[16,-42],[16,-66]];
@@ -666,15 +666,15 @@ function restingFace(frame) {
 function drawResting(target,frame,groundBook) {
   const [,shut]=restingLooks[frame], now=elapsed ?? 0;
   tiltHead(frame);
-  // His throat, in the shade of the beard. In the sleeping picture his chin covers it.
-  const throat=target.createLinearGradient(0,-41,0,-33);
-  const stone=outfits[wearing]?.stone;
-  throat.addColorStop(0,stone ? '#4c4c4a' : '#7d3420');throat.addColorStop(1,stone ? '#858581' : '#c96339');
   // All of this is measured on the paintings themselves.
   target.save();
   fitCanvas(target,'ground',5);
-  target.fillStyle=throat;
-  target.beginPath();polygon(target,[[-5,-45],[-5,-37.4],[-1.2,-33.2],[3.8,-33.2],[6,-35.8],[6.8,-39.4],[4,-45]]);target.fill();
+  // His throat and chest, from the picture the head comes from. In the sleeping picture his chin covers them.
+  target.save();
+  target.beginPath();polygon(target,[[-9,-45],[-7,-39],[-5,-36],[-1.5,-32.6],[3.9,-32.6],[6,-35.8],[6.8,-39.4],[4,-45]]);target.clip();
+  target.translate(3,1);
+  groundBook(target,1);
+  target.restore();
   target.save();
   target.beginPath();polygon(target,restingBodyCut);target.clip();
   groundBook(target,5);
@@ -688,11 +688,9 @@ function drawResting(target,frame,groundBook) {
   // He blinks every few seconds.
   const blink=(now*.23+Math.sin(now*.11))%1;
   if(shut || blink>0 && blink<.035) {
-    target.fillStyle=stone ? '#93938f' : '#df7743';
-    target.beginPath();target.ellipse(1.2,-48.3,2,2.1,.1,0,7);target.ellipse(4.25,-48,.7,1.15,.1,0,7);target.fill();
-    target.strokeStyle=stone ? '#2c2c2b' : '#33140f';target.lineWidth=.55;target.lineCap='round';
-    target.beginPath();target.moveTo(-.5,-47.9);target.quadraticCurveTo(1.1,-46.2,2.8,-47.5);target.stroke();
-    target.beginPath();target.moveTo(3.9,-47.5);target.lineTo(4.7,-47.3);target.stroke();
+    const {a:along,b:across}=target.getTransform(), fine=Math.hypot(along,across);
+    shutEye(target,fine,[4.2,-47.9],.24,sleepingFarEye);
+    shutEye(target,fine,[1,-48.2],.24);
   }
   target.restore();
   target.restore();
@@ -701,11 +699,10 @@ function drawResting(target,frame,groundBook) {
 // Falling asleep and waking change how deep he breathes, not where in the breath he is.
 let breath=0, breathedAt=-9;
 function stature(story,acting) {
-  const land=Math.max(0,1-story.sincePose/.2);
-  const now=elapsed ?? 0, gap=now-breathedAt, aim=story.lungs===undefined ? .006*Math.sin(acting*2.5) : .022*story.lungs;
+  const now=elapsed ?? 0, gap=now-breathedAt, aim=story.lungs===undefined ? .006*Math.sin(acting*2.5) : .01*story.lungs;
   breath=gap<0 || gap>.6 ? aim : breath+(aim-breath)*Math.min(1,gap*9);
   breathedAt=now;
-  const tall=1-.045*Math.sin(Math.PI*land)*land+breath;
+  const tall=1+breath;
   return [2-tall,tall];
 }
 function breathe(ctx,story,acting) {
@@ -783,17 +780,20 @@ function walkOn(ctx) {
 // Lying back is put together from pictures he already has: the bent legs he sits with, so they
 // stay where they are as he leans back, and his upper body from a standing pose, laid down.
 // Each outline is cut close to the paint, in the picture's own units.
-const restingLegs=[[-17,3],[-17,-12],[-14,-16],[-9.8,-20.6],[-5.6,-23.5],[-1.5,-24.4],[2,-23.4],[4.8,-21],[5.8,-20],
-  [8.6,-21.7],[13,-25.6],[17,-27.5],[25,-24],[36,-6],[36,3]];
+// The legs are the ones he stretches with, because nothing lies in front of them there.
+const restingLegs=[[-15.5,-14],[-14.6,-19],[-12.5,-22.4],[-9.8,-25.1],[-7,-27.1],[-4.4,-27.2],[-1.9,-25.9],[-.2,-23.8],[.9,-21.4],[1.8,-19],[3.4,-17.6],[5.1,-18.9],
+  [6.2,-21],[8.6,-24.4],[11.4,-27.3],[14.5,-28.6],[25,-28],[36,-18],[36,3],[-5.2,3],[-5.6,-2.6],[-12.6,-2.9],[-14.4,-5.3],[-15.3,-9]];
+// Between his knees the painting has his shirt, so the edge of the cloth there gets its line. His near foot is in front of the sash.
+const kneeFold=[[1.1,-20.6],[1.9,-18.9],[3.4,-17.6],[5.1,-18.8],[6,-20.4]];
+const nearFoot=[[-5.1,-2.6],[-4.9,-5],[-4.5,-8],[-3.5,-12],[1,-12],[3,-8.3],[6.5,-5.9],[10,-4.7],[10.8,-3],[10.4,-1.4],[7,-.4],[1,-.2],[-3.4,-1]];
 const restingBody={
   // Hands on his belly.
-  belly:{frame:['hands',0],cut:[[-30,-95],[30,-95],[30,-37],[4,-37],[3,-40.4],[-3,-40.4],[-2.4,-30],[-5,-26],[-7.5,-21.3],
-    [-9.5,-25.6],[-11.5,-25.6],[-14.2,-28],[-13.2,-31],[-10,-38],[-12,-36],[-30,-36]]},
-  // One hand under his head, the other on his knee. The arm is from the picture in which he listens with a hand at his ear,
-  // so his head is painted again on top of that hand, from the standing picture. Asleep, no hand is ever seen at his ear.
-  pillow:{frame:['play',5],head:{frame:['hands',0],by:[-.2,-.4],cut:[[-20,-95],[-20,-65.2],[-10.4,-65.1],[-6.1,-65.2],[-4.8,-64.2],
-    [-2.1,-64.2],[-1.3,-63.6],[1.3,-63.1],[4.8,-62.9],[7.5,-61.8],[9.8,-62.6],[30,-62.6],[30,-95]]},cut:[[-30,-66.5],[30,-66.5],[24,-26],[12.5,-26],[13.2,-35],[11.3,-39.5],[9.5,-42],[-1.5,-41.6],[-1.5,-32],
-    [-4,-28],[-5.5,-23.3],[-8,-27.6],[-10,-27.6],[-13,-30],[-12,-33],[-8.8,-41],[-30,-42]]},
+  belly:{frame:['hands',0],cut:[[-30,-95],[30,-95],[30,-40],[14,-39.6],[11.3,-37.3],[9,-37.6],[7,-39.4],[6.3,-40.7],[1.3,-40.6],[0,-39.3],[-2,-37.9],[-3.9,-37.5],
+    [-2.9,-34],[-2.4,-27.4],[-4.9,-29.6],[-5.2,-27],[-6,-21],[-8,-24.9],[-10.2,-22.2],[-10.3,-28],[-11,-30.4],[-14.1,-28],[-12.3,-34.1],[-13.6,-36.2],[-10.4,-40.4],[-30,-41]]},
+  // One hand on his chest, the other on his knee. No arm goes up to his head: under it, a hand still looked like listening.
+  chest:{frame:['play',5],cut:[[2,-63],[30,-66.5],[24,-26],[12.5,-26],[13.2,-35],[11.3,-39.5],[9.5,-42],[2,-41.8]],
+    over:{frame:['play',0],by:[1.6,.7],cut:[[-30,-95],[30,-95],[30,-71],[10.4,-68],[9.4,-63.4],[3,-63.2],[6.2,-60],[7.4,-55.5],[7,-50],[7,-41.8],[-2.9,-41.5],[-2.1,-36.5],[-1.8,-32],
+      [-4,-33.9],[-3.4,-27.9],[-5.2,-29.7],[-5.2,-25.7],[-6.8,-24.3],[-7.4,-22.9],[-8.1,-24.4],[-9.6,-25.6],[-9.2,-29],[-10.4,-32.7],[-12,-32],[-14.4,-30.3],[-12.9,-35.3],[-14.1,-37.1],[-10.6,-41.2],[-30,-41.5]]}},
 };
 let lyingFlat, lyingFull;
 
@@ -809,10 +809,27 @@ function cutOut(ctx,outline,[book,frame]) {
 
 // On his back, with his eyes shut as soon as he sleeps. He is painted once, then copied in thin slices that
 // stand taller over his ribs, so his chest rises and the rest of him stays put.
-const lyingEyes={belly:[-41.7,-14.9],pillow:[-42.1,-14.8]};
+const lyingEyes={belly:[3.9,-73.8],chest:[2.1,-74.6]};
+// The closed eye from the painting in which he sleeps sitting up, over the open eye of another one and no larger. Never a drawn line.
+const sleepingEye={at:[4.45,-44.3],turn:.89,size:.8,wide:1.75,high:1.75}, sleepingFarEye={at:[7.3,-42.1],turn:.89,size:.8,wide:.85,high:1.5};
+let eyePatch;
+function shutEye(ctx,fine,[px,py],tip=0,eye=sleepingEye) {
+  const {at,turn,size:grown,wide,high}=eye, size=Math.ceil(9*fine);
+  eyePatch??=document.createElement('canvas');
+  if(eyePatch.width!==size) eyePatch.width=eyePatch.height=size;
+  const pen=eyePatch.getContext('2d');
+  pen.setTransform(1,0,0,1,0,0);pen.globalCompositeOperation='source-over';pen.clearRect(0,0,size,size);
+  pen.setTransform(fine,0,0,fine,size/2,size/2);
+  pen.save();pen.scale(grown,grown);pen.rotate(tip-turn);pen.translate(-at[0],-at[1]);actingBooks.ground(pen,5);pen.restore();
+  // It runs out into the skin around it.
+  const edge=pen.createRadialGradient(0,0,0,0,0,1);
+  edge.addColorStop(.72,'#000');edge.addColorStop(1,'#0000');
+  pen.globalCompositeOperation='destination-in';pen.scale(wide,high);pen.fillStyle=edge;pen.fillRect(-9,-9,18,18);
+  ctx.drawImage(eyePatch,px-size/fine/2,py-size/fine/2,size/fine,size/fine);
+}
 function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
   const lungs=breathing ?? 0;
-  const {frame,cut,head}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
+  const {frame,cut,over}=restingBody[lying.pose], left=-62, top=-44, wide=106, high=58;
   const fine=Math.abs(ctx.getTransform().a), w=Math.ceil(wide*fine), h=Math.ceil(high*fine);
   lyingFlat??=document.createElement('canvas');
   lyingFull??=document.createElement('canvas');
@@ -823,23 +840,37 @@ function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
   flat.setTransform(1,0,0,1,0,0);
   flat.clearRect(0,0,w,h);
   flat.setTransform(fine,0,0,fine,-left*fine,-top*fine);
-  cutOut(flat,restingLegs,['ground',1]);
+  cutOut(flat,restingLegs,['moveRest',3]);
+  flat.save();
+  fitCanvas(flat,'moveRest',3);
+  flat.strokeStyle='#2a1a1c';flat.lineWidth=.9;flat.lineCap=flat.lineJoin='round';
+  flat.beginPath();flat.moveTo(...kneeFold[0]);
+  for(let i=1;i<kneeFold.length-1;i++) {const [ax,ay]=kneeFold[i], [bx,by]=i<kneeFold.length-2 ? kneeFold[i+1].map((v,j)=>(v+kneeFold[i][j])/2) : kneeFold[i+1];flat.quadraticCurveTo(ax,ay,bx,by);}
+  flat.stroke();
+  flat.restore();
   flat.translate(-12,-9);
   flat.rotate(-1.5);
   flat.scale(.84,.95);
   flat.translate(0,42);
   cutOut(flat,cut,frame);
-  if(head) {flat.translate(...head.by);cutOut(flat,head.cut,head.frame);}
-  if(breathing!==undefined) {
-    // A lid in the color of his skin over the white of his eye, and the lashes along its edge.
-    const stone=outfits[wearing]?.stone;
-    flat.setTransform(fine,0,0,fine,-left*fine,-top*fine);
-    flat.translate(...lyingEyes[lying.pose]);
-    flat.fillStyle=stone ? '#93938f' : '#e07a45';
-    flat.beginPath();flat.ellipse(0,0,1.9,1.75,-.2,0,7);flat.fill();
-    flat.strokeStyle=stone ? '#2c2c2b' : '#33140f';flat.lineWidth=.6;flat.lineCap='round';
-    flat.beginPath();flat.moveTo(-1.5,-1);flat.quadraticCurveTo(1.5,-.5,1.5,1.4);flat.stroke();
+  if(over) {
+    // The two pictures of his shirt run into each other, so there is no seam along it.
+    flat.translate(...over.by);
+    full.setTransform(1,0,0,1,0,0);full.clearRect(0,0,w,h);
+    full.save();
+    full.setTransform(flat.getTransform());
+    cutOut(full,over.cut,over.frame);
+    const fade=full.createLinearGradient(4.6,0,7.2,0);
+    fade.addColorStop(0,'#0000');fade.addColorStop(1,'#000');
+    full.globalCompositeOperation='destination-out';full.fillStyle=fade;full.fillRect(4.6,-59.5,3.4,18);
+    full.restore();
+    flat.save();flat.setTransform(1,0,0,1,0,0);flat.drawImage(lyingFull,0,0);flat.restore();
   }
+  // Still on the picture his head comes from, so the eye goes where the open one is.
+  if(breathing!==undefined) shutEye(flat,fine,lyingEyes[lying.pose]);
+  flat.setTransform(fine,0,0,fine,-left*fine,-top*fine);
+  cutOut(flat,nearFoot,['moveRest',3]);
+  full.setTransform(1,0,0,1,0,0);
   full.clearRect(0,0,w,h);
   const floor=(7-top)*fine, slice=2;
   for(let at=0;at<w;at+=slice) {

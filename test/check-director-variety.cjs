@@ -12,7 +12,7 @@ function rng(seed) {
 const surprises = new Set(['Engine trouble','Signal lost','Grand delivery','Up periscope']);
 const grand = event => event[6] === 'rare' || surprises.has(event[0]);
 const calm = new Set(['The long cast','Chapter after chapter','Dead to the world','Catch of the day','Lines in the sand','A clear head']);
-const minutes = {'The long cast':19.5,'Chapter after chapter':8.5,'Dead to the world':13,'Catch of the day':2.2,'Special delivery':1.8,
+const minutes = {'The long cast':19.5,'Chapter after chapter':8.5,'Dead to the world':7,'Catch of the day':2.2,'Special delivery':1.8,
   'The raft has plans':2.8,'No service':1.6,'Lines in the sand':6,'A clear head':5.8,'A roof of his own':5,'Something to wear':6,
   'Something for the collection':3,'Housewarming':6,'A chest in the water':3.5,'Somebody wants the chest':3};
 const night = time => {const h = new Date(time).getHours(); return h >= 20 || h < 6;};

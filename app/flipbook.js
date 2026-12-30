@@ -167,6 +167,40 @@ function peelOutline(data, stride, poses, pixels) {
   }
 }
 
+// Brings the head of one painting to the standard size (headWarp in frame-standard.js). The frame keeps its feet and gets room for more
+// hair. It is done on the painting at its full size, which is finer than any screen shows it, and with sixteen points for each
+// new one, so the head stays as sharp as the rest of him.
+function growHead(data, sheetWidth, sheetHeight, pose, head, footX, footY, unit) {
+  const { left, top, width, height } = pose, room = 6, [hx, hy] = head, reach = 27 / unit;
+  const old = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) old.set(data.subarray(((top + y) * sheetWidth + left) * 4, ((top + y) * sheetWidth + left + width) * 4), y * width * 4);
+  // Catmull-Rom: how much each of four neighbours counts, "f" of the way from the second to the third.
+  const near = f => [((2 - f) * f - 1) * f / 2, ((3 * f - 5) * f * f + 2) / 2, ((4 - 3 * f) * f + 1) * f / 2, (f - 1) * f * f / 2];
+  const midX = footX + hx / unit, midY = footY + hy / unit;
+  let x0 = left, y0 = top, x1 = left + width - 1;
+  for (let y = Math.max(0, top - room, Math.floor(midY - reach)); y < Math.min(top + height, midY + reach); y++)
+    for (let x = Math.max(0, left - room, Math.floor(midX - reach)); x < Math.min(sheetWidth, left + width + room, midX + reach); x++) {
+      const toX = (x + .5 - footX) * unit, toY = (y + .5 - footY) * unit;
+      // Which spot of the painting ends up here. The way is short and smooth, so it settles at once.
+      let from = [toX, toY];
+      for (let turn = 0; turn < 4; turn++) { const [wx, wy] = headWarp(head, from); from = [from[0] + toX - wx, from[1] + toY - wy]; }
+      if (Math.hypot(from[0] - toX, from[1] - toY) < .002) continue;
+      const sx = from[0] / unit + footX - left - .5, sy = from[1] / unit + footY - top - .5, X = Math.floor(sx), Y = Math.floor(sy), across = near(sx - X), down = near(sy - Y);
+      let a = 0, r = 0, g = 0, b = 0;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+        const px = X + i - 1, py = Y + j - 1;
+        if (px < 0 || py < 0 || px >= width || py >= height) continue;
+        const o = (py * width + px) * 4, part = old[o + 3] * across[i] * down[j];
+        a += part; r += old[o] * part; g += old[o + 1] * part; b += old[o + 2] * part;
+      }
+      const i = (y * sheetWidth + x) * 4;
+      if (a < 1) { if (x >= left && y >= top && x < left + width) data[i + 3] = 0; continue; }
+      if (a >= 110) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); }
+      data[i] = r / a; data[i + 1] = g / a; data[i + 2] = b / a; data[i + 3] = a;
+    }
+  Object.assign(pose, { left: x0, top: y0, width: x1 - x0 + 1, height: top + height - y0 });
+}
+
 async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, rows = [0, 1], options = {}) {
   const image = new Image();
   image.src = source;
@@ -223,6 +257,10 @@ async function loadFlipbook(source, boundaries, pivots, bodyFraction = null, row
   const scale = stageHeight / refHeight;
   if (options.peel) peelOutline(data, sheet.width, poses, options.peel);
   if (options.outline) matchOutline(data, sheet.width, poses, outlineAt(options.outline, scale));
+  for(const [index,head] of Object.entries(options.heads ?? {})) {
+    const foot=landmarks[index]?.foot, pose=poses[index];
+    growHead(data,sheet.width,sheet.height,pose,head,foot?.x ?? pivots[index]*sheet.width,foot?.y ?? pose.top+pose.height,scale*(options.painted?.[index] ?? 1));
+  }
   context.putImageData(pixels, 0, 0);
 
   const frames = poses.map(({ left, top, width, height }, index) => {

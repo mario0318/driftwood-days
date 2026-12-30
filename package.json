@@ -1,9 +1,9 @@
 {
   "name": "driftwood-days",
   "productName": "Driftwood Days",
-  "version": "0.9.28",
+  "version": "0.9.29",
   "description": "A hand-tended island screen saver",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "mario0318",
   "homepage": "https://github.com/mario0318/driftwood-days",
   "repository": {
@@ -32,6 +32,7 @@
   "build": {
     "appId": "com.driftwooddays.screensaver",
     "productName": "Driftwood Days",
+    "copyright": "Copyright © 2026 mario0318",
     "win": {
       "target": "dir",
       "extraResources": [

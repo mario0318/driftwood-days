@@ -33,7 +33,7 @@ for(let i=0;i<600;i++) {clock+=15*6e4;assert.notEqual(noon(0)[0],'Rockets red gl
       const context = new Proxy({}, {
         get(target, key) {
           if(key==='globalAlpha') return target[key] ?? 1;
-          if(key==='getTransform') return () => ({a:1,d:1});
+          if(key==='getTransform') return () => ({a:1,b:0,c:0,d:1,e:0,f:0});
           if(key==='canvas') return {width:960,height:540};
           if(key==='createRadialGradient' || key==='createLinearGradient') return () => gradient;
           return (...args) => {
