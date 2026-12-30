@@ -26,7 +26,7 @@ const nightFoot=lamp=>lamp.kind==='disco' ? discoFoot :
 function nightPosition(lamp) {
   const foot=nightFoot(lamp);
   if(lamp.kind!=='disco') return foot;
-  const [px,py]=palmPoint(246,240), lift=lamp.lift ?? 0;
+  const [px,py]=palmNow(246,240), lift=lamp.lift ?? 0;
   return {x:foot.x+(px+16-foot.x)*lift,y:foot.y+(py+68-foot.y)*lift};
 }
 
@@ -543,7 +543,7 @@ function drawNightLight(ctx,world,time,visible=()=>true) {
     return;
   }
   if(lamp.kind==='disco' && lamp.lift>0) {
-    const [px,py]=palmPoint(246,240);
+    const [px,py]=palmNow(246,240);
     ctx.save();ctx.strokeStyle='#a99772';ctx.lineWidth=.75;
     ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(x,y-32);ctx.stroke();ctx.restore();
   }

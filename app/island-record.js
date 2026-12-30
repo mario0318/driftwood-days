@@ -1,7 +1,7 @@
 'use strict';
 
 const islandRecord = (() => {
-  const defaults = { showHud: false, frequency: 'easy', sound: true, volume: 65, ambience: 28 };
+  const defaults = { showHud: false, frequency: 'easy', sound: true, volume: 65, ambience: 28, reducedGraphics: false, shadows: true };
   let deps;
 
   function dependencies() {
@@ -30,7 +30,7 @@ const islandRecord = (() => {
   }
 
   function normalizeSettings(choices) {
-    const { showHud, frequency, sound, volume, ambience } = choices ?? {};
+    const { showHud, frequency, sound, volume, ambience, reducedGraphics, shadows } = choices ?? {};
     const level = (value, fallback) => Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback;
     return {
       showHud: showHud === true,
@@ -38,6 +38,8 @@ const islandRecord = (() => {
       sound: sound !== false,
       volume: level(volume, defaults.volume),
       ambience: level(ambience, defaults.ambience),
+      reducedGraphics: reducedGraphics === true,
+      shadows: shadows !== false,
     };
   }
 

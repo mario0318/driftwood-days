@@ -460,6 +460,11 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
         return;
       }
     }
+    if(thing.inPalm) {
+      // It is caught in the leaves, or on its way there, and goes with them.
+      const [dx,dy]=palmSway(thing.x,thing.y);
+      thing={...thing,x:thing.x+dx,y:thing.y+dy};
+    }
     const {p,x:px,y:py,s,a,o,flip=1,clip,ripple,flap,shadow,bob=0,lifted=false}=thing;
     if(o<=.01) return;
     // Half a piano: only the lower part of it is still standing.

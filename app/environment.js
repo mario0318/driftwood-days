@@ -310,16 +310,21 @@ function drawWeather(ctx,time,weather,layer,phases,light) {
     ctx.fill();
   }
   if(rain<.02) return;
-  ctx.strokeStyle='rgba('+drop+','+(.34*rain)+')';
-  ctx.lineWidth=1.0;
-  ctx.beginPath();
-  for(let i=0;i<128;i++) {
-    const p=loopPhase(time*(1.66+i%4*.16)+i*.731,2.1+i%3*.13);
-    const x=((i*176.51+p*220)%1009)-28;
-    const y=p*575-34;
-    ctx.moveTo(x,y);ctx.lineTo(x+4+wind*13,y+9+i%5*2);
+  ctx.fillStyle='rgba('+drop+','+(.34*rain)+')';
+  const lean=4+wind*13;
+  for(let kind=0;kind<5;kind++) {
+    const down=9+kind*2, long=Math.hypot(lean,down);
+    ctx.save();
+    // Along the drop is y, so every drop of this kind is an upright box.
+    ctx.transform(down/long,-lean/long,lean/long,down/long,0,0);
+    for(let i=kind;i<128;i+=5) {
+      const p=loopPhase(time*(1.66+i%4*.16)+i*.731,2.1+i%3*.13);
+      const x=((i*176.51+p*220)%1009)-28, y=p*575-34;
+      ctx.fillRect((x*down-y*lean)/long-.5,(x*lean+y*down)/long,1,long);
+    }
+    ctx.restore();
   }
-  ctx.stroke();
+  ctx.lineWidth=1.0;
   for(let i=0;i<22;i++) {
     const p=loopPhase(time+i*.271,.84);
     const x=52+(i*137.1)%857;

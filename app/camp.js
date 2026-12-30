@@ -43,6 +43,12 @@ function drawStanding(ctx,{p,x:px,y:py,s=1,a=0}) {
 function drawCamp(ctx,world,visible=()=>true) {
   if(!campIsOut(world,'kite') || !visible(0)) return;
   const {at:[px,py],parts:[[p,,,size,a]]}=camp.kite;
+  // Up in the leaves it goes with them.
+  if(palmPose.lean || palmPose.flutter) {
+    const [dx,dy]=palmSway(px,py);
+    drawStanding(ctx,{p,x:px+dx,y:py+dy,s:size,a});
+    return;
+  }
   drawStill(ctx,'camp kite',pen=>drawStanding(pen,{p,x:px,y:py,s:size,a}),[px-80,py-130,160,160]);
 }
 
@@ -502,7 +508,7 @@ function* turnOverInHand(s,seconds) {
 function* kiteInThePalm(s) {
   const [px,py]=camp.kite.at, slow=Math.max(.5,s.pace);
   s.play('wind-gust');
-  const kite=s.add('kite',1010,96,{s:.95,a:-.3,layer:'back'});
+  const kite=s.add('kite',1010,96,{s:.95,a:-.3,layer:'back',inPalm:true});
   s.run(function*() {yield 2;s.play('kite');}());
   yield* s.act(['ready',1]);
   s.to(kite,{x:px+150,y:104,a:.2},13*slow+3);

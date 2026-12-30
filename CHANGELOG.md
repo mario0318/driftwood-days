@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.27
+
+- The palm sways when the wind picks up.
+- At night the palm's shadow follows the moon now, like every other shadow on the island.
+- The sounds are richer, from the surf and the wind to the small things he does.
+- It's lighter on the computer. If yours still struggles, Settings has a new Reduced graphics box that calms the movement down, and another one that turns shadows off.
+
 ## 0.9.26
 
 - He no longer sleeps with a hand cupped to his ear, as if he's listening to something. He either lies with his head on his hand or folds both hands on his belly.

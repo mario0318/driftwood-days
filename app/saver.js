@@ -51,7 +51,7 @@ function embedPreview(win) {
   win.once('closed', () => helper.kill());
 }
 ipcMain.handle('settings', () => readText(file()));
-ipcMain.handle('painting', () => fs.promises.readFile(path.join(__dirname,'assets/island-no-palm.png')));
+ipcMain.handle('painting', (_, name) => fs.promises.readFile(path.join(__dirname, name === 'palm' ? 'assets/palm.png' : 'assets/island-no-palm.png')));
 
 ipcMain.handle('episode-history', event => {
   if (!fullScreenContents.has(event.sender.id)) return '';

@@ -1,7 +1,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('dd',{
   get:()=>ipcRenderer.invoke('settings'),
-  painting:()=>ipcRenderer.invoke('painting'),
+  painting:name=>ipcRenderer.invoke('painting',name),
   save:settings=>ipcRenderer.invoke('save',settings),
   history:()=>ipcRenderer.invoke('episode-history'),
   saveHistory:history=>ipcRenderer.invoke('save-episode-history',history),

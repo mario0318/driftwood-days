@@ -1004,6 +1004,11 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
       at.splice(0,5,mix(start[0],grip[0],part),py,size,start[3]+turn*part,py-y);
       if(part>.9) at[7]=grip[7];
     }
+    // What is up in the leaves goes with them.
+    if(kind==='holiday_lantern' && at[4]<-90 && typeof palmSway==='function') {
+      const [dx,dy]=palmSway(at[0],at[1]), high=ease((-90-at[4])/60);
+      at[0]+=dx*high;at[1]+=dy*high;
+    }
     return handleCatalogPropIfNeeded(sprite,at);
   };
   const handleCatalogPropIfNeeded=(sprite,at)=>scene.extra?.pose ? handleCatalogProp(scene,sprite,at) : at;

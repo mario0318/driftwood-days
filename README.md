@@ -100,6 +100,8 @@ open -a "Driftwood Days" --args --settings
 | Play ocean ambience and effects | Turns all sound on or off. |
 | Overall volume | Everything at once. |
 | Surf and weather | Only the waves, wind and rain. |
+| Reduced graphics | Less movement, such as the swaying palm, for slower computers. |
+| Shadows | Turn them off to make it lighter still. |
 | Show episode title | Puts the name of the current scene in the corner. |
 
 Move the mouse or press any key to leave.

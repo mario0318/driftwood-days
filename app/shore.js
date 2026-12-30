@@ -17,7 +17,10 @@ const palmArt = new Image();
 palmArt.src = 'assets/palm.png';
 const driftingClouds = new Image();
 driftingClouds.src = 'assets/drifting-clouds.png';
-let holiday, drawSea;
+let holiday, drawSea, livePalm;
+// Set in the settings, for a slow computer: the palm stands still, the night keeps its colors and only its brighter stars, and
+// the picture is painted at 1440 across at most. The browser enlarges it.
+let reducedGraphics=false, shadowsShown=true;
 const params = new URLSearchParams(location.search);
 const inspect = params.has('inspect') ? Number(params.get('inspect')) : null;
 const sceneAudit = inspect!==null && params.has('audit');
@@ -93,7 +96,13 @@ function nextScene(darkness) {
 }
 let locomotion, makeLocomotion, fishingPose, actingBooks, soundscape;
 let lastStep=-1, lastStrike=-1, playedEffect=false, lastFlock;
-let lastStorySound=-1;
+let lastStorySound=-1, preparedFor;
+// The sounds that the scene now on will ask for, as far as they can be read from it. The soundscape knows which are cues.
+function sceneCues() {
+  const long=pastimes.get(current[0]), kind=stories.get(current[0])?.[0];
+  if(long) return [...String(long.play).matchAll(/'([a-z-]+)'/g)].map(match=>match[1]);
+  return [...kind ? catalogCueTrack(kind).map(([,cue])=>cue) : [],...current.filter(part=>typeof part==='string').map(part=>payoffSounds[part] ?? part)];
+}
 let lastBreaker=-1;
 let previousWeatherTime;
 let weatherPhases;
@@ -110,7 +119,7 @@ const pictureGap=1000/Math.max(1,Math.min(240,Number(params.get('fps') ?? 30)));
 let lastPicture=-Infinity;
 
 function resize() {
-  const pixelRatio = Math.min(devicePixelRatio, 2);
+  const pixelRatio = Math.min(devicePixelRatio, 2, reducedGraphics ? 1440/innerWidth : 2);
   physicalWidth = canvas.width = Math.round(innerWidth * pixelRatio);
   physicalHeight = canvas.height = Math.round(innerHeight * pixelRatio);
   stageScale = Math.min(physicalWidth / width, physicalHeight / height);
@@ -259,7 +268,7 @@ function drawBackdropRegion(context, image, x, y, w, h, outputX=x, outputY=y) {
 }
 
 // The palm is its own layer, so it can be larger than the one in the painting. It grows from
-// its foot, and anything that hangs on it has to be placed with palmPoint.
+// its foot, and anything that hangs on it has to be placed with palmPoint, or with palmNow (lighting.js) if it goes with the wind.
 const palmBox=[96,108,280,256], palmFoot=[196,342], palmGrowth=1.32;
 const palmPoint=(px,py)=>[palmFoot[0]+(px-palmFoot[0])*palmGrowth,palmFoot[1]+(py-palmFoot[1])*palmGrowth];
 
@@ -297,15 +306,22 @@ function faceNow(story,strolling,acting=0) {
 // From the spot on his head that the walk brings with it to the middle of his face.
 const walkingFace=[.85,3.9];
 
-function drawPalm(ctx) {
+function paintPalm(ctx) {
   const [left,top]=palmPoint(palmBox[0],palmBox[1]);
   ctx.drawImage(palmArt,left,top,palmBox[2]*palmGrowth,palmBox[3]*palmGrowth);
+}
+// As the wind has it now. Without a card that can bend it, it stands still and is the painting.
+const palmMoves=()=>Boolean(livePalm?.works) && !reducedGraphics;
+function drawPalm(ctx) {
+  if(palmMoves()) livePalm.draw(ctx,stageScale);
+  else paintPalm(ctx);
 }
 
 // Everything that stands between the viewer and the stash.
 function drawPalmInFront() {
+  if(palmMoves()) {drawPalm(ctx);drawHolidayTrim(ctx,holiday?.tag);return;}
   drawStill(ctx,'palm '+holiday?.tag,pen=>{
-    drawPalm(pen);
+    paintPalm(pen);
     drawHolidayTrim(pen,holiday?.tag);
   },[30,10,450,400]);
 }
@@ -314,7 +330,7 @@ function drawPalmInFront() {
 // outlines are used. All of it takes light and throws shadows like anything else.
 function castScenery(ctx) {
   const painted={contact:false};
-  castShadow(ctx,'palm',pen=>{pen.translate(-palmFoot[0],-palmFoot[1]);drawPalm(pen);},...palmFoot,{...painted,cast:false,box:[400,370,140,340]});
+  castShadow(ctx,'palm',pen=>{pen.translate(-palmFoot[0],-palmFoot[1]);paintPalm(pen);},...palmFoot,{...painted,cast:false,live:palmMoves() ? livePalm : null,box:[400,370,140,340]});
   // The painting is one picture, so what stands there is cut out of it by its colors. An outline drawn round it by hand
   // would light the water and the sky between the leaves as well.
   const cutOut=(from=0,to=960,low=540)=>pen=>{
@@ -422,6 +438,7 @@ function drawSky(ctx,light,weather,phases,clock) {
 // "far" paints what is out at sea: ships and whales. The raft, the palm and all that stands on the island come after it.
 function coast(time,weatherTime,weather,phases,clock,far) {
   const light=lightNow(clock,weather,islandWorld,time);
+  livePalm?.shine(light.key);
   drawPainting(ctx);
   drawSky(ctx,light,weather,phases,clock);
   const liveSea=Boolean(drawSea?.(ctx,weather,phases,light));
@@ -429,7 +446,7 @@ function coast(time,weatherTime,weather,phases,clock,far) {
   far?.(ctx);
   poseRaft(phases,weather,pastime?.raft);
   drawRaftReflection(ctx);
-  drawShadows(ctx,light,weather);
+  drawShadows(ctx,light,weather,nightLights(islandWorld,light.night,time,weather));
   castScenery(ctx);
   drawBreakers(ctx,weatherTime,weather,phases,liveSea);
   drawRaft(ctx);
@@ -1104,7 +1121,11 @@ function draw(now) {
   if(!pastime && rainedOut(islandWorld,weather.rain)) soundscape?.play('fizz');
   weatherPhases = advanceWeatherPhases(weatherPhases, previousWeatherTime, weatherTime, weather);
   previousWeatherTime = weatherTime;
+  posePalm(weatherPhases,weather,palmMoves());
   if (soundscape) {
+    if(preparedFor!==current) {preparedFor=current;soundscape.prepare(sceneCues());}
+    // What he does is heard from where he is.
+    soundscape.at(locomotion.controller.x);
     soundscape.weather({...weather,darkness:clock.darkness});
     const fire=islandWorld.nightLight;
     soundscape.fire(Boolean(fire?.lit && !fire.held && fireKinds.includes(fire.kind)));
@@ -1347,11 +1368,15 @@ const continueHistory=params.get('continue')==='1' && Boolean(window.dd?.history
 const sameIsland=params.has('continue') && Boolean(window.dd?.history);
 const episodeHistory=sameIsland ? window.dd.history().then(raw => islandRecord.history(raw)).catch(() => ({})) : Promise.resolve({});
 const seaReady = background.decode().then(()=>loadSea(background));
+const wantsReduced=settings=>params.has('reduced') ? params.get('reduced')!=='0' : settings?.reducedGraphics===true;
+// With reduced graphics nothing of the living palm is even loaded.
+const palmReady = Promise.all([preferences,palmArt.decode()]).then(([settings])=>wantsReduced(settings) ? null : loadPalm(palmArt,[...palmPoint(palmBox[0],palmBox[1]),palmBox[2]*palmGrowth,palmBox[3]*palmGrowth]));
 Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBook,
   ...Object.values(actionSheets),moveDownBook,moveArmsBook,moveWorkBook,movePullBook,moveRestBook,frontBook,worldArtwork(),cleanSand.decode(),cleanSky.decode(),palmArt.decode(),raftArt.decode(),lowRocks.decode(),
-  driftingClouds.decode(),loadAddedPoses(),seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, moveDown, moveArms, moveWork, movePull, moveRest, front, ...rest]) => {
+  driftingClouds.decode(),loadAddedPoses(),palmReady,seaReady]).then(([, settings, history, walk, fish, hands, groundBook, play, moveDown, moveArms, moveWork, movePull, moveRest, front, ...rest]) => {
   drawSea=rest.at(-1);
-  const addedBooks=rest.at(-2);
+  livePalm=rest.at(-2);
+  const addedBooks=rest.at(-3);
   rigRaft(raftArt);
   cutFronds(palmArt);
   turnFront=front;
@@ -1375,6 +1400,9 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
   paceDuration = {relaxed: 24, easy: 19.8, lively: 20, wild: 17}[frequency] ?? 19.8;
   sceneGap = {relaxed: 4, easy: 3.15, lively: 2.8, wild: 2}[frequency] ?? 3.15;
   caption.hidden = !settings?.showHud;
+  reducedGraphics=wantsReduced(settings);
+  shadowsShown=params.has('shadows') ? params.get('shadows')!=='0' : settings?.shadows!==false;
+  resize();
   if(history?.world) islandWorld={...emptyWorld(),...history.world};
   const last=islandWorld.scene;
   leftovers=islandWorld.left;

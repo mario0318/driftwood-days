@@ -18,7 +18,7 @@ const unshaded=new Set(['beam','burst','bang','dust','drop','flame','flames','he
 const liesFlat=(p,air)=>p==='cloth' ? .62*(1-ease(air/20)) : 0;
 const shadowLight={target:null};
 const outlines=new Map();
-let shadowsNow=[], shadowsNext=[], himSheet=null, cutSheet=null, hereSheet=null, outlineCount=0;
+let shadowsNow=[], shadowsNext=[], himSheet=null, cutSheet=null, hereSheet=null, liveSheet=null, outlineCount=0;
 
 // Things that hold still are painted once, at the size they have on the screen, and copied after that.
 // The copy lands on exactly the pixels the painting would have covered, so nothing looks different, and
@@ -91,12 +91,18 @@ function outlineOf(key,draw,[w,h,ox,oy]=[300,260,150,190]) {
   draw(pen);
   const picture=pen.getImageData(0,0,sheet.width,sheet.height), {data}=picture;
   let left=sheet.width,right=-1,top=sheet.height,bottom=-1;
-  for(let y=0;y<sheet.height;y++) for(let x=0;x<sheet.width;x++) {
-    const i=(y*sheet.width+x)*4;
+  // Most of the sheet is empty, and four numbers read as one say so at once.
+  const whole4=new Uint32Array(data.buffer,data.byteOffset,data.length>>2), across=sheet.width, down=sheet.height;
+  for(let y=0,n=0;y<down;y++) for(let x=0;x<across;x++,n++) {
+    if(whole4[n]===0) continue;
+    const i=n*4;
     if(data[i+3]<24) {data[i+3]=0;continue;}
     data[i]=49;data[i+1]=46;data[i+2]=75;
     if(data[i+3]<112) continue;
-    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+    if(x<left) left=x;
+    if(x>right) right=x;
+    if(y<top) top=y;
+    bottom=y;
   }
   if(right<0) found={empty:true,id:++outlineCount};
   else {
@@ -167,7 +173,7 @@ function joinHim(target,p,x,y,draw) {
 
 // "level" is the sand below it. Left out, or close to its foot, the thing is standing there. With "lifted"
 // the level is exact, so a thing on its way up or down leaves its shadow on the sand from the first inch.
-function castShadow(target,key,draw,x,y,{level,opacity=1,flat=false,contact=true,cast=true,edges=true,box,lifted=false}={}) {
+function castShadow(target,key,draw,x,y,{level,opacity=1,flat=false,contact=true,cast=true,edges=true,box,lifted=false,live=null}={}) {
   if(target!==shadowLight.target || opacity<=.02 || !document.createElement) return;
   const p=key.split('|')[0];
   if(isHis(p,x,y)) return;
@@ -175,7 +181,7 @@ function castShadow(target,key,draw,x,y,{level,opacity=1,flat=false,contact=true
   if(shape.empty) return;
   const foot=y+shape.foot;
   const standing=level===undefined || !lifted && Math.abs(foot-level)<14 || foot>level;
-  shadowsNext.push({p,shape,x,y,level:standing ? foot : level,opacity,flat,contact,cast,edges});
+  shadowsNext.push({p,shape,x,y,level:standing ? foot : level,opacity,flat,contact,cast,edges,live});
 }
 
 const near=(value,step)=>Math.round(value/step)*step;
@@ -307,9 +313,9 @@ let rawLow=null, rawHigh=null, himParts=null, himSoft=null;
 // are laid down again only when one of them moves or the light has moved a shadow by a fifth of a pixel.
 // How thick a thing in the air is on the sand, as a part of its size: its own depth, seen as flat as the sand is seen.
 const airDepth=.32;
-function layShadows(light,weather,shade) {
+function layShadows(light,shade,lamps=[]) {
   const layer=shadowLayers[light.far ? 'sky' : 'lamp'];
-  layer.still??=newSheet(960,shadowDeep,sandScale);layer.all??=newSheet(960,shadowDeep,sandScale);
+  layer.things??=newSheet(960,shadowDeep,sandScale);layer.still??=newSheet(960,shadowDeep,sandScale);layer.all??=newSheet(960,shadowDeep,sandScale);
   const blur=[.75+.9*light.soft,1.7+3.6*light.soft], soften=(n,scale=sandScale)=>'blur('+(blur[n]*scale).toFixed(2)+'px)';
   // A flame sways a little, and his shadow with it. Laying down and softening all the others again for every sway would
   // cost more than the rest of the picture, so theirs only grow stronger and weaker with the flame.
@@ -334,7 +340,7 @@ function layShadows(light,weather,shade) {
     }
   };
   const still=shadowsNow.filter(shadow=>!shadow.him && shadow.cast && !(shadow.flat && shadow.level-shadow.y-shadow.shape.foot<=2));
-  const palm=palmShadowSheet(steady,weather,shadowScale/2);
+  const palm=palmShadowSheet(steady,shadowScale/2);
   const at=light.far ? [Math.round(light.across*450)] : [steady.x,light.y,light.reach,light.power,light.height];
   // A shadow keeps the light of the sky, so it is blue and never gray.
   const tone=shade.map(value=>near(value,2)), color=rgb(tone);
@@ -343,7 +349,7 @@ function layShadows(light,weather,shade) {
     pen.globalCompositeOperation='source-in';pen.fillStyle=color;
     pen.fillRect(0,0,pen.canvas.width,pen.canvas.height);
   };
-  const key=[...at,color,light.kind,Math.round(light.soft*20),palm?.key,palm?.fade.toFixed(3),
+  const key=[...at,color,light.kind,Math.round(light.soft*20),
     ...still.map(({shape,x,y,level,opacity,flat})=>[shape.id,x,y,level,opacity,flat].join(','))].join(';');
   const clean=sheet=>{
     const pen=sheet.getContext('2d');
@@ -352,9 +358,9 @@ function layShadows(light,weather,shade) {
     pen.clearRect(0,0,sheet.width,sheet.height);
     return pen;
   };
-  if(key!==layer.key) {
-    const pen=clean(layer.still);
-    if(palm) {pen.globalAlpha=palm.fade;pen.drawImage(palm.sheet,0,0,960*sandScale,120*sandScale);pen.globalAlpha=1;}
+  const fresh=key!==layer.key;
+  if(fresh) {
+    const pen=clean(layer.things);
     if(still.length) {
       const low=clean(rawLow??=newSheet(960,shadowDeep,sandScale)), high=clean(rawHigh??=newSheet(960,shadowDeep,sandScale));
       for(const shadow of still) lay(steady,shadow,partsOf(shadow.shape),low,high);
@@ -365,9 +371,35 @@ function layShadows(light,weather,shade) {
       pen.drawImage(rawHigh,0,0);
     }
     dye(pen);
+    layer.key=key;
+  }
+  // The palm moves with the wind in nearly every picture. Its shadow is soft already and is only pushed along the sand, so
+  // nothing has to be softened again for it.
+  const fills=light.far && palm ? lamps.filter(lamp=>lamp.strength>.02 && !lamp.spot) : [];
+  const palmKey=[palm?.key,palm?.fade.toFixed(3),palm?.shear,...fills.map(({x,ground,reach,strength})=>[x.toFixed(),ground,Math.round(reach/12),Math.round(strength*20)].join())].join('|');
+  if(fresh || palmKey!==layer.palm || layer.loose) {
+    // While it moves the shadows are laid straight into the last sheet, and kept apart for him only once they rest.
+    const moving=!fresh && palmKey!==layer.palm, pen=clean(moving ? layer.all : layer.still);
+    if(palm) {
+      pen.setTransform(sandScale,0,palm.shear*sandScale,sandScale,-palm.shear*(palmFootAt[1]-shadowTop)*sandScale,0);
+      pen.globalAlpha=palm.fade;pen.drawImage(palm.sheet,0,0,960,shadowDeep);
+      dye(pen);
+      // What the moon does not reach a fire lights all the same, so near one the tree leaves hardly any shadow.
+      pen.globalCompositeOperation='destination-out';
+      for(const {x,ground:foot,reach,strength} of fills) {
+        const far=Math.round(reach/12)*12, bright=Math.round(strength*20)/20;
+        pen.setTransform(sandScale,0,0,sandScale/lightRules.ground,x*sandScale,(foot-shadowTop)*sandScale);
+        const round=pen.createRadialGradient(0,0,0,0,0,far);
+        for(let i=0;i<=12;i++) {const lit=bright*lampFalloff(far*i/12,far);round.addColorStop(i/12,'rgba(0,0,0,'+(lit/(lit+lightRules.moonFills)).toFixed(3)+')');}
+        pen.fillStyle=round;pen.fillRect(-far,-far,far*2,far*2);
+      }
+      pen.setTransform(1,0,0,1,0,0);pen.globalAlpha=1;pen.globalCompositeOperation='source-over';
+    }
+    pen.drawImage(layer.things,0,0);
     keepOnSand(pen);
-    layer.key=key;layer.box=null;
-    clean(layer.all).drawImage(layer.still,0,0);
+    layer.palm=palmKey;layer.box=null;
+    layer.loose=moving;
+    if(!moving) clean(layer.all).drawImage(layer.still,0,0);
   }
   // Only the patch that his shadow was on in the last picture is put back.
   const pen=layer.all.getContext('2d');
@@ -408,13 +440,16 @@ function shadowBox(light,{shape,x,y,level},spare) {
   return w>0 && h>0 ? [left,top,w,h] : null;
 }
 
-// "light" is lightNow's answer: one far light, the sun or the moon, and at most one lamp that decides instead.
-function drawShadows(ctx,light,weather) {
+// "light" is lightNow's answer: one far light, the sun or the moon, and at most one lamp that decides instead. "lamps" are all
+// the lights on the island (nightLights in nightfall.js).
+function drawShadows(ctx,light,weather,lamps) {
   shadowLight.target=ctx;
   shadowsNow=shadowsNext;
   shadowsNext=[];
-  if(typeof document!=='undefined' && document.createElement) for(const source of [light.key,light.lamp]) if(source?.strength>.004) {
-    const sheet=layShadows(source,weather,light.shade), [left,top,w,h]=sandBox;
+  // Without shadows (in the settings) only the little dark under each thing is left, or everything would seem to float.
+  const shown=typeof shadowsShown==='undefined' || shadowsShown;
+  if(shown && typeof document!=='undefined' && document.createElement) for(const source of [light.key,light.lamp]) if(source?.strength>.004) {
+    const sheet=layShadows(source,light.shade,lamps), [left,top,w,h]=sandBox;
     ctx.save();
     ctx.globalAlpha=source.strength;
     ctx.globalCompositeOperation='multiply';
@@ -528,6 +563,15 @@ function litShapes(pen,lamps) {
         pen.globalAlpha=Math.min(1,strength);
         pen.drawImage(edge,x+shape.left,y+shape.top,shape.wide,shape.high);
       };
+      if(thing.live) {
+        // Its leaves are far from any fire and hardly lit, so there it is enough to lean the light over with the tree.
+        const lean=palmPose.lean/palmCrown.up;
+        pen.save();
+        pen.transform(1,0,-lean,1,lean*y,0);
+        put(litEdgeOf(shape,{x:lamp.x-x,y:lamp.y-y,reach:lamp.reach,deep:Math.abs(deep)},0,tint,true),lamp.strength*opacity*front);
+        pen.restore();
+        continue;
+      }
       if(large) {put(litEdgeOf(shape,{x:lamp.x-x,y:lamp.y-y,reach:lamp.reach,deep:Math.abs(deep)},0,tint,true),lamp.strength*opacity*front);continue;}
       const strength=lamp.strength*opacity*lampFalloff(away,lamp.reach);
       if(strength<.01) continue;
@@ -616,6 +660,22 @@ function drawRims(ctx,things,light,him) {
   if(him) ctx.drawImage(litEdgeOf(him.shape,'rim',turn/litTurn,color,false),him.x+him.shape.left,him.y+him.shape.top,him.shape.wide,him.shape.high);
 }
 
+// The palm moves in the wind, so its rim is worked out where it is drawn (palm.js). He stands in front of it.
+function drawLiveRim(ctx,{live,opacity},light,him) {
+  ctx.globalAlpha=Math.min(1,light.rim*opacity);
+  const [left,top,wide,high]=palmFrame;
+  if(!him || him.x+him.shape.left>left+wide || him.y+him.shape.top>top+high) {live.rim(ctx);return;}
+  liveSheet??=newSheet(wide,high);
+  const pen=liveSheet.getContext('2d');
+  pen.setTransform(1,0,0,1,0,0);pen.globalCompositeOperation='source-over';
+  pen.clearRect(0,0,liveSheet.width,liveSheet.height);
+  pen.setTransform(shadowScale,0,0,shadowScale,-left*shadowScale,-top*shadowScale);
+  live.rim(pen);
+  pen.globalCompositeOperation='destination-out';
+  pen.drawImage(him.shape.cuts[0].sheet,him.x+him.shape.left,him.y+him.shape.top,him.shape.wide,him.shape.high);
+  ctx.drawImage(liveSheet,left,top,wide,high);
+}
+
 // "lights" are {x,y,reach,color:[r,g,b],strength}; "key" is the sun or the moon as lightNow gives it.
 function drawLitEdges(ctx,lights,key,hideHim=false) {
   if(typeof document==='undefined' || !document.createElement) return;
@@ -632,7 +692,10 @@ function drawLitEdges(ctx,lights,key,hideHim=false) {
   };
   ctx.save();
   ctx.globalCompositeOperation='screen';
-  if(key?.rim>.01) drawRims(ctx,things,key,him);
+  if(key?.rim>.01) {
+    drawRims(ctx,things.filter(thing=>!thing.live),key,him);
+    for(const thing of things) if(thing.live) drawLiveRim(ctx,thing,key,him);
+  }
   if(lights.length) for(const thing of things) {
     const {shape,x,y,opacity}=thing, midX=x+shape.left+shape.wide/2, midY=y+shape.top+shape.high/2;
     const hidden=behindHim(thing);

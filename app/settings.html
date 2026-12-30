@@ -18,6 +18,8 @@ button:disabled{opacity:.6}
 <label><input id="sound" type="checkbox"> Play ocean ambience and effects</label>
 <div class="slider"><label for="volume">Overall volume</label><input id="volume" type="range" min="0" max="100"><output id="level" for="volume" aria-hidden="true"></output></div>
 <div class="slider"><label for="ambience">Surf and weather</label><input id="ambience" type="range" min="0" max="100"><output id="ambient-level" for="ambience" aria-hidden="true"></output></div>
+<label><input id="reduced" type="checkbox"> Reduced graphics (less movement, lighter on the computer)</label>
+<label><input id="shadows" type="checkbox"> Shadows (turn off to make it lighter on the computer)</label>
 <button id="save" disabled>Save</button>
 <p role="status"></p>
 <script src="island-record.js"></script>
@@ -25,6 +27,7 @@ button:disabled{opacity:.6}
 const field=id=>document.getElementById(id);
 const title=field('title'), pace=field('pace'), sound=field('sound'), volume=field('volume');
 const ambience=field('ambience'), ambientLevel=field('ambient-level');
+const reduced=field('reduced'), shadows=field('shadows');
 const save=field('save'), level=field('level'), status=document.querySelector('[role=status]');
 function update() {
   volume.disabled=ambience.disabled=!sound.checked;
@@ -38,6 +41,8 @@ dd.get().then(raw=>islandRecord.settings(raw)).then(settings=>{
   sound.checked=settings.sound;
   volume.value=settings.volume;
   ambience.value=settings.ambience;
+  reduced.checked=settings.reducedGraphics;
+  shadows.checked=settings.shadows;
   update();
   save.disabled=false;
 }).catch(()=>{status.textContent='Settings could not be loaded.';});
@@ -45,7 +50,7 @@ save.onclick=async()=>{
   save.disabled=true;
   try {
     const settings=islandRecord.settings({showHud:title.checked,frequency:pace.value,sound:sound.checked,
-      volume:Number(volume.value),ambience:Number(ambience.value)});
+      volume:Number(volume.value),ambience:Number(ambience.value),reducedGraphics:reduced.checked,shadows:shadows.checked});
     await dd.save(settings);
     close();
   }

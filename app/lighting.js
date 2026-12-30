@@ -51,7 +51,7 @@ const lightRules={
   sunFull:.16, sunDepth:.31, sunHigh:.12, moonDepth:.37,   // how dark, by how high the sun stands
   moonAfter:-.05, moonSpan:.2,                             // the moon waits for the afterglow
   lampAfter:-.02, lampSpan:.22, moonHides:[.04,.15],       // a flame decides only without sun or moon
-  lampDepth:.84, nightFills:.13, ground:2.6,                // "ground" is how much the view flattens the sand
+  lampDepth:.84, nightFills:.13, moonFills:.16, ground:2.6,                // "ground" is how much the view flattens the sand
 };
 
 // A length that grows like the real thing but never runs off to infinity at the horizon.
@@ -160,22 +160,68 @@ function lightNow(clock,weather,world,time=0) {
 
 const rgb=(color,alpha=1)=>'rgba('+color.slice(0,3).map(Math.round).join()+','+alpha.toFixed(4)+')';
 
-// The crown of the palm is well to the right of its foot and high above the sand. Its shadow lands where
-// the light carries it, by the same rule as every other shadow.
-const palmCrown={x:293,up:214}, palmFootAt=[191,345];
+// The palm leans and swings with the wind. "lean" is how far its crown is to the right of where it is painted, "flutter"
+// how far the tips of its leaves go up and down, "beat" the clock of the leaves. It is one pose for the tree (palm.js), for
+// what hangs on it and for its shadow, so they always move together. Still, it is exactly the painting.
+const palmCrown={x:307,y:128,reach:125,up:217}, palmFootAt=[191,345];
+let palmPose={lean:0,flutter:0,beat:0};
+function posePalm(phases,weather,moving=true) {
+  if(!moving || !phases) {palmPose={lean:0,flutter:0,beat:0};return;}
+  const {wind}=weather, beat=phases.leaf;
+  palmPose={lean:13*wind**1.5+(1+5.2*wind)*(.65*Math.sin(beat*1.9)+.35*Math.sin(beat*3.07+1)),flutter:1.6+3.8*wind,beat:beat*2.7};
+}
+// How far a spot of the painted palm is from its place now. The same sum is done for every pixel in palm.js.
+function palmSway(x,y) {
+  const {lean,flutter,beat}=palmPose, up=Math.max(0,342-y)/214, bow=lean*up**1.7;
+  const rx=x-palmCrown.x, ry=y-palmCrown.y, far=Math.hypot(rx,ry) || 1, ux=rx/far, uy=ry/far, out=Math.min(1.3,far/palmCrown.reach);
+  // The leaves flutter and the trunk between them does not.
+  const beside=Math.abs(x-293+1.05*(y-162))*.69, trunk=ease((y-140)/25);
+  const free=ease((far-18)/52)*(1-trunk+trunk*ease((beside-12)/20))*ease((285-y)/45)*out**1.4;
+  const wave=flutter*free*(.7*Math.sin(beat+2.7*ux+3.8*ux*uy)+.3*Math.sin(beat*2.3-out*3+4*uy));
+  return [bow+.3*lean*free-uy*wave,.22*bow+ux*wave];
+}
+// A spot of the painted palm (palmPoint in shore.js), as the wind has it now.
+function palmNow(px,py) {
+  const [x,y]=palmPoint(px,py), [dx,dy]=palmSway(x,y);
+  return [x+dx,y+dy];
+}
+
+// Its trunk as it is painted: [across, up, thick]. And its leaves, each from the crown to its tip, as [across, up, toward the
+// viewer]. The painting shows how far across and up they go, and a crown is round, so some of them come forward and some go back.
+const palmTrunkLine=[[191,0,40],[195,50,38],[203.5,81,35],[215.5,107,32],[234.5,130,29],[261,149,25],[282,166,19],[291.5,183,14],[307,212,9]];
+const palmLeaves=[[159,190,-18],[206,262,-62],[190,142,48],[243,158,88],[292,276,-92],[415,207,-26],[389,131,46],[324,125,72],
+  [236,206,-88],[368,214,-84]];
+// Every leaf is a rib that rises and droops, with narrow leaflets down both sides, as triangles in the air.
+const palmLeaflets=palmLeaves.flatMap(([tipX,tipUp,tipOut],leaf)=>{
+  const from=[palmCrown.x,palmCrown.up,0], tip=[tipX,tipUp,tipOut], over=[mix(from[0],tipX,.55),Math.max(from[1],tipUp)+30,tipOut*.55];
+  const rib=t=>from.map((value,i)=>(1-t)**2*value+2*t*(1-t)*over[i]+t*t*tip[i]);
+  const long=Math.hypot(tipX-from[0],tipOut) || 1, sideX=-tipOut/long, sideOut=(tipX-from[0])/long, found=[], count=15;
+  for(let i=0;i<count;i++) for(const side of [-1,1]) {
+    const t=.1+.86*i/(count-1), [ax,ah,az]=rib(t), [bx,bh,bz]=rib(Math.min(1,t+.075)), [cx,,cz]=rib(Math.min(1,t+.2));
+    const wide=(8+21*Math.sin(Math.PI*Math.min(1,t*.8+.16)))*(1+.16*Math.sin(i*2.7+leaf*1.9+side));
+    found.push([[ax,ah,az],[bx,bh,bz],[cx+sideX*side*wide,ah-wide*.55,cz+sideOut*side*wide]]);
+  }
+  // The rib itself.
+  for(let i=0;i<8;i++) {
+    const [ax,ah,az]=rib(i/8), [bx,bh,bz]=rib((i+1)/8), thick=2.4-i*.22;
+    found.push([[ax-sideX*thick,ah,az-sideOut*thick],[ax+sideX*thick,ah,az+sideOut*thick],[bx,bh,bz]]);
+  }
+  return found;
+});
 const palmShades={};
-// Returns a picture of it, 960 by 120 with its top at y 300, painted again only when the light or the wind
-// has moved it enough to see. A flame is lower than the crown, so there only the trunk has a shadow on the sand.
-function palmShadowSheet(light,weather,scale) {
+// Returns a picture of its shadow, 960 by 120 with its top at y 300, painted again only when the light has moved it enough to
+// see. It lands where the light carries it, by the same rule as every other shadow. "shear" is what the wind adds: how far to
+// the right each row goes for every unit it is below the foot, which moves the shadow of the crown as far as the crown itself.
+// A flame is lower than the crown, so there only the trunk has a shadow on the sand.
+function palmShadowSheet(light,scale) {
   const [baseX,baseY]=palmFootAt;
   const {across,along,fade}=shadowSlant(light,light.far ? palmCrown.x : baseX,baseY);
   if(fade<.01) return null;
-  const endX=palmCrown.x+across*palmCrown.up, endY=baseY+along*palmCrown.up;
-  const turn=Math.round((across*.1+Math.sin(weather.leg*1.9)*weather.gust*.035)*250)/250;
-  const wide=2.2+Math.abs(across)*.35, blur=(1.5+3*light.soft);
-  const key=[light.kind,Math.round(endX*2),Math.round(endY*2),turn,blur.toFixed(1),scale.toFixed(2)].join('|');
+  const blur=1.1+2.6*light.soft;
+  const key=[light.kind,Math.round(across*palmCrown.up*2),Math.round(along*palmCrown.up*2),blur.toFixed(1),scale.toFixed(2)].join('|');
   const shade=palmShades[light.far ? 'sky' : 'lamp']??={key:'',sheet:document.createElement('canvas')};
   shade.fade=fade;
+  shade.shear=light.far ? Math.round(palmPose.lean/(along*palmCrown.up)*100)/100 : 0;
   if(key===shade.key) return shade;
   const {sheet}=shade, w=Math.ceil(960*scale), h=Math.ceil(120*scale);
   if(sheet.width!==w || sheet.height!==h) {sheet.width=w;sheet.height=h;}
@@ -187,57 +233,46 @@ function palmShadowSheet(light,weather,scale) {
     // The trunk is close to the ground at its foot and high at its crown, so the edge softens on the way.
     pen.fillStyle='rgba(0,0,0,.92)';
     pen.filter='blur('+(.9*scale).toFixed(2)+'px)';
-    paintTrunkShadow(pen,baseX,baseY,endX,endY,across);
-    pen.fillStyle='rgba(0,0,0,.84)';
+    paintTrunkShadow(pen,across,along);
+    pen.fillStyle='rgba(0,0,0,.88)';
     pen.filter='blur('+(blur*scale).toFixed(2)+'px)';
-    paintCrownShadow(pen,endX,endY,wide,turn);
+    paintCrownShadow(pen,across,along);
   } else {
     const out=pen.createLinearGradient(baseX,baseY,baseX+across*190,baseY+along*190);
     out.addColorStop(0,'rgba(0,0,0,.9)');out.addColorStop(.35,'rgba(0,0,0,.5)');out.addColorStop(1,'rgba(0,0,0,0)');
     pen.fillStyle=out;
     pen.filter='blur('+(1.8*scale).toFixed(2)+'px)';
-    pen.beginPath();
-    polygon(pen,[[baseX-3,baseY-6],[baseX+3,baseY+6],[baseX+across*190+10,baseY+along*190+13],[baseX+across*190-10,baseY+along*190-13]]);
-    pen.fill();
+    paintTrunkShadow(pen,across,along);
   }
   pen.filter='none';
   shade.key=key;
   return shade;
 }
-function paintTrunkShadow(pen,baseX,baseY,endX,endY,across) {
-  // The trunk leaves the ground leaning a little and bends over further up, and so does its shadow.
-  const bendX=baseX+18+across*92, bendY=mix(baseY,endY,.43), wide=9;
+const palmOnSand=([x,up,out],across,along)=>[x+across*up,palmFootAt[1]+along*up+out/lightRules.ground];
+// The trunk is round, so from every side its shadow is as wide as it is thick, measured on the flat sand.
+function paintTrunkShadow(pen,across,along) {
+  const line=palmTrunkLine.map(([x,up])=>palmOnSand([x,up,0],across,along)), left=[], right=[], flat=lightRules.ground;
+  line.forEach(([x,y],i)=>{
+    const [ax,ay]=line[Math.max(0,i-1)], [bx,by]=line[Math.min(line.length-1,i+1)];
+    const dx=bx-ax, dy=(by-ay)*flat, long=Math.hypot(dx,dy) || 1, half=palmTrunkLine[i][2]/2, nx=-dy/long*half, ny=dx/long*half/flat;
+    left.push([x+nx,y+ny]);right.unshift([x-nx,y-ny]);
+  });
   pen.beginPath();
-  pen.moveTo(baseX-12,baseY-1);
-  pen.quadraticCurveTo(bendX-wide*.7,bendY+3,endX-3,endY+2);
-  pen.lineTo(endX+4,endY-1);
-  pen.quadraticCurveTo(bendX+wide*.8,bendY-3,baseX+13,baseY-3);
-  pen.closePath();
+  polygon(pen,[...left,...right]);
   pen.fill();
 }
-function paintCrownShadow(pen,endX,endY,wide,turn) {
-  pen.save();
-  pen.translate(endX,endY);
-  // Seen across the sand, the crown of leaves, about 250 wide, throws a wide and shallow shadow. The leaves
-  // are one shape, so where they cross the shadow is no darker.
-  pen.scale(wide,.8);
-  pen.rotate(turn);
+function paintCrownShadow(pen,across,along) {
   pen.beginPath();
-  for(const [angle,length,thickness] of [[-.8,48,7],[-.3,54,7],[.24,52,8],[.75,44,7],[1.25,30,6],[2.2,34,6],[2.8,48,7],[3.35,52,7],[3.9,42,7],[4.35,34,6],[4.95,33,6],[5.3,42,7]]) {
-    pen.save();
-    pen.rotate(angle);
-    // The stretch to the side must not make a round spot of a leaf that points up or down the beach.
-    const broad=1.25*thickness/(1+(wide-1)*Math.abs(Math.sin(angle))*.6);
-    pen.moveTo(0,0);
-    pen.quadraticCurveTo(length*.5,-broad*1.9,length,-broad*.15);
-    pen.quadraticCurveTo(length*.5,broad*.6,0,0);
-    pen.restore();
+  for(const corners of palmLeaflets) {
+    const [a,b,c]=corners.map(corner=>palmOnSand(corner,across,along));
+    // All the same way round, so that where they cross the shadow is whole.
+    polygon(pen,(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<0 ? [a,c,b] : [a,b,c]);
   }
   // Where the leaves and the nuts are close together no light comes through.
-  pen.moveTo(11,0);
-  pen.ellipse(0,0,11,8,0,0,Math.PI*2);
+  const [x,y]=palmOnSand([palmCrown.x,palmCrown.up-8,0],across,along);
+  pen.moveTo(x+19,y);
+  pen.ellipse(x,y,19,8,0,0,Math.PI*2);
   pen.fill('nonzero');
-  pen.restore();
 }
 
 // The sky behind the island: the sun while it is low enough to be in the picture, and the hue of the hour.
@@ -340,6 +375,8 @@ let grade, coldness, lampSheet, poolSheet, plainGrade;
 const lightLayer=()=>Object.assign(document.createElement('canvas'),{width:960,height:540});
 function drawGrade(ctx,{up,top,low,ground,fade,night},lamps) {
   if(up>=.52) return;
+  // Taking the color out of the dark is the dearest layer of the night.
+  if(typeof reducedGraphics!=='undefined' && reducedGraphics) fade=0;
   const cold=(pen,alpha)=>{
     const color=pen.createLinearGradient(0,0,0,540);
     color.addColorStop(0,rgb([44,62,112],alpha*.55));color.addColorStop(.5,rgb([74,96,142],alpha*.94));color.addColorStop(1,rgb([58,94,146],alpha));
@@ -380,8 +417,7 @@ function drawGrade(ctx,{up,top,low,ground,fade,night},lamps) {
     pen.drawImage(plain.cold,0,0);
     pen.globalCompositeOperation='destination-out';
     pen.drawImage(lampSheet,0,0);
-    ctx.globalCompositeOperation='color';
-    ctx.drawImage(coldness,0,0,960,540);
+    if(fade>.01) {ctx.globalCompositeOperation='color';ctx.drawImage(coldness,0,0,960,540);}
     pen=grade.getContext('2d');
     pen.globalCompositeOperation='copy';
     pen.drawImage(plain.dim,0,0);
@@ -464,10 +500,8 @@ const starColors=['214,228,255','236,242,255','255,247,232','255,226,196'];
 let sparkles;
 function sparkleSheet(glintColor) {
   if(sparkles?.glint===glintColor) return sparkles;
-  sparkles??=Object.assign(document.createElement('canvas'),{width:160,height:56});
-  sparkles.glint=glintColor;
-  const pen=sparkles.getContext('2d');
-  pen.clearRect(0,0,160,56);
+  // Kept as a bitmap: a canvas is looked at again by the browser for each of the hundreds of copies.
+  const sheet=new OffscreenCanvas(160,56), pen=sheet.getContext('2d');
   starColors.forEach((color,i)=>{
     pen.fillStyle='rgb('+color+')';
     pen.beginPath();pen.ellipse(i*40+34,6,4,4,0,0,Math.PI*2);pen.fill();
@@ -478,6 +512,9 @@ function sparkleSheet(glintColor) {
   });
   pen.fillStyle=glintColor;
   pen.beginPath();pen.ellipse(24,44,20,4,0,0,Math.PI*2);pen.fill();
+  sparkles?.close();
+  sparkles=sheet.transferToImageBitmap();
+  sparkles.glint=glintColor;
   return sparkles;
 }
 
@@ -487,7 +524,7 @@ function drawStars(ctx,night,clock,time,clear,moon=0) {
   for(const {x:home,y:height,bright,pace,phase,color} of starField) {
     // The bright ones come out first, and haze swallows the low ones.
     const out=ease((night-.62+bright*.3)/.36)*ease((244-height)/70)*clear*(1-moon*.45*(1-bright));
-    if(out<.01) continue;
+    if(out<.01 || bright<.3 && typeof reducedGraphics!=='undefined' && reducedGraphics) continue;
     const x=(home-clock.hour*skyTurn/24+skyTurn)%skyTurn-20;
     if(x>970) continue;
     const y=height+((x-480)/480)**2*9;

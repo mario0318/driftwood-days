@@ -17,7 +17,7 @@ const holidayTrim = {
 function ringPoint([x,y,half],along) {
   // A cord wound around the leaning trunk: up from left to right, sagging in front.
   const side=along*2-1;
-  return palmPoint(x+side*half,y-side*half*.42+(1-side*side)*3.4);
+  return palmNow(x+side*half,y-side*half*.42+(1-side*side)*3.4);
 }
 
 function drawHolidayTrim(ctx,tag) {
@@ -38,7 +38,7 @@ function drawHolidayTrim(ctx,tag) {
     }
   }
   ctx.restore();
-  if(trim.carving) drawProp(ctx,'heart',...palmPoint(194,308),.9,-.06);
+  if(trim.carving) drawProp(ctx,'heart',...palmNow(194,308),.9,-.06);
   for(const [kind,x,y,scale,angle] of trim.foot ?? []) drawProp(ctx,kind,x,y,scale,angle);
 }
 
