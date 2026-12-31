@@ -638,6 +638,14 @@ function soundStudio(rate) {
       for(let i=0,t=.05;i<6;i++,t+=rnd(.18,.75)) broad.noise(t,rnd(.7,1.6),rnd(.3,.8)*(1-i*.11),rnd(150,320),70,.6,{attack:rnd(.03,.16),curve:4,flutter:.5,pace:9});
       if(!side) broad.noise(.1,1.4,.10,900,260,.5,{attack:.12,curve:4,flutter:.6,pace:14});
     }),
+    // Thunder from miles away. The crack and all that is sharp stay behind on the way, and the rest arrives stretched and rolling.
+    'far-thunder':()=>broad.wide(()=>{
+      const {rnd}=broad, long=rnd(7.5,9.5);
+      broad.noise(0,long,.55,88,46,.55,{attack:1.3,curve:2.4,flutter:.6,pace:1.7,deep:true});
+      for(let i=0,t=rnd(.5,1);i<5;i++,t+=rnd(.7,1.6)) broad.noise(t,rnd(1.6,2.8),rnd(.35,.7)*(1-i*.14),rnd(95,135),52,.55,{attack:rnd(.35,.7),curve:3,flutter:.5,pace:3,deep:true});
+      // A little that a small loudspeaker can still give.
+      broad.noise(.4,long*.8,.34,215,120,.7,{attack:1.1,curve:2.6,flutter:.65,pace:2.2});
+    }),
     step:(wet,left)=>{
       fine.open();
       // The heel sinks in, the foot rolls over it and the toes push off.
@@ -656,7 +664,7 @@ function soundStudio(rate) {
       return fine.finish(.05/Math.max(.001,fine.loudness().loud));
     },
   };
-  const wideOnes=new Set(['sea','wind','crown','rainfall','flames','swell','thunder']);
+  const wideOnes=new Set(['sea','wind','crown','rainfall','flames','swell','thunder','far-thunder']);
   function make(name) {
     if(name[0]==='@') {
       const [kind,...more]=name.slice(1).split(' ');
@@ -933,6 +941,9 @@ async function startSoundscape(volume, ambience) {
       if(rain>.55) withTake('@thunder',2,take=>start(take,environment,{gain:between(.45,.9),speed:between(.8,1.05),pan:between(-.5,.5)}));
     }
   }
+  // The storm on the horizon (far-storm.js) says when.
+  const expectFarThunder=()=>{if(ambience>0) for(let i=0;i<2;i++) wish('@far-thunder');};
+  const farThunder=(strong,pan)=>{if(ambience>0) withTake('@far-thunder',2,take=>start(take,environment,{gain:1.05*strong,speed:between(.86,1.02),pan:pan*.6,fadeIn:.5}));};
   let lastFireUpdate=-1, nextPop=0;
   function fire(active) {
     const now=audio.currentTime;
@@ -964,6 +975,6 @@ async function startSoundscape(volume, ambience) {
   if(ambience>0) for(const name of ['@rainfall','@flames','@pop','@swell','@gull']) wish(name);
   if(volume>0) {rest=[...cues];grant();}
   if(audio.state!=='running') await audio.resume();
-  return { prepare, audio, stream: recorder.stream, meter, play, weather, fire, breaker, step:walk, at,
+  return { prepare, audio, stream: recorder.stream, meter, play, weather, fire, farThunder, expectFarThunder, breaker, step:walk, at,
     distantGull:()=>{if(ambience>0) withTake('@gull',3,take=>start(take,environment,{gain:between(.7,1.1),pan:between(-.7,.7),speed:between(.94,1.05)}));} };
 }

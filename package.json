@@ -1,7 +1,7 @@
 {
   "name": "driftwood-days",
   "productName": "Driftwood Days",
-  "version": "0.9.30",
+  "version": "0.9.31",
   "description": "A hand-tended island screen saver",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "mario0318",
@@ -119,7 +119,8 @@
       "app/assets/added/**/*",
       "app/thoughts.js",
       "app/assets/move-pull.png",
-      "app/palm.js"
+      "app/palm.js",
+      "app/far-storm.js"
     ],
     "linux": {
       "target": [

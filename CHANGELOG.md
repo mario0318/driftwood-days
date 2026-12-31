@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.31
+
+- On a rare clear night, a storm passes far out at sea. The clouds light each other up under the stars for about seven minutes, and none of the weather reaches the island.
+- The thunder is low and takes its time getting there. If he has nothing better to do, he sits down and watches.
+
 ## 0.9.30
 
 - When he signals a ship, it answers. It sends up its own fireworks and waits while he swims for it, though that never quite works out for him.

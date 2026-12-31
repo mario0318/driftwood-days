@@ -334,7 +334,11 @@ function drawSkyHue(ctx,light,clock) {
   ctx.restore();
 }
 
-function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, lights=[]) {
+// Whether the moon is up between these two places on the screen.
+const moonBetween=({moonHeight,moonX},left,right)=>moonHeight>0 && moonX>left && moonX<right;
+
+// "far" paints what is in the sky behind everything else but in front of the stars (far-storm.js).
+function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, lights=[], far) {
   const light=lightNow(clock,weather,typeof islandWorld==='undefined' ? undefined : islandWorld,time);
   drawGrade(ctx,light,lights);
   if(light.night<.02 && !(light.glitter?.strength>.01)) return;
@@ -355,6 +359,7 @@ function drawSkyLights(ctx, clock, time, weather={passing:0,rain:0}, hide, light
   }
   drawGlitter(sky,path,time,257,328);
   if(layer) {
+    far?.(sky);
     sky.globalAlpha=1;
     sky.globalCompositeOperation='destination-out';
     hide?.(sky);

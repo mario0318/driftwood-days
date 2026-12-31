@@ -51,7 +51,7 @@ It isn't in a hurry. Some days all you'll catch is him reading a chapter. Then o
   </tr>
 </table>
 
-There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win. The weather has a say too, and a good shower will put his fire out.
+There are 111 scenes. Most are short stories with no words in them, and nine are long ones that play out differently every time, like a morning of fishing where the gulls may or may not win. The weather has a say too, and a good shower will put his fire out. On a rare clear night you might catch a thunderstorm far out at sea, too distant to bother him.
 
 The big surprises are hours apart on purpose, and the same one stays away for days. Holidays get their own scenes and decorations. On Puerto Rican holidays, and on a rare other night, a coquí sings after dark.
 

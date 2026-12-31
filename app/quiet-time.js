@@ -768,6 +768,28 @@ function* meditation(s,seconds,visitor) {
   yield* s.act(['rest',3,'sigh'],['gaze',3.5],['crouch',.8],['ready',1],['high',2,'yawn'],['wide',1.6,'sigh'],['ready',2]);
 }
 
+// He sits down for the storm on the horizon and lets some sand run through his fingers between two looks. The long
+// bolts make him catch his breath. "seconds" is how much there still is to see.
+function* watchTheStorm(s,seconds) {
+  s.sawStorm=true;
+  const until=s.t+Math.max(45,Math.min(150,seconds)), long=farStormPlan(s.storm).filter(flash=>flash.crawl).map(flash=>flash.t);
+  yield* s.go(s.between(430,540),s.between(374,388),1,.75);
+  yield* s.act(['ready',1.2],['scan',3,'huh']);
+  yield* takeASeat(s);
+  let handful=false;
+  do {
+    const next=long.find(at=>at>s.stormAge())-s.stormAge();
+    if(next<9) {
+      s.strike('gaze');
+      yield next+.9;
+      yield* s.act(['sit',1.8,'gasp'],['gaze',4.5],['rest',2.5,'sigh']);
+    } else if(handful && next>16 || handful && !(next>0)) {yield* siftSand(s);handful=false;}
+    else {yield* s.act(['gaze',s.between(4,6.5)],['rest',s.between(2,3.5),s.chance(.25) ? 'hum' : '']);handful=true;}
+  } while(s.t<until);
+  yield* s.act(['gaze',3],['rest',2.5,'sigh']);
+  yield* standUp(s);
+}
+
 // The quiet things, for "A quiet while" in camp.js ---------------------------------------
 
 Object.assign(idling,{

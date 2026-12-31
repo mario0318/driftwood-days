@@ -132,6 +132,13 @@ addEventListener('resize', resize);
 // ?date=2026-12-25 previews a holiday.
 const today=()=>params.has('date') ? new Date(params.get('date')+'T12:00') : new Date();
 
+// The far storm that is on or still to come tonight (far-storm.js). It goes by the real clock, so a preview with an hour, a moon
+// or a weather of its own has none. ?storm=200 shows one that began 200 seconds ago.
+const stormPreview=params.has('storm') ? weatherStart-Number(params.get('storm')) : null;
+const plainClock=!['hour','lunar','weather'].some(name=>params.has(name));
+function stormTonight(skyTime) {return stormPreview ?? (plainClock ? farStormFor(skyTime,islandWorld.storm) : null);}
+let thunderHeard=null;
+
 function begin(time) {
   dozing=null;
   choosingAt=time;
@@ -164,7 +171,7 @@ function begin(time) {
       title:current[0],seed:sceneSeed,pace:{24:1,19.8:.765,20:.6}[paceDuration] ?? .35,
       darkness:islandClock(time,startHour,lunarStart).darkness,skyHour:islandClock(time,startHour,lunarStart).hour,
       // The rain and the moon at the start decide what he lights tonight, the same way when picked up again.
-      rain:weatherAt(time+weatherStart).rain,skyTime:time+weatherStart,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
+      rain:weatherAt(time+weatherStart).rain,skyTime:time+weatherStart,storm:stormTonight(time+weatherStart) ?? undefined,moon:(1-Math.cos(islandClock(time,startHour,lunarStart).lunarAngle))/2,
       palmRoute:2,
       startedAt:Date.now(),
       from:sceneFrom,before:sceneBefore,startingLeftovers:leftovers,
@@ -173,7 +180,7 @@ function begin(time) {
     const {pace,darkness,startedAt,startingLeftovers}=sceneStart;
     const scenePalm=sceneStart.palmRoute===2 ? lowerStash : palmStash;
     pastime=createPastime(current[0],{rig,world:islandWorld,pace,mark:current[1],palm:scenePalm,
-      darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,skyTime:sceneStart.skyTime,moon:sceneStart.moon,
+      darkness,skyHour:sceneStart.skyHour,evenings:Number.isFinite(sceneStart.skyHour),rain:sceneStart.rain,skyTime:sceneStart.skyTime,storm:sceneStart.storm,moon:sceneStart.moon,
       startedAt,wear:wearOutfit,random:diceFrom(sceneStart.seed),leftovers:startingLeftovers.slice()});
     leftovers=[];
     pastime.face=rig.controller.facing;
@@ -1169,7 +1176,15 @@ function draw(now) {
   weatherPhases = advanceWeatherPhases(weatherPhases, previousWeatherTime, weatherTime, weather);
   previousWeatherTime = weatherTime;
   posePalm(weatherPhases,weather,palmMoves());
+  const storm=stormTonight(weatherTime), stormAge=storm===null ? -1 : weatherTime-storm;
+  if(stormAge>0 && stormPreview===null) islandWorld.storm=storm;
   if (soundscape) {
+    if(stormAge>0) {
+      // Made ahead of time, because thunder that is asked for and not ready is left out.
+      if(thunderHeard===null) soundscape.expectFarThunder();
+      for(const {heard} of farStormPlan(storm)) if(heard?.at>(thunderHeard ?? stormAge) && heard.at<=stormAge) soundscape.farThunder(heard.strong,(stormStands(stormAge).x-480)/480);
+      thunderHeard=stormAge;
+    } else thunderHeard=null;
     if(preparedFor!==current) {preparedFor=current;soundscape.prepare(sceneCues());}
     // What he does is heard from where he is.
     soundscape.at(locomotion.controller.x);
@@ -1365,7 +1380,7 @@ function draw(now) {
     // Up at the palm his head is in front of the water, and what he owns may be as well.
     drawKeepsakes(sky,islandWorld,pastime?.hiddenKeepsakes);
     paintOutline(sky);
-  },lights);
+  },lights,stormAge>0 ? sky=>drawFarStorm(sky,stormAge,farStormPlan(storm)) : undefined);
   // After the dark is laid over everything, or it would be lost at night.
   drawSleep(ctx,elapsed,clock.darkness);
   // A lamp or fire farther back than he is stays behind him, flames and glow alike.
@@ -1461,7 +1476,8 @@ Promise.all([background.decode(), preferences, episodeHistory, walkBook, fishBoo
     if(continueHistory) {
       const restored=sceneCheckpoint.resumeWorld(islandWorld,Date.now(),pastimes.has(last.title));
       resuming=restored.resume;
-      islandWorld=restored.world;
+      // Not taken back with the scene, or that day could have a second one.
+      islandWorld={...restored.world,storm:islandWorld.storm};
       leftovers=restored.leftovers;
     }
     if(!resuming) rested=false;

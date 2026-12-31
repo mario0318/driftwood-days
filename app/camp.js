@@ -404,6 +404,9 @@ pastimes.set('A quiet while',{
         ...(s.world.chest ? ['visitChest','visitChest'] : []),
         ...(s.world.hut>=6 ? ['atHome','atHome'] : []),
         ...(typeof addedWays==='function' ? addedWays(s) : [])].filter(way=>way!==before && !(s.darkness>.55 && ['aFewPages','weave','shade','atHome'].includes(way)));
+      // A storm far out over the sea, once it stands high enough. He seldom lets that go by.
+      const storm=s.stormAge?.() ?? null;
+      if(storm>95 && storm<285 && !s.sawStorm && s.chance(.85)) {yield* watchTheStorm(s,300-storm);continue;}
       before=s.darkness>.55 && sleepy(s) && s.chance(.4) ? 'lieDown' : s.choose(ways);
       yield* idling[before](s,s.between(70,150)*slow);
       yield s.between(2,5)*slow;

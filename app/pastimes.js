@@ -27,7 +27,9 @@ const emptyWorld = () => ({fish:0,treasure:null,tablet:0,vanity:false,trunk:fals
   // How far his hut has got and when he works on it next, and the last thing he drew in the sand.
   hut:0,nextHut:0,drawing:null,nightLight:null,lastNightMethod:null,lastNightSpot:0,nextDisco:0,
   // When he is sleepy again, and what he dreamt of last (sleepy and dreamFrom).
-  nextNap:0,dreamt:[]});
+  nextNap:0,dreamt:[],
+  // When the last far storm began (far-storm.js).
+  storm:0});
 let islandWorld = emptyWorld();
 
 // Standing places at the back of the beach, behind everything he does.
@@ -74,7 +76,7 @@ function ropeRound(thing,side) {
 // He walks over these and not round them.
 const walkedOn=new Set(['palm-mat','rug','towel']);
 
-function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,rain=0,skyTime,moon=.5,random=Math.random,mark,palm,wear,leftovers=[],startedAt=Date.now()}) {
+function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,rain=0,skyTime,storm,moon=.5,random=Math.random,mark,palm,wear,leftovers=[],startedAt=Date.now()}) {
   const threads=[], tweens=[], things=[], cues=[], leaving=[];
   // When he last had each thing in his hand.
   const heldAt=new Map(), lastHeld={at:p=>heldAt.get(p) ?? -9};
@@ -94,6 +96,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
       for(let ahead=0;ahead<=seconds;ahead+=5) most=Math.max(most,weatherAt(skyTime+scene.t+ahead).rain);
       return most;
     },
+    // How long the storm on the horizon has been there (far-storm.js), below 0 if it is still to come, or null.
+    storm,stormAge:()=>Number.isFinite(storm) && Number.isFinite(skyTime) ? skyTime+scene.t-storm : null,
     // What this scene puts in his way for a while, as in standingOn (nightfall.js).
     standing:[],
   };
