@@ -9,6 +9,35 @@ function stageSize(y) {
   return mix(.43,1.05,Math.max(0,Math.min(1,(y-240)/170)));
 }
 
+// A ship floats: y is its waterline, never above the edge of the sea, and what is below that is under water. It rides up
+// and down by less than its hull is deep, so that no swell ever lifts it out.
+const seaEdge=254;
+function drawShip(ctx,x,y,scale,angle=0,opacity=1,beat=0,bob=0) {
+  if(opacity<=.01) return;
+  const line=Math.max(seaEdge,y), size=Math.abs(scale), sway=Math.sin(beat*2.1)*Math.min(bob,size*1.4);
+  ctx.save();
+  ctx.beginPath();ctx.rect(0,0,960,line);ctx.clip();
+  drawProp(ctx,'ship',x,line+sway,scale,angle,opacity,0);
+  ctx.restore();
+  // Where the sea meets the hull it breaks a little.
+  ctx.save();
+  ctx.globalAlpha*=opacity*.6;
+  ctx.fillStyle='#e6f3f0';
+  ctx.beginPath();ctx.ellipse(x,line,size*38,Math.max(.45,size*.9),0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+// A ship that is not there: it wavers in the heat, more and more, in thin slices. "wave" is how far they go.
+function drawMirage(ctx,{x,y,s,flip=1,wave=0},beat) {
+  if(wave<.05) {drawShip(ctx,x,y,s*flip,0,1,beat,.6);return;}
+  const line=Math.max(seaEdge,y), tall=48*s;
+  for(let row=0;row<tall;row+=1.5) {
+    ctx.save();
+    ctx.beginPath();ctx.rect(x-90,line-row-1.5,180,1.5);ctx.clip();
+    drawShip(ctx,x+Math.sin(row*1.1+beat*5)*wave*(.4+row/tall),y,s*flip,0,1,0,0);
+    ctx.restore();
+  }
+}
+
 // Where a small animal stands on him, or on something of his. Softer and much smaller than the
 // shadow on the sand, and tucked under its feet.
 function perchShadow(ctx,x,y,size,opacity=1) {

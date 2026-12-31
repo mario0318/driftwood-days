@@ -205,7 +205,7 @@ function catalogPropExit(sprite,at,age,mode,x,y) {
   if(mode==='away') {
     const east=px>=x;
     return {x:mix(px,east?width+95:-95,travel),
-      y:py-(sprite.p==='ship'?15:64)*travel,scale,angle};
+      y:py-(sprite.p==='ship'?0:64)*travel,scale,angle};
   }
   const along=px>=x ? 1 : -1;
   // The water closes over it from the feet up. Cut any higher and part of it would be gone at once.

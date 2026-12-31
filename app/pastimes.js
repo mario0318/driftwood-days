@@ -232,6 +232,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     // The same for something that is no thing of this scene, such as the night light: where it was until now.
     pickedUp(from) {gone.push({a:0,...from,t:scene.t});if(gone.length>6) gone.shift();},
     release() {const held=scene.held;scene.held=[];putDown(held);return held;},
+    // In the water he goes where the script takes him, and his arms do the rest. scene.swim says how he lies in it.
+    swimTo(px,py,seconds,smooth=false) {return scene.to(rig.controller,{x:px,y:py},seconds,{smooth});},
     *go(px,py=ground,face=1,speed=1) {
       scene.strike('ready');
       // He sets off from where he stands, not from where he stood before he was dragged along.
@@ -492,7 +494,8 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     } else if(thing.draw) {
       ctx.globalAlpha*=o;
       thing.draw(ctx,thing,beat);
-    } else if(shadow===true) layFlat(ctx,p,px,py,s*flip,a*flip,py+propFoot(p,s*flip,a*flip),()=>drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11,thing.eaten));
+    } else if(p==='ship') drawShip(ctx,px,py,s*flip,a*flip,o,beat,bob);
+    else if(shadow===true) layFlat(ctx,p,px,py,s*flip,a*flip,py+propFoot(p,s*flip,a*flip),()=>drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11,thing.eaten));
     else drawProp(ctx,p,px,py+sway,s*flip,a*flip,o,beat*11,thing.eaten);
     ctx.restore();
     if(ripple) {ctx.save();ctx.globalAlpha*=o;waterfallRipples(px,clip ?? py,beat);ctx.restore();}
@@ -627,6 +630,13 @@ function createPastime(title,{rig,world,pace=1,darkness=0,skyHour,evenings=true,
     if(!story.lineBehind) scene.drawLine(story.heldRodTip);
     for(const thing of things) if((!thing.layer && !birdBehindPalm(thing)) || (thing.layer==='back' && inFront(thing))) paint(ctx,thing);
     paintLeaving(ctx);
+    // Foam where he comes out of the water.
+    const {deep=0,turn=0}=scene.swim ?? {};
+    if(deep>3 && !scene.hidden) {
+      const reach=mix(12,36,Math.sin(turn)), {x:mx,y:my}=rig.controller;
+      ctx.save();ctx.globalAlpha*=.7;waterfallRipples(mx,my+1,scene.t);ctx.restore();
+      foamAlong(ctx,mx-reach,mx+reach,my,scene.t,.8*ease((deep-3)/9));
+    }
   };
   return scene;
 }

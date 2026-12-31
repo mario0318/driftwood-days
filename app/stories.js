@@ -695,7 +695,7 @@ function storyEvent(ctx,scene,x,y,opacity,glowing,heldAlready=false) {
     case 'radio':
       shadow(x+30,y,.75);prop('radio',x+30,y,.85);
       if(t>2 && t<4.5) prop('notes',x+36+(t-2)*8,y-24-(t-2)*16,.78);
-      if(t>3) prop('ship',28+860*at(3,10),249,.58);
+      if(t>3) drawShip(ctx,28+860*at(3,10),256,.42,0,opacity,t,.5);
       break;
     case 'meteor':
       if(t>2.8) {

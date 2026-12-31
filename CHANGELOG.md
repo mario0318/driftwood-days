@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.30
+
+- When he signals a ship, it answers. It sends up its own fireworks and waits while he swims for it, though that never quite works out for him.
+- Ships are smaller and farther away, and they stay in the water. They used to float a little above it now and then.
+- Fireworks sound like fireworks. They used to sound like running water.
+- When he finishes a sand drawing with a pebble, it goes down in his hand instead of jumping there.
+
 ## 0.9.29
 
 - He sleeps less, and most of the time he sleeps without a dream. When he does dream, it's a different one from last time.

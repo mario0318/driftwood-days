@@ -125,9 +125,10 @@ function* fingerDoodle(s) {
 function* farAway(s) {
   if(s.sawFar) {yield* bigIdea(s);return;}
   s.sawFar=true;
-  if(s.chance(.5)) yield* theWhaleAnswers(s);
+  // A world that asks for one of the two endings gets the ship.
+  if(s.chance(.5) && !s.world.sight) yield* theWhaleAnswers(s);
   // No fireworks in the rain.
-  else if(s.rainWithin(110)>.15) yield* bigIdea(s);
+  else if(s.rainWithin(210)>.15) yield* bigIdea(s);
   else yield* rescueMe(s);
 }
 
@@ -154,7 +155,7 @@ function drawFirework(ctx,{x:px,y:py,s:size,grown,tint}) {
 // Against the dark it shines. By day it is color in the sky, behind the palm if it is the ship's.
 function* skyBurst(s,px,py,size,far=false) {
   const look=s.darkness>.5 ? {layer:'glow',of:{layer:'back',x:px,y:py}} : far ? {far:true,layer:'back'} : {};
-  s.play('boom');
+  s.play(far && size<60 ? 'firework-far' : 'firework');
   const burst=s.add('burst',px,py,{s:size,grown:0,tint:Math.floor(s.random()*burstColors.length),draw:drawFirework,...look});
   yield s.to(burst,{grown:1},2.1,{smooth:false});
   s.remove(burst);
@@ -194,11 +195,51 @@ function* flatOut(s,seconds) {
   s.lying=null;
 }
 
-// A ship! He waves, he runs, he signals, and in the end he is the signal. The ship thinks it is a party and gives one back.
+// Into the sea on his feet, until it is up to his chest.
+function* wadeIn(s,px,py) {
+  s.swim={deep:0,turn:0};
+  s.to(s.swim,{deep:34},Math.hypot(px-s.x,py-s.y)/50,{smooth:false});
+  s.play('boot-water');
+  yield* s.go(px,py,1,.9);
+  s.run(splashAt(s,s.x+14,s.y-2,.5));
+}
+// Out again on foot, dripping.
+function* wadeOut(s,px,py) {
+  s.to(s.swim,{deep:0},Math.hypot(px-s.x,py-s.y)/55,{smooth:false});
+  s.play('boot-water');
+  yield* s.go(px,py,-1,.9);
+  s.swim=null;
+  for(let i=0;i<4;i++) {s.run(splashAt(s,s.x+s.between(-12,12),s.y-s.between(16,56),.3));s.play('boot-drip');yield .3;}
+}
+// Arm over arm to px,py. "tired" runs from 0 to 1: the strokes get slower, and he lies deeper in the water.
+function* swim(s,px,py,tired=0) {
+  const seconds=Math.hypot(px-s.x,py-s.y)/(30-14*tired), stroke=.36+.3*tired;
+  s.to(s.swim,{turn:1.05-.2*tired,deep:18+5*tired},.7);
+  s.swimTo(px,py,seconds);
+  const there=s.t+seconds;
+  for(let i=0;s.t<there-.05;i++) {
+    s.strike(['high','half-reach','release'][i%3]);
+    if(i%3===1) {
+      s.play(i%2 ? 'skip' : 'boot-water');
+      s.run(splashAt(s,s.x+34*s.face,s.y-1,.4));
+    }
+    yield Math.min(stroke,there-s.t);
+  }
+}
+// Upright in the water, to see where he has got to.
+function* tread(s,...steps) {
+  s.to(s.swim,{turn:.12,deep:35},.8);
+  yield* s.act(...steps);
+}
+
+// A ship! He waves, he runs, he signals, and in the end he is the signal. The ship answers, stops and waits, and he swims
+// for it. Either it is too far for him, or there was never a ship.
 function* rescueMe(s) {
+  const wanted=s.chance(.4), mirage=s.world.sight ? s.world.sight==='mirage' : wanted && s.darkness<.5;
   const lamp=s.world.nightLight, spot=lamp && !lamp.held && Math.abs(lamp.x-450)<70 ? 520 : 450;
-  const ship=s.add('ship',1006,253,{s:.62,flip:-1,layer:'back',bob:.6});
-  const coming=s.run(function*() {yield s.to(ship,{x:640,s:.82,y:250},26,{smooth:false});yield s.to(ship,{x:400,s:1.02,y:247},30,{smooth:false});}());
+  // It is miles off and stays there: small, and right under the edge of the sky.
+  const ship=s.add('ship',990,254.5,{s:.2,flip:-1,layer:'back',bob:.3,...mirage && {draw:drawMirage,wave:0,far:true}});
+  s.to(ship,{x:884,s:.3,y:256},56,{smooth:false});
   yield 2.4;
   s.play('ship');
   yield* s.act(['rest',1.1,'huh']);
@@ -221,11 +262,11 @@ function* rescueMe(s) {
   const later=s.add('rocket',spot+14,370,{s:1,shadow:388});
   yield* s.act(['crouch',.4],['ready',.4]);
   yield* s.go(spot-56,387,1,1.3);
-  yield* s.act(['offer',.8,'fire'],['offer',.5,'fizz'],['high',.7]);
+  yield* s.act(['offer',.8,'fire'],['offer',.5,'fuse'],['high',.7]);
   const up=placeHeld('rocket',...storyPoses.high,1,0);
   s.hold();
   const first=s.add('rocket',s.x+up.x,s.y+up.y,{s:1,thrown:true,shadow:388});
-  s.play('whoosh');
+  s.play('rocket');
   const trail=smokeTrail(s,()=>[first.x,first.y+18],.05);
   s.strike('scan');
   yield s.to(first,{x:spot+44,y:74,a:.12},1.15);
@@ -238,18 +279,18 @@ function* rescueMe(s) {
   yield* s.act(['crouch',.7,'pole-plant']);
   s.remove(later);
   s.hold(['rocket',1]);
-  yield* s.act(['offer',.7,'fire'],['offer',1,'fizz'],['offer',1.1],['listen',1.5,'huh']);
+  yield* s.act(['offer',.7,'fire'],['offer',1,'fuse'],['offer',1.1],['listen',1.5,'huh']);
   s.play('grumble');
   for(let i=0;i<3;i++) {s.strike(i%2 ? 'offer' : 'windup');s.play('wood-thump');yield s.to(s.held[0],{a:i%2 ? 0 : .5},.2);}
   s.strike('high');
   yield s.to(s.held[0],{a:0},.2);
-  s.play('fizz');
+  s.play('fuse');
   yield .7;
   // Now it does.
-  s.play('whoosh');s.play('gasp');
+  s.play('rocket');s.play('gasp');
   s.haste=3.2;
   const tail=smokeTrail(s,()=>[s.x+s.dx+6*s.face,s.y+s.dy-66],.06);
-  const screams=s.run(function*() {while(true) {yield 1.5;s.play(s.choose(['gasp','hey','whoosh']));}}());
+  const screams=s.run(function*() {while(true) {yield 1.5;s.play(s.choose(['gasp','hey','rocket']));}}());
   const began=s.t, trip=8.2, top=212;
   while(s.t<began+trip) {
     const p=(s.t-began)/trip, round=p*Math.PI*2;
@@ -279,44 +320,78 @@ function* rescueMe(s) {
   yield* s.act(['crouch',.8,'huh']);
   s.stop(smoke);
   yield* s.act(['ready',.4],['scan',1.4,'gasp']);
-  s.stop(coming);
-  s.to(ship,{x:ship.x-14},4);
+  s.to(ship,{x:ship.x-3},4);
   s.play('ship');
   yield* jumpForJoy(s,2,24,'laugh');
-  // The whole crew comes on deck and answers in kind.
+  // The whole crew comes on deck and answers in kind. From here it is a handful of sparks over a speck.
   let over=false;
   s.run(function*() {
-    for(let i=0;i<15;i++) {
-      const px=ship.x+s.between(-150,170), py=s.between(52,150), shell=s.add('spark',ship.x+s.between(-14,14),226,{s:.6,...(s.darkness>.5 ? {layer:'glow'} : {far:true,layer:'back'})});
-      s.play('whoosh');
-      yield s.to(shell,{x:px,y:py},.6);
+    for(let i=0;i<12;i++) {
+      const px=ship.x+s.between(-70,48), py=s.between(158,212), shell=s.add('spark',ship.x+s.between(-4,4),246,{s:.35,...(s.darkness>.5 ? {layer:'glow'} : {far:true,layer:'back'})});
+      yield s.to(shell,{x:px,y:py},.7);
       s.remove(shell);
-      s.run(skyBurst(s,px,py,s.between(62,135),true));
-      yield i>8 ? .05 : s.between(.25,.8);
+      s.run(skyBurst(s,px,py,s.between(24,46),true));
+      yield i>7 ? .1 : s.between(.35,.9);
     }
-    s.play('applause');
     yield 1.6;
     over=true;
   }());
   yield* s.act(['wide',1.5,'gasp'],['high',.8,'laugh']);
-  yield* jumpForJoy(s,7,20,'laugh');
+  yield* jumpForJoy(s,5,20,'laugh');
   yield ()=>over;
-  yield* s.act(['wave',1.4,'hey'],['ready',.8]);
-  // And off they go. It was a lovely party.
+  // It has stopped. It is waiting. For him!
   s.play('ship');
-  s.run(function*() {yield s.to(ship,{x:-60,s:.7,y:252},22);s.remove(ship);}());
-  yield* s.act(['wave',1.5],['ready',.9],['listen',1.1,'huh'],['scan',.9,'gasp']);
-  yield* s.go(330,389,-1,2);
-  yield* jumpForJoy(s,4,30);
-  yield* s.act(['ready',1.2,'sigh']);
+  yield* s.act(['scan',1.6,'gasp'],['point',1.1,'hey'],['ready',.4]);
+  yield* s.go(708,390,1,2);
+  yield* wadeIn(s,762,409);
+  yield* swim(s,826,412);
+  if(mirage) yield* itWasTheHeat(s,ship);
+  else yield* tooFarForHim(s,ship);
+}
+
+// He swims and swims, and it is as small as before. Somebody who swims better has to bring him home.
+function* tooFarForHim(s,ship) {
+  yield* tread(s,['scan',1.3],['wave',1.2,'hey']);
+  yield* swim(s,872,413,.5);
+  yield* swim(s,900,413,1);
+  yield* tread(s,['scan',1.5,'huh'],['ready',1,'strain']);
+  // That is all he has. The water comes up to his beard.
+  s.to(s.swim,{deep:52},3.2);
+  yield* s.act(['high',1.3,'cough'],['ready',.9],['high',1.2,'gasp']);
+  for(let i=0;i<3;i++) {s.run(splashAt(s,s.x+s.between(-12,12),s.y-3,.4));s.play('drip');yield .35;}
+  // Nobody has come aboard, so they go on.
+  s.play('ship');
+  ship.flip=1;
+  s.run(function*() {yield s.to(ship,{x:1000,s:.2,y:254.5},34,{smooth:false});s.remove(ship);}());
+  const turtle=s.add('turtle',s.x-54,s.y+3,{s:1,flip:-1,ripple:true});
+  yield 1.2;
+  s.play('turtle');
+  s.face=-1;
+  yield* s.act(['ready',.8,'huh']);
+  s.to(s.swim,{turn:.4,deep:27},1);
+  yield* s.act(['reach',1.2]);
+  // He holds on, and it does the swimming.
+  const tow=s.run(function*() {while(true) {turtle.x=s.x-54;turtle.y=s.y+3;yield;}}());
+  yield s.swimTo(772,411,8.5,true);
+  s.stop(tow);
+  yield* tread(s,['ready',.9]);
+  s.run(function*() {
+    yield s.to(turtle,{x:turtle.x+24,y:432},2.4);
+    yield s.to(turtle,{x:1000,y:446},15,{smooth:false});
+    s.remove(turtle);
+  }());
+  yield* wadeOut(s,664,388);
   s.play('wood-thump');
-  yield* flatOut(s,2.4);
-  yield* s.act(['crouch',.8,'grumble'],['rest',1.4]);
-  // They did leave him something, though.
+  yield* flatOut(s,2.6);
+  yield* s.act(['crouch',.8,'cough'],['ready',.4]);
+  s.face=1;
+  yield* s.act(['wave',1.5,'laugh'],['ready',.5],['scan',1.4],['ready',1,'sigh']);
+  yield* s.go(600,385,1,.8);
+  yield* s.act(['ready',.4],['crouch',.7],['rest',1.4]);
+  // They did send something over for him, though.
   const cake=s.add('cake',1000,430,{s:propSize.cake,ripple:true,bob:1.4});
   s.run(function*() {yield s.to(cake,{x:752,y:412},11);}());
   yield 5;
-  s.face=1;
   s.play('bobber');
   yield* s.act(['rest',1,'huh'],['point',1.1,'gasp'],['ready',.4]);
   yield* s.go(712,389,1,1.8);
@@ -330,8 +405,66 @@ function* rescueMe(s) {
   yield* s.act(['ready',.6],['crouch',.7],['sit',1.6]);
   for(let i=1;i<=5;i++) {s.play(i%2 ? 'slurp' : 'cake-sand');s.held[0].eaten=i/5;yield 1.8;}
   s.hold();
-  s.run(skyBurst(s,s.between(200,400),120,70,true));
   yield* s.act(['rest',1.6,'laugh'],['rest',3,'hum']);
+}
+
+// Halfway there it begins to waver. The heat had made it, the fireworks and all.
+function* itWasTheHeat(s,ship) {
+  s.to(ship,{wave:1.6},4);
+  yield* swim(s,872,413,.2);
+  yield* tread(s,['scan',1.4,'huh']);
+  yield s.to(ship,{wave:5},2.4);
+  s.play('gasp');
+  yield s.to(ship,{wave:9,o:0},2.6);
+  const px=ship.x;
+  s.remove(ship);
+  // Where it was there is a gull.
+  s.play('bird');
+  s.run(function*() {
+    const gull=s.add('bird',px,247,{s:.2,flap:9,far:true,layer:'back'});
+    yield s.to(gull,{x:px-60,y:190,s:.3},5);
+    yield s.to(gull,{x:-40,y:96,s:.42},17,{smooth:false});
+    s.remove(gull);
+  }());
+  yield* s.act(['ready',1.1],['scratch-head',1.6,'huh'],['scan',1.5],['ready',.8,'grumble'],['windup',.4],['release',.4,'splash-big']);
+  for(let i=0;i<5;i++) s.run(splashAt(s,s.x+s.between(8,40),s.y-s.between(2,16),s.between(.5,1)));
+  yield* s.act(['ready',1.2,'sigh']);
+  s.face=-1;
+  yield .5;
+  yield* swim(s,774,411,.35);
+  yield* tread(s,['ready',.8]);
+  yield* wadeOut(s,664,388);
+  yield* s.act(['ready',.8,'sigh']);
+  // Too much sun. That can be helped.
+  yield* s.stash(['coconut',1]);
+  yield* s.go(560,385,1,1);
+  yield* s.act(['ready',.5],['crouch',.7],['sit',1.2]);
+  const drink=function*(times) {for(let i=0;i<times;i++) {s.to(s.held[0],{a:-.7},.5);s.play('slurp');yield 1.4;s.to(s.held[0],{a:0},.5);yield 1.7;}};
+  yield* drink(2);
+  // There it is again, and it toots. He is not falling for that twice.
+  const again=s.add('ship',990,254.5,{s:.2,flip:-1,layer:'back',bob:.3});
+  s.to(again,{x:900,s:.24,y:255},20,{smooth:false});
+  yield 5;
+  s.play('ship');
+  yield 2.2;
+  s.play('huh');
+  yield 1.6;
+  s.face=-1;
+  s.play('grumble');
+  yield* drink(3);
+  s.play('ship');
+  yield 2;
+  again.flip=1;
+  s.run(function*() {yield s.to(again,{x:1000,s:.2,y:254.5},16,{smooth:false});s.remove(again);}());
+  yield* drink(2);
+  yield ()=>again.x>999;
+  s.play('coconut');
+  const empty=s.held[0];
+  s.hold();
+  const nut=s.add('coconut',s.x-40,s.y-3,{s:empty.s,shadow:true});
+  yield* s.act(['rest',1.6,'laugh'],['rest',2.4,'hum']);
+  s.run(function*() {yield s.to(nut,{x:nut.x+20,y:438,a:-4},3.4);s.remove(nut);}());
+  yield 3.4;
 }
 
 // A spout on the horizon. He calls. Something calls back, and it is a good deal nearer.
@@ -647,6 +780,7 @@ Object.assign(idling,{
     do {
       const ideas=[siftSand,siftSand,fingerDoodle,farAway,bigIdea].filter(idea=>idea!==last);
       last=s.choose(ideas);
+      if(s.world.sight && !s.sawFar) last=farAway;
       yield s.between(4,7);
       yield* last(s);
     } while(s.t<until);
@@ -745,7 +879,7 @@ function groove(ctx,points) {
     ctx.strokeStyle=color;ctx.lineWidth=wide;ctx.stroke();
   }
 }
-function drawSandArt(ctx,{kind,grown=Infinity,extras=Infinity}) {
+function drawSandArt(ctx,{kind,grown=Infinity,extras=Infinity,hand,laid=1}) {
   const strokes=strokesOf(kind);
   for(let i=0;i<strokes.length && i<grown;i++) {
     const points=strokes[i].map(onSand), part=Math.min(1,grown-i)*(points.length-1), whole=Math.floor(part);
@@ -757,7 +891,10 @@ function drawSandArt(ctx,{kind,grown=Infinity,extras=Infinity}) {
     if(i>=extras) return;
     const [sx,sy]=onSand([px,py]);
     castShadow(ctx,'sand '+p+size+i,pen=>drawStanding(pen,{p,x:0,y:0,s:size,a:i*.3}),sx,sy+2);
-    drawStanding(ctx,{p,x:sx,y:sy+2,s:size,a:i*.3});
+    // The one he is putting down is on its way there from his hand.
+    const art=paintedObjects.get(p), rest=sy+2-(art ? art.displayHeight*(1-art.anchorY)*size : 0);
+    if(hand && laid<1 && i===extras-1) drawProp(ctx,p,mix(hand.x,sx,laid),mix(hand.y,rest,laid),size,mix(hand.angle,i*.3,laid),1,0);
+    else drawStanding(ctx,{p,x:sx,y:sy+2,s:size,a:i*.3});
   });
 }
 
@@ -855,7 +992,9 @@ function* drawInSand(s,kind,budget=150) {
       const [px,py]=onSand(extras[i].slice(1,3));
       yield* s.go(px-22,Math.max(356,py-4),1,.75);
       yield* s.act(['crouch',1.5]);
-      art.extras=i+1;
+      const {at}=s.held[0];
+      Object.assign(art,{extras:i+1,hand:at && {x:at.x,y:at.y,angle:at.angle},laid:0});
+      s.to(art,{laid:1},.35);
       s.hold(...extras.slice(i+1).map(([p,,,size])=>[p,size]));
       s.play('shell');
       yield* s.act(['crouch',1],['ready',1.2]);
@@ -1096,8 +1235,9 @@ function drawHut(ctx,world,layer,site) {
 }
 
 // "charms" picks out the hanging shells, true for only them and false for everything else.
-function paintHut(ctx,level,layer,site,charms) {
-  const wanted=([kind])=>charms===undefined || (kind==='charm')===charms;
+// "bare" is without the mat on its floor, for when he only thinks of it.
+function paintHut(ctx,level,layer,site,charms,bare=false) {
+  const wanted=([kind])=>!(bare && kind==='mat') && (charms===undefined || (kind==='charm')===charms);
   if(charms) {
     // The ropes before them leave the pen with round ends.
     if(level>6) ctx.lineCap='round';
@@ -1374,7 +1514,7 @@ function* thinksOfHome(s) {
   if(s.x<345) yield* s.go(345,386,1,.75);
   if(typeof showThought==='function') showThought(s,{y:20,draw:pen=>{
     pen.scale(.35,.35);
-    for(const layer of ['rear','front']) paintHut(pen,s.world.hut,layer,null,false);
+    for(const layer of ['rear','front']) paintHut(pen,s.world.hut,layer,null,false,true);
   }},3.4);
   // Up at the sky, and a hand held out for the first drops.
   yield* s.act(['scan',1.8,'huh'],['offer',1.8,'grumble']);

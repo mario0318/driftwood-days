@@ -396,7 +396,7 @@ function soundStudio(rate) {
     'crab-walk':.0057, 'crab-pinch':.0158, 'antenna-click':.0129, 'pole-plant':.0229, 'line-twang':.0150,
     'rope-creak':.0071, 'baton-tap':.0133, 'tablet-tap':.0056, crab:.0108, 'wood-water':.0101, 'wood-drag':.0066,
     'wood-thump':.0181, 'sand-scratch':.0062, 'sand-crumble':.0102, fire:.0058, paper:.0090, cloth:.0088, bird:.0406,
-    'gull-alarm':.0431, blow:.0087, slurp:.0060, whistle:.0125, whoosh:.0084, fizz:.0052, boom:.0458, crash:.0385,
+    'gull-alarm':.0431, blow:.0087, slurp:.0060, whistle:.0125, whoosh:.0084, fizz:.0052, boom:.0458, fuse:.0062, rocket:.0230, firework:.0458, 'firework-far':.0170, crash:.0385,
     magic:.0260, 'rain-patter':.0052, 'wind-gust':.0151, 'ufo-beam':.0252, ghost:.0458, bell:.0388, applause:.0068,
     'shell-whistle':.0277, 'shell-honk':.0342, 'jelly-low':.0304, 'jelly-high':.0325, 'jelly-chord':.0415,
     'whale-song':.0400, 'whale-low':.0352, 'whale-spout':.0115, whale:.0272, 'radio-static':.0093, 'radio-tune':.0210,
@@ -441,6 +441,19 @@ function soundStudio(rate) {
       case 'fizz': b.noise(0,1.1,.6,4600,2600,.6,{attack:.03,curve:2.6,flutter:.5,pace:20}); b.grains(0,1.1,900,1.3,2600,9000,{heavy:4}); b.noise(0,.4,.3,700,350,.7,{attack:.03}); break;
       case 'boom': b.noise(0,.9,1,260,80,.6,{attack:.004,curve:4,deep:true}); b.sweep(0,.5,.9,105,38,{attack:.006,curve:4}); b.noise(.02,.35,.25,1400,500,.6);
         b.grains(.3,.9,240,1,1800,6500,{heavy:4,fade:.0016}); break;
+      // Fireworks. A fuse spits: dry, uneven sparks and hardly any hiss.
+      case 'fuse': for(let t=0;t<1.05;t+=r(.008,.05)) b.noise(t,.004,r(.15,1)**2,r(2600,6200),2200,.8,{attack:.0004}); b.noise(0,1.05,.05,5200,4600,1.2,{attack:.05,curve:1,flutter:.95,pace:45}); break;
+      // It leaves with a thump and goes up with a scream that shakes and thins out.
+      case 'rocket': b.thud(0,.8,90); b.noise(0,.10,.7,900,420,.7,{attack:.002}); b.noise(.03,.8,.22,1300,2600,1.1,{attack:.06,curve:2.6,flutter:.7,pace:38});
+        b.sweep(.05,1.15,.55,820,x=>820+2050*x**.7,{color:'soft',attack:.08,curve:1.5,shiver:.022,shiverPace:19,rough:.25}); break;
+      // The crack first, then the blow in the chest, then the echo from all round the sky, and at last a few dry snaps.
+      case 'firework': b.noise(0,.018,1.6,3200,900,.6,{attack:.0004,curve:5}); b.noise(0,.10,1.3,1100,240,.6,{attack:.0006,curve:5});
+        b.sweep(0,.42,1.5,132,40,{attack:.002,curve:4.5}); b.noise(.01,.9,1.2,210,60,.6,{attack:.004,curve:4.5,deep:true});
+        b.noise(.20,1.5,.34,170,70,.6,{attack:.09,curve:3.2,flutter:.5,pace:8,deep:true}); b.noise(.24,.5,.10,620,240,.7,{attack:.03,curve:4});
+        for(let i=0,t=.42;i<13;i++,t+=r(.03,.13)) {const power=r(.4,1.3)*(1-i*.055);b.noise(t,.005,power,r(2200,5200),1500,.7,{attack:.0004,curve:4});b.noise(t,.022,power*.5,r(500,900),300,.8,{attack:.0008,curve:5});} break;
+      // Miles away only the low part of it is left, and it comes twice.
+      case 'firework-far': b.sweep(0,.34,1,96,40,{attack:.006,curve:4}); b.noise(0,.6,1,240,75,.6,{attack:.005,curve:4.5,deep:true}); b.noise(0,.05,.35,700,260,.7,{attack:.002});
+        b.noise(.26,.9,.36,150,65,.6,{attack:.05,curve:3.5,flutter:.4,pace:9,deep:true}); break;
       case 'falling': b.noise(0,1.2,.6,520,1500,1.4,{attack:.9,curve:3,flutter:.25,pace:12}); b.whistled(.05,1.1,.16,1350,640); break;
       case 'crash': b.noise(0,.35,.8,420,170,.6,{attack:.002}); b.strike('wood',1,0,{size:1.8}); b.thud(0,.7,80);
         for(let i=0;i<9;i++) {const t=.04+r(0,.7)*r(.3,1);b.strike(choose(['wood','wood','shell','metal']),r(.12,.5)*(1-t*.8),t,{size:r(.6,1.4),damped:.6});} break;

@@ -592,14 +592,15 @@ function payoff(kind, motion, px, t, envelope, release) {
     ctx.lineTo(px+99,ground+5); ctx.fill();
     glow(px+58,ground+2,31,'rgba(163,255,173,'+(.33*contact)+')');
   }
-  if (kind==='fin' || kind==='whale' || kind==='ship' || waterMotions.has(motion) && y>ground+12) {
+  if (kind==='fin' || kind==='whale' || waterMotions.has(motion) && y>ground+12) {
     waterfallRipples(px+dx,y+7,t);
   }
   if (['crab','castle','fire','pumpkin','plank'].includes(kind) && y>ground-16) {
     castProp(ctx,kind,px+dx,y,s,a,{opacity:envelope});
   }
   const depth = kind==='ship' || kind==='whale' || kind==='fin' ? stageSize(y) : 1;
-  drawProp(ctx,kind,px+dx,y,s*depth,a,envelope,t*13);
+  if(kind==='ship') drawShip(ctx,px+dx,y,s*depth,a,envelope,t);
+  else drawProp(ctx,kind,px+dx,y,s*depth,a,envelope,t*13);
 }
 
 // Asleep he has to look asleep and not washed up. He breathes slowly enough to see across
@@ -893,8 +894,19 @@ function drawLying(ctx,{lying,face,lungs:breathing,riders=[]}) {
 
 function actor(...how) {
   const hidden=how.at(-1), story=how.at(-2);
-  if(!hidden) castHim(ctx,x+(story && !story.walking ? story.dx : 0),locomotion.controller.y,pen=>paintHim(pen,...how));
+  // Out in the water there is no sand for a shadow to lie on.
+  if(!hidden) castHim(ctx,x+(story && !story.walking ? story.dx : 0),locomotion.controller.y,pen=>paintHim(pen,...how),!story?.pastime?.swim);
   paintHim(ctx,...how);
+}
+// In the sea: "deep" is how far his feet are under the surface and "turn" how far he leans forward to swim. What is under
+// water is not painted, and where he comes out of it there is foam (pastimes.js).
+const swimmersMiddle=44;
+function intoTheSea(ctx,{deep,turn},px,py,face) {
+  ctx.beginPath();ctx.rect(px-150,py-200,300,200);ctx.clip();
+  const lift=deep>4 ? Math.sin((elapsed ?? 0)*2.1)*1.1 : 0;
+  ctx.translate(px-swimmersMiddle*Math.sin(turn)*face,py+deep+lift);
+  ctx.rotate(turn*face);
+  ctx.translate(-px,-py);
 }
 
 function paintHim(ctx, walking, acting, cue, prop, settle, guest, motion, effect, story, hidingAtPalm) {
@@ -902,6 +914,7 @@ function paintHim(ctx, walking, acting, cue, prop, settle, guest, motion, effect
     || actingPose(cue, acting, duration-elapsed);
   const [handX, handY] = grips[book][frame];
   ctx.save();
+  if(story?.pastime?.swim) intoTheSea(ctx,story.pastime.swim,x,locomotion.controller.y,story.walking ? locomotion.controller.facing : story.face);
   ctx.translate(x+(story?.lean ?? 0)+(story && !story.walking ? story.dx : 0),locomotion.controller.y);
   if(story?.lying) {
     // Now and then he is lifted off the sand in his sleep.
@@ -918,8 +931,11 @@ function paintHim(ctx, walking, acting, cue, prop, settle, guest, motion, effect
   const fishing = cue==='cast' && acting>0 && settle>.3 &&
     (!story || isFishingStory(story.kind) && !story.extra?.pose && story.time<5.7);
   if (walking || acting<=0 || (!story && cue==='cast' && !fishing)) {
-    ctx.restore();
+    if(!story?.pastime?.swim) {ctx.restore();walkOn(ctx);return;}
+    // He wades.
+    ctx.translate(-x,-locomotion.controller.y);
     walkOn(ctx);
+    ctx.restore();
     return;
   }
   if(story) breathe(ctx,story,acting);

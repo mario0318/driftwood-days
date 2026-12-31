@@ -9,18 +9,19 @@ const source=name=>fs.readFileSync(path.join(__dirname,`../app/${name}.js`),'utf
 const cases=name=>new Set([...source(name).matchAll(/case '([^']+)':/g)].map(match=>match[1]));
 const context=vm.createContext({console,module:{exports:{}},performance,ground:390,width:960,palmStash:{x:196,y:333}});
 const {pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor}=vm.runInContext(
-  ['episodes','acting','stories','moves','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','thoughts','quiet-time','sea-chest','lighting','nightfall'].map(source).join('\n')+
+  ['episodes','acting','staging','stories','moves','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','thoughts','quiet-time','sea-chest','lighting','nightfall'].map(source).join('\n')+
   '\n({pastimes,createPastime,emptyWorld,storyPoses,keepsakeArt,outfits,episodes,camp,costumes,minutesFor})',context);
 const sounds=cases('soundscape'), props=new Set([...cases('props'),...Object.keys(keepsakeArt)]);
 const listed=episodes.filter(event=>['long','camp'].includes(event[6])).map(event=>event[0]);
 assert.deepEqual([...pastimes.keys()].sort(),[...listed].sort());
 
 function rng(seed) {let s=seed>>>0;return ()=>(s=(1664525*s+1013904223)>>>0)/2**32;}
-function walker() {
+function walker(swims=()=>false) {
   const controller={x:291,y:390,facing:1};
   let from,to,seconds;
   return {controller,begin(x,y,pace) {
-    assert([x,y,pace].every(Number.isFinite) && x>90 && x<790 && y>=330 && y<=392,`He was sent to ${x}, ${y}`);
+    // He walks on the sand. Only in a scene that has him in the sea does he wade, and no deeper than that.
+    assert([x,y,pace].every(Number.isFinite) && x>90 && x<790 && y>=330 && y<=(swims() ? 412 : 392),`He was sent to ${x}, ${y}`);
     from={x:controller.x,y:controller.y};to={x,y};
     seconds=Math.hypot(x-from.x,y-from.y)/(58*pace)+.3;
   },advance(time) {
@@ -52,7 +53,7 @@ for(const title of listed) {
     const owned=world.finds.length, built=world.hut;
     if(!(pastimes.get(title).when?.(world,0) ?? true)) continue;
     const had=world.treasure;
-    const scene=createPastime(title,{rig:walker(),world,pace,darkness:run%2,random,mark,
+    let scene;scene=createPastime(title,{rig:walker(()=>scene?.swim),world,pace,darkness:run%2,random,mark,
       palm:run%2 ? {x:195,y:350,route:2} : {x:196,y:333},
       leftovers:run%3 ? [{p:'coconut',x:520,y:385,s:.9,a:0},{p:'castle',x:470,y:386,s:1,a:0},{p:'piano',x:560,y:391,s:1.1,a:0},{p:'plank',x:610,y:386,s:1,a:.1},{p:'shell',x:640,y:386,s:.7,a:0}] : [],
       wear:name=>assert(!name || outfits[name],`Unknown outfit ${name}`)});

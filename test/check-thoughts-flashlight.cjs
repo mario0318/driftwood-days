@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'../app'),read=n=>fs.readFileSync(path.join(root,n+'.js'),'utf8');
-const files=['episodes','acting','stories','moves','shadows','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','thoughts','quiet-time','sea-chest','lighting','nightfall','additions','added'];
+const files=['episodes','acting','staging','stories','moves','shadows','wardrobe','keepsake-art','scene-checkpoint','pastimes','camp','costumes','thoughts','quiet-time','sea-chest','lighting','nightfall','additions','added'];
 const baseline=read('quiet-time');
 function load(old=false){
  const c=vm.createContext({console,performance,module:{exports:{}},ground:390,width:960,paintedObjects:new Map(),ease:x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}});
@@ -36,7 +36,7 @@ for(const {x,y} of api.nightSpots)for(const aim of [-.45,0,.35]){
  assert.equal(api.nightLights({nightLight:{...lamp,held:true}},1,0,{}).length,0);poses++;
 }
 function walker(right){const controller={x:right?640:430,y:390,facing:right?-1:1};let from,to,span;return {controller,begin(x,y,speed=1){from={...controller};to={x,y};span=Math.hypot(x-from.x,y-from.y)/(58*speed)+.3;},advance(t){const p=Math.min(1,t/span);controller.x=from.x+(to.x-from.x)*p;controller.y=from.y+(to.y-from.y)*p;return {moving:p<1,arrivedAt:p===1?t:null};}};}
-function replay(a,seed,right,dark){let draws=0;const random=a.sceneCheckpoint.sceneRandom(seed).random;a.pastimes.set('Thought check',{length:{relaxed:2,lively:2,wild:2},*play(s){yield* a.farAway(s);yield* a.bigIdea(s);}});const s=a.createPastime('Thought check',{rig:walker(right),world:a.emptyWorld(),mark:470,palm:{x:195,y:350,route:2},pace:1,darkness:dark,evenings:false,startedAt:Date.UTC(2026,11,22),random:()=>{draws++;return random();}});while(!s.done&&s.t<200)s.advance(s.t+.1);assert(s.done);return JSON.stringify({time:s.t,pose:s.pose,world:s.world,cues:s.cues,things:s.things,draws});}
+function replay(a,seed,right,dark){let draws=0;const random=a.sceneCheckpoint.sceneRandom(seed).random;a.pastimes.set('Thought check',{length:{relaxed:2,lively:2,wild:2},*play(s){yield* a.farAway(s);yield* a.bigIdea(s);}});const s=a.createPastime('Thought check',{rig:walker(right),world:a.emptyWorld(),mark:470,palm:{x:195,y:350,route:2},pace:1,darkness:dark,evenings:false,startedAt:Date.UTC(2026,11,22),random:()=>{draws++;return random();}});while(!s.done&&s.t<300)s.advance(s.t+.1);assert(s.done);return JSON.stringify({time:s.t,pose:s.pose,world:s.world,cues:s.cues,things:s.things,draws});}
 let runs=0;for(let seed=1;seed<=20;seed++)for(const right of [false,true])for(const dark of [0,1]){assert.equal(replay(api,seed,right,dark),replay(old,seed,right,dark),'thoughts changed an existing activity');runs++;}
 const page=fs.readFileSync(path.join(root,'island.html'),'utf8'),build=JSON.parse(fs.readFileSync(path.join(root,'../package.json'))).build.files;assert(page.includes('src="thoughts.js"'));assert(build.includes('app/thoughts.js'));assert(fs.existsSync(path.join(root,'assets/added/thoughts.png')));
 console.log(`${poses} flashlight positions/aims, nine painted thoughts, cooldown and visibility guards passed. ${runs} activity replays kept their original timing, dice, sounds and ending.`);

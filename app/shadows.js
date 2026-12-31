@@ -230,7 +230,7 @@ function darkenHim(pen) {
 }
 
 // He moves with every picture, so his outline is cut fresh each time. "draw" paints him where he stands.
-function castHim(target,x,y,draw) {
+function castHim(target,x,y,draw,onSand=true) {
   if(target!==shadowLight.target || !document.createElement) return;
   himSheet??=newSheet(240,180);
   const pen=himSheet.getContext('2d');
@@ -244,7 +244,7 @@ function castHim(target,x,y,draw) {
   joining=[];
   darkenHim(pen);
   shadowsNext.push({shape:{cuts:[{sheet:himSheet,lift:0}],left:-120,top:-150,wide:240,high:180,foot:1.5,him:true},
-    x,y,level:y+1,opacity:1,flat:false,contact:true,cast:true,him:true});
+    x,y,level:y+1,opacity:1,flat:false,contact:onSand,cast:onSand,him:true});
 }
 
 // The higher a point is above the sand, the softer its shadow. So each outline is split by height into a part

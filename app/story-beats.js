@@ -1162,7 +1162,7 @@ function playKeyframedBeat(kind,{ctx,t,x,y,hand,opacity,glowing,water,scene}) {
       ctx.clip();
     }
     if(sprite.rests && t<(scene.catalog?.end ?? Infinity) && (sprite.wear || settledAt(sprite.k,sampleTime))) perchShadow(ctx,px,py+.6,Math.abs(scale)*sprite.rests,show);
-    const paintIt=()=>drawProp(ctx,figure,px,py,scale,angle,show,sprite.still ? 0 : sampleTime*11,eaten,sprite.right);
+    const paintIt=()=>figure==='ship' ? drawShip(ctx,px,py,scale,angle,show,sampleTime,.5) : drawProp(ctx,figure,px,py,scale,angle,show,sprite.still ? 0 : sampleTime*11,eaten,sprite.right);
     if(sprite.k && !waterline && !sprite.hangs) layFlat(ctx,figure,px,py,scale,angle,sand,paintIt);else paintIt();
     if(sprite.inside) {
       // It shines out of that thing and round it. Painted over it, it would look as if one could see through it.
